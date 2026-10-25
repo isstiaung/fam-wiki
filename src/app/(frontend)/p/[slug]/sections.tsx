@@ -8,15 +8,38 @@ import { formatFuzzyDate } from '@/lib/family/format'
 import { addComment, postDiscussion } from '../../actions'
 import { Avatar } from '../../components'
 
+/** What was said in a voice note or video, for reading and skimming. */
+function Transcript({ text }: { text?: string | null }) {
+  if (!text) return null
+  return (
+    <details className="transcript">
+      <summary>
+        Transcript <span className="muted">· machine-transcribed, may have mistakes</span>
+      </summary>
+      <p className="pre">{text}</p>
+    </details>
+  )
+}
+
 function MediaItem({ media }: { media: MediaView }) {
   switch (media.kind) {
     case 'photo':
       // eslint-disable-next-line @next/next/no-img-element -- private files served by Payload
       return <img src={media.url} alt={media.alt ?? ''} loading="lazy" />
     case 'audio':
-      return <audio controls preload="metadata" src={media.url} />
+      return (
+        <div>
+          <audio controls preload="metadata" src={media.url} />
+          <Transcript text={media.transcript} />
+        </div>
+      )
     case 'video':
-      return <video controls preload="metadata" src={media.url} />
+      return (
+        <div>
+          <video controls preload="metadata" src={media.url} />
+          <Transcript text={media.transcript} />
+        </div>
+      )
     default:
       return (
         <a className="file-link" href={media.url} target="_blank" rel="noreferrer">

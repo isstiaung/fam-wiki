@@ -1,5 +1,5 @@
 import type { FamilyGraph } from '../graph'
-import { describeInEnglish, describePath, lookupKeys } from './descriptor'
+import { describeInEnglish, describePath, isSameGeneration, lookupKeys, type Descriptor } from './descriptor'
 import { findPaths, type Step } from './paths'
 import { TERMS, type Language, type Term, type TermTable } from './terms'
 
@@ -12,6 +12,12 @@ export interface KinshipLabel {
   latin?: string
   /** True when no term matched and `native` is a plain-English description. */
   fallback: boolean
+  /**
+   * Set when the right word depends on who is older and we can't tell (no
+   * birth dates or birth order): `native` then offers both, "பெரியப்பா / சித்தப்பா",
+   * and adding `person`'s age relative to `than` would settle it.
+   */
+  ageUnknown?: { person: string; than: string }
   path: Step[]
 }
 
@@ -46,6 +52,39 @@ function compareRanks(a: Step[], b: Step[]): number {
   return 0
 }
 
+function lookup(descriptor: Descriptor, tables: TermTable[]): { key: string; term: Term } | undefined {
+  const keys = lookupKeys(descriptor)
+  // The family's own terms win at any level of detail, so search all of them
+  // before the built-in table: an override on "F.Z.S" must beat a built-in "m:F.Z.S".
+  for (const table of tables) {
+    for (const key of keys) {
+      const term: Term | undefined = table[key]
+      if (term) return { key, term }
+    }
+  }
+}
+
+/**
+ * The first point on the path where age decides the word but is unknown: a
+ * sibling step without elder/younger, or a cousin's age relative to the
+ * viewer. Returns the elder and younger readings and whose age is missing.
+ */
+function ageReadings(descriptor: Descriptor, viewer: string, path: Step[], sameGeneration: boolean) {
+  const i = descriptor.tokens.findIndex((t) => t === 'B' || t === 'Z')
+  if (i >= 0) {
+    const read = (age: 'e' | 'y') => ({ ...descriptor, tokens: descriptor.tokens.map((t, j) => (j === i ? age + t : t)) })
+    return { elder: read('e'), younger: read('y'), person: path[i].to, than: i === 0 ? viewer : path[i - 1].to }
+  }
+  if (sameGeneration && !descriptor.egoAge) {
+    return {
+      elder: { ...descriptor, egoAge: 'e' as const },
+      younger: { ...descriptor, egoAge: 'y' as const },
+      person: path[path.length - 1].to,
+      than: viewer,
+    }
+  }
+}
+
 function label(
   graph: FamilyGraph,
   viewer: string,
@@ -54,17 +93,34 @@ function label(
   overrides: TermTable | undefined,
 ): KinshipLabel {
   const descriptor = describePath(graph, viewer, path)
-  const keys = lookupKeys(descriptor)
-  // The family's own terms win at any level of detail, so search all of them
-  // before the built-in table: an override on "F.Z.S" must beat a built-in "m:F.Z.S".
-  for (const table of [overrides ?? {}, TERMS[language]]) {
-    for (const key of keys) {
-      const term: Term | undefined = table[key]
-      if (term) return { key, native: term.native, latin: term.latin, fallback: false, path }
+  const tables = [overrides ?? {}, TERMS[language]]
+  const found = lookup(descriptor, tables)
+  if (found) return { key: found.key, native: found.term.native, latin: found.term.latin, fallback: false, path }
+
+  // Better to offer "Periyappa / Chithappa" than an English description.
+  const readings = ageReadings(descriptor, viewer, path, isSameGeneration(descriptor, path))
+  if (readings) {
+    const elder = lookup(readings.elder, tables)
+    const younger = lookup(readings.younger, tables)
+    if (elder && younger) {
+      const both = elder.term.native === younger.term.native
+      return {
+        key: lookupKeys(descriptor)[0],
+        native: both ? elder.term.native : `${elder.term.native} / ${younger.term.native}`,
+        latin: both
+          ? elder.term.latin
+          : elder.term.latin && younger.term.latin
+            ? `${elder.term.latin} / ${younger.term.latin}`
+            : undefined,
+        fallback: false,
+        ageUnknown: both ? undefined : { person: readings.person, than: readings.than },
+        path,
+      }
     }
   }
+
   return {
-    key: keys[0],
+    key: lookupKeys(descriptor)[0],
     native: describeInEnglish(descriptor),
     fallback: true,
     path,

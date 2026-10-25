@@ -39,7 +39,7 @@ const PROMPT = `This file was added to a private family history wiki for an Indi
 - language: the main language(s) of that text, or "none".
 - description: one or two plain sentences describing what the photo or document shows, for someone searching the family archive later (for example "A black-and-white wedding photo of a couple outside a temple" or "A typed ration card issued in 1972"). Don't guess who the people are.`
 
-type BetaClient = Pick<Anthropic, 'beta'>
+export type BetaClient = Pick<Anthropic, 'beta'>
 
 export async function extractFile(
   client: BetaClient,

@@ -4,6 +4,7 @@ import { adminOnly, isActive, isAdmin } from '@/access'
 import { runInBackground } from '@/lib/background'
 import { refId } from '@/lib/family/load'
 import { anthropic, canExtract, extractFile, extractionEnabled } from '@/lib/extract'
+import { canTranscribe, isAudioOrVideo, transcribeMedia, whisperRunner } from '@/lib/transcribe'
 
 const kindOf = (mimeType?: string | null) => {
   if (!mimeType) return 'document'
@@ -39,6 +40,27 @@ const extractText: CollectionAfterChangeHook = ({ doc, operation, req }) => {
   return doc
 }
 
+/** Transcribe new voice notes and short videos, after the upload has returned. */
+const transcribe: CollectionAfterChangeHook = ({ doc, operation, req }) => {
+  const file = req.file
+  if (operation !== 'create' || !file || !isAudioOrVideo(doc.mimeType)) return doc
+  const whisper = whisperRunner()
+  if (!whisper) return doc
+  const { payload } = req
+  if (!canTranscribe(doc.mimeType, file.size)) {
+    payload.logger.info({ media: doc.id, size: file.size }, 'Too large to transcribe')
+    return doc
+  }
+  runInBackground(
+    transcribeMedia(
+      payload,
+      { id: doc.id, data: file.data },
+      { whisper, claude: extractionEnabled() ? anthropic() : null },
+    ).catch((error) => payload.logger.error({ err: error, media: doc.id }, 'Transcription failed')),
+  )
+  return doc
+}
+
 /**
  * Members may open a file only once it's part of something published — a
  * post or a person's photo — or if they uploaded it themselves. Pending
@@ -70,7 +92,7 @@ export const Media: CollectionConfig = {
     delete: adminOnly,
   },
   hooks: {
-    afterChange: [extractText],
+    afterChange: [extractText, transcribe],
     beforeChange: [
       ({ data, req, operation }) => {
         data.kind = kindOf(data.mimeType)

@@ -65,9 +65,10 @@ test.describe.serial('Adding, reviewing and discussing', () => {
     await expect(priya).toHaveURL(new RegExp(`/add\\?person=${thatha.id}`))
 
     // Started from Thatha's page, so he's already chosen.
-    await expect(priya.getByRole('list', { name: 'Chosen' })).toHaveText('Venkatesan')
+    await expect(priya.getByRole('list', { name: 'Chosen: Who is it about?' })).toHaveText('Venkatesan')
     await expect(priya.getByRole('checkbox', { name: 'Venkatesan (Thatha)' })).toBeChecked()
-    await priya.getByLabel('Whose memory is it?').selectOption({ label: 'Kamakshi — I’m sharing it for them' })
+    await priya.getByRole('radio', { name: /Someone else’s/ }).check()
+    await priya.getByRole('radio', { name: 'Kamakshi (Paati)' }).check()
     await priya.getByLabel('Title (optional)').fill('The Madurai trip')
     await priya.getByLabel('What happened?').fill('Thatha took everyone to Madurai by train.')
     await priya.getByLabel('When did it happen? (optional)').fill('c. 1975')

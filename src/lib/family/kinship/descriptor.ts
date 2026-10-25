@@ -42,6 +42,11 @@ function token(graph: FamilyGraph, step: Step, prev: string): string {
   }
 }
 
+/** A relative of the viewer's own generation reached in more than one step (a cousin, a sibling-in-law). */
+export function isSameGeneration(d: Descriptor, path: Step[]): boolean {
+  return path.length > 1 && d.tokens.reduce((sum, t) => sum + (GENERATION[t] ?? 0), 0) === 0
+}
+
 export function describePath(graph: FamilyGraph, viewer: string, path: Step[]): Descriptor {
   const tokens: string[] = []
   let prev = viewer
@@ -56,8 +61,7 @@ export function describePath(graph: FamilyGraph, viewer: string, path: Step[]): 
   if (gender === 'male') descriptor.egoGender = 'm'
   if (gender === 'female') descriptor.egoGender = 'f'
 
-  const generation = tokens.reduce((sum, t) => sum + (GENERATION[t] ?? 0), 0)
-  if (path.length > 1 && generation === 0) {
+  if (isSameGeneration(descriptor, path)) {
     const age = compareAge(graph, prev, viewer)
     if (age === 'elder') descriptor.egoAge = 'e'
     if (age === 'younger') descriptor.egoAge = 'y'

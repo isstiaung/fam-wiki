@@ -9,8 +9,10 @@ import { shortLabels, viewerGraph } from '@/lib/labels'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { submitEntry } from '../actions'
 import { Notice } from '../components'
+import { FileInput } from '../FileInput'
 import { PeoplePicker } from '../PeoplePicker'
 import { Shell } from '../shell/Shell'
+import { WhoseMemory } from '../WhoseMemory'
 
 export const metadata = { title: 'Share a memory' }
 
@@ -21,6 +23,7 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
   const [index, graph] = await Promise.all([loadPeopleIndex(viewer.payload), viewerGraph(viewer)])
   const people = [...index.values()]
   const labels = shortLabels(viewer, graph, index.keys())
+  const pickerPeople = people.map((p) => ({ id: p.id, name: p.displayName, nicknames: p.nicknames, label: labels.get(p.id) }))
   const preselected = typeof query.person === 'string' ? query.person : undefined
   const about = preselected ? index.get(preselected) : undefined
   // Where to come back to on a validation error, keeping shared files and text.
@@ -85,22 +88,11 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
               name="subjects"
               legend="Who is it about?"
               hint="Choose everyone it’s about. It will appear on each of their pages."
-              people={people.map((p) => ({ id: p.id, name: p.displayName, nicknames: p.nicknames, label: labels.get(p.id) }))}
+              people={pickerPeople}
               defaultSelected={about ? [about.id] : []}
               required
             />
-            <label>
-              Whose memory is it?
-              <span className="hint">Filing something Paati told you on WhatsApp? Choose her here.</span>
-              <select name="sourcePerson" defaultValue="">
-                <option value="">Mine</option>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.displayName} — I’m sharing it for them
-                  </option>
-                ))}
-              </select>
-            </label>
+            <WhoseMemory people={pickerPeople} />
           </section>
 
           <section className="form-section">
@@ -149,7 +141,7 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
             <label>
               {shared.length ? 'Add more files' : 'Photos, voice notes, videos or documents'}
               <span className="hint">WhatsApp voice notes (.opus) work too.</span>
-              <input type="file" name="files" multiple accept="image/*,audio/*,video/*,application/pdf,.opus" />
+              <FileInput name="files" multiple accept="image/*,audio/*,video/*,application/pdf,.opus" />
             </label>
           </section>
 
@@ -165,7 +157,7 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
           <h2>Sharing for someone else</h2>
           <p>
             Grandparents don’t need an account. When they send you a story or a voice note, add it here and choose
-            them under “Whose memory is it?”. It will say it’s their memory, shared by you.
+            “Someone else’s” under “Whose memory is it?”. It will say it’s their memory, shared by you.
           </p>
           <h2>Not sure of the date?</h2>
           <p>Write the decade, like 1960s, or tick “Roughly”. A rough date still puts it in the right place.</p>

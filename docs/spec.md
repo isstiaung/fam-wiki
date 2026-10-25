@@ -20,14 +20,14 @@ Status: draft (2026-10-25). Everything below is v1 unless marked otherwise.
 | Moderation | **Everything except comments and discussion needs admin approval before going live**, from every user. Admins (2–4) can approve their own changes, and every change is logged. Comments and discussion publish instantly and admins can hide them. |
 | Admin view | Approval queue, recent-changes feed with revert, hide/delete content, member management. |
 | Media | Photos, voice notes, video, documents/PDFs. |
-| Languages | Content is mixed English, Tamil, Telugu, Hindi, Kannada, Malayalam. Voice notes are **stored now, transcribed later** (engine not chosen). |
+| Languages | Content is mixed English, Tamil, Telugu, Hindi, Kannada, Malayalam. Voice notes and short videos are **transcribed by Workers AI Whisper** (`whisper-large-v3-turbo`) and tidied by Claude, in the language and script spoken; never translated (§7). |
 | Kinship labels | Show how each person is related to the viewer in **Tamil, Telugu, Hindi or English**, switchable per user. |
 | UI language | English for v1, with every string behind i18n hooks so translations can be added later. |
 | Person fields | Names, nicknames, dates, places, contact and life details, nakshatram, rasi. (Not gotram or kuladeivam.) |
 | Relationship edge cases | Multiple marriages, divorce/separation, adoption, unknown placeholder people are all **recorded in full**. Members get a **neutral view** for now (see §5). |
 | Seeding | Bulk import from a spreadsheet. |
 | Export | Later. Keep the data model and storage layout export-friendly. |
-| Claude API | Read scanned documents and photos (text extraction plus description), and clean up transcripts once transcription exists. **Claude can't transcribe audio** (it takes text, image and PDF input only). |
+| Claude API | Read scanned documents and photos (text extraction plus description), and tidy Whisper's transcripts (punctuation, paragraphs, misheard family names). **Claude can't transcribe audio** (it takes text, image and PDF input only), hence Whisper. |
 | Stack | **Payload CMS 3** on Next.js, running on Cloudflare Workers (OpenNext) with D1 and R2. Started from Payload's official `with-cloudflare-d1` template. Payload provides the admin panel, auth, access control, drafts/versions and the media library; we build the family graph, kinship, tree, filing flow and discussion. Requires Node 24. |
 | Budget | Free tiers to start. Expect Workers Paid ($5/mo) early (see §9). |
 | v1 scope | Everything listed here. Built in milestones (§10). |
@@ -89,7 +89,7 @@ Stored in R2: photo, audio, video or document. Each item keeps:
 - the original file, untouched, for archival;
 - derived files (display-size image, thumbnail, poster frame, playable audio if a transcode was needed);
 - `extracted_text` and `description` (from Claude, labelled AI-generated, editable);
-- `transcript_raw` and `transcript_clean` (empty in v1), plus processing status fields.
+- `transcript` (Whisper's, as heard) and `transcriptClean` (tidied by Claude; shown to readers when present), plus `processedAt`.
 
 ---
 
@@ -167,7 +167,13 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 - Queued once a photo or document is uploaded, before approval, so reviewers see the result.
 - Uses the Claude API (`@anthropic-ai/sdk`, model `claude-opus-5-5`) with image or PDF input and returns `extracted_text` (in the original script), the detected language, and a short `description`.
 - Results are labelled AI-generated and are editable. They feed search.
-- Transcript cleanup runs the same way once transcription exists, keeping the raw transcript alongside.
+- Transcript cleanup runs the same way (see Transcription), keeping the raw transcript alongside.
+
+### Transcription (Workers AI Whisper, then Claude)
+- New audio and video uploads up to 10 MB (WhatsApp voice notes are small Ogg/Opus files) go to `@cf/openai/whisper-large-v3-turbo` in the background as base64 audio, with voice-activity filtering on and the language left to Whisper to detect. No `initial_prompt`: Whisper follows a prompt's language and script, so an English name list could pull Tamil speech towards English.
+- Whisper's text is saved as `transcript` straight away. Then Claude (`claude-opus-5-5`, low effort, structured output) gets that text, the detected language and a glossary of everyone's display names and nicknames plus the Tamil, Telugu and Hindi kinship words (and the family's overrides). It adds punctuation and paragraphs and fixes misheard names, keeping code-mixed speech as spoken and the original script. If nothing real was said (empty, noise, Whisper's invented "thanks for watching"), no clean version is stored.
+- Readers see the transcript in a collapsed *Transcript* under the player, marked machine-transcribed; search covers both versions.
+- Whisper runs through the Worker's `AI` binding when it has one, otherwise the Workers AI REST API when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` are set, otherwise not at all. `pnpm dev` never uses the binding.
 
 ### Spreadsheet import
 - A provided Google Sheet template with a **People** tab and a **Partnerships** tab, exported as CSV.
@@ -193,7 +199,7 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 | `/admin/import` | CSV upload, validation, preview. |
 | `/admin/kinship` | Kinship term overrides per language. |
 
-**Search** uses D1 FTS5 over names and aliases, article text, entry text and extracted text (transcripts later).
+**Search** uses D1 FTS5 over names and aliases, article text, entry text, extracted text and transcripts (substring matching for now).
 
 ---
 
@@ -203,27 +209,29 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 - **DB:** D1 (SQLite) through Payload's `@payloadcms/db-d1-sqlite` adapter (Drizzle underneath). Schema changes ship as Payload migrations (`pnpm payload migrate:create`), and FTS5 handles search.
 - **Media:** R2 through `@payloadcms/storage-r2`, with keys laid out by person and media id so a future export is straightforward. Large uploads (video) go directly to R2, not through the Worker.
 - **Auth:** Payload auth, with Google OAuth added on top, plus an email allowlist checked at sign-in.
-- **Background work:** Cloudflare Queues (or `waitUntil` to start with) for Claude processing, and later transcription.
+- **Background work:** `waitUntil` for Claude processing and transcription to start with; Cloudflare Queues when work outgrows its 30 seconds after the response (see §11).
 - **i18n:** `next-intl` (or similar) with English messages only. Kinship tables are separate JSON data files.
-- **Secrets:** the Anthropic API key, Google OAuth credentials and R2 S3 credentials are stored as Worker secrets.
+- **Secrets:** the Anthropic API key, Google OAuth credentials, R2 S3 credentials and (only without the `AI` binding) the Workers AI API token are stored as Worker secrets.
 
 Cost notes:
 - The Workers **free** plan's script size limit (3 MB compressed) and 10 ms CPU limit are likely too tight for a Next.js app. Plan on **Workers Paid ($5/mo)**.
 - D1 and R2 free tiers are fine for text and photos at family scale. Video is what will push R2 storage past the free allowance; beyond that it costs cents per GB-month.
 - Claude: roughly a cent or two per scanned page or photo on Opus 5.5. Set a monthly spend limit on the API key in the Claude Console.
+- Whisper turbo: 46.63 neurons per audio minute against Workers AI's free 10,000 neurons a day, so about 200 minutes a day free; $0.0005 a minute beyond that on Workers Paid.
 
 ---
 
 ## 10. Build order (all v1, in milestones)
 
-Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. Functionality first; the UI pass comes after.
+Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. The wiki UI pass is done (item 7).
 
 1. 🔶 **Skeleton.** ✅ Payload on Next.js for Workers, D1/R2 bindings, Google sign-in (`payload-oauth2`, PKCE) with invitation by email and pending access requests, password sign-in for dev. ⬜ Deploy pipeline (needs a real D1 database, R2 bucket and Workers Paid).
 2. ✅ **People and tree data.** Person, relationship and fuzzy-date models; drafts plus review queue with change sets (publish/reject all); "this is me" claims; members adding relatives (with placeholder parents) and proposing edits; spreadsheet import (check → import → undo) at `/admin/import`.
-3. 🔶 **Content.** ✅ Articles (Markdown box for now, stored as Lexical); news and memories with photos, voice notes, video and PDFs; "on behalf of"; *My submissions*. ⬜ Direct-to-R2 uploads for large video (uploads go through server actions, 100 MB limit).
-4. 🔶 **Talk and admin.** ✅ Comments with replies, per-person discussion, hiding, review queue, version history and restore via Payload. ⬜ A global "recent changes" feed.
-5. ✅ **Tree and kinship.** Kinship engine with loops and four term tables; family overrides (Admin → Kinship terms, keys shown to admins on person pages); neutral view; interactive tree at `/tree` (`family-chart`, loops shown as toggled duplicate branches, at most two parents drawn per person).
-6. 🔶 **Media extras.** ✅ Android share target (installable app; WhatsApp → Share → "Add a memory"); Claude extraction of text and descriptions from photos and PDFs (needs `ANTHROPIC_API_KEY`; not yet run against the live API); search across names, nicknames, stories, articles and extracted text at `/search`. ⬜ Transcription of voice notes (engine not chosen).
+3. 🔶 **Content.** ✅ Articles in a block editor (BlockNote, stored as Lexical) with @-mentions and `[[Name]]` links; news and memories with photos, voice notes, video and PDFs (big photos shrunk in the browser first); "on behalf of"; *My submissions*. ⬜ Direct-to-R2 uploads for large video (uploads go through server actions, 100 MB limit).
+4. ✅ **Talk and admin.** Comments with replies, per-person discussion (Talk tab), hiding, review queue, version history (History tab, with diffs) and restore via Payload, and a global *Recent changes* feed.
+5. ✅ **Tree and kinship.** Kinship engine with loops and four term tables; family overrides (Admin → Kinship terms, keys shown to admins on person pages); neutral view; both words offered when a term depends on an unknown age ("Periyappa / Chithappa", with a prompt to add a birth year); interactive tree at `/tree` (`family-chart`, loops shown as toggled duplicate branches, at most two parents drawn per person).
+6. ✅ **Media extras.** Android share target (installable app; WhatsApp → Share → "Add a memory"); Claude extraction of text and descriptions from photos and PDFs (needs `ANTHROPIC_API_KEY`; not yet run against the live API); search across names, nicknames, stories, articles, extracted text and transcripts at `/search`; transcription of voice notes and short videos with Workers AI Whisper plus a Claude cleanup (needs the `AI` binding or `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_AI_API_TOKEN`; not yet run against the live API).
+7. ✅ **Wiki UI.** Light, modern wiki look (Noto fonts for every script); main page with *On this day*, *From the archives*, *Featured* and *Recent changes*; person pages with contents, infobox, timeline of memories, categories and "mentioned in"; *Everyone* A–Z, category pages, random person, ⌘K quick search; redesigned forms with searchable people pickers; phone layouts throughout.
 
 ## 11. Risks and spikes to do early
 
@@ -235,7 +243,9 @@ Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. Functi
 - **Shared files nobody files.** A file shared into the app is uploaded before the member writes the post. Only the uploader can open it until it's published, and each new upload removes that member's unattached files older than a day. A scheduled clean-up (Workers cron) would also catch members who never upload again.
 - **Kinship labels on big families.** The home and tree pages compute a label for every person separately, each walking the family graph. Fine for hundreds of people; for low thousands, compute all labels in one search from the viewer.
 - **First admin.** Only `BOOTSTRAP_ADMIN_EMAIL` is ever promoted automatically. Set it before the first deploy; otherwise nobody can administer the site until an admin is created from the command line.
-- **Large photos for Claude.** The API takes images up to 5 MB; phone photos can exceed that, and Workers have no `sharp` to shrink them. Those are skipped for now; resize in the browser during the UI pass.
+- **Transcription untested live (spike).** Cloudflare documents Whisper turbo's input only as base64 audio, with no list of formats and no size limit. Its options and output (`vad_filter`, `transcription_info.language_probability`, `duration_after_vad`) match faster-whisper, which decodes through FFmpeg, so Ogg/Opus and MP4 should work, but that is inferred. Send a real WhatsApp voice note and a phone video once before relying on it; if a format is rejected, the upload is kept and the error (Workers AI's code and message) is logged. Files over 10 MB are skipped with a log line.
+- **Long voice notes vs `waitUntil`.** On Workers, background work gets 30 seconds after the response. Whisper plus the Claude cleanup hasn't been timed; short notes should fit, but a long one may be cut off, most likely during the cleanup (the raw transcript is saved first, so it survives). Move transcription to a Queue consumer if that happens in practice.
+- **Large photos for Claude.** The API takes images up to 5 MB and Workers have no `sharp`, so the upload forms shrink photos over 1.5 MB in the browser (2560 px long edge, JPEG). HEIC and other formats the browser can't draw go up as they are and are skipped by extraction if too big. Re-encoding drops EXIF data, including location and the date taken.
 - **D1 foreign keys vs. table rebuilds (verified 2026-10-25).** D1 can't switch foreign keys off: `PRAGMA foreign_keys=OFF` is ignored, and `defer_foreign_keys` doesn't stop `ON DELETE` actions. Drizzle's SQLite table rebuild (create `__new_x`, copy, drop, rename) therefore fires `ON DELETE SET NULL` on every table pointing at `x`; rebuilding `people` would null every parent link. Rules:
   - Payload's automatic schema push is **off**, even in dev (`push: false`). Every schema change is a migration.
   - `tests/unit/migrations.spec.ts` fails on any migration that rebuilds a table, unless the file carries `fk-safe: reviewed` after its references have been backed up and restored by hand.
@@ -248,7 +258,7 @@ Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. Functi
 
 - **Display policy** for adoption, divorce and multiple marriages (the neutral view is temporary).
 - **Rollout:** when relatives get invited.
-- **Transcription engine:** Workers AI Whisper vs an Indic speech-to-text service (Sarvam, Google). Audio is kept, so this can be decided later.
+- **Transcription quality:** Workers AI Whisper is the engine for now. Check it on real family voice notes, especially Kannada, Malayalam and code-mixed speech; an Indic speech-to-text service (Sarvam, Google) can replace it later, since the audio is kept and re-transcribing only rewrites the two transcript fields.
 - **Video size cap** and storage budget.
 - **Export format** (later): JSON plus media plus a static HTML snapshot, and GEDCOM.
 - **Notifications:** none in v1. Revisit if people stop coming back.

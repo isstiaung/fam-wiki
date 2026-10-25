@@ -39,4 +39,18 @@ test.describe('Family kinship terms', () => {
     await expect(badge).toContainText('அம்மம்மா')
     await expect(badge).toContainText('Ammamma')
   })
+
+  test('offers both words when nobody knows who is older', async ({ page }) => {
+    // Mani has no birth date, so Periyappa or Chithappa depends on him vs Kumar.
+    const payload = await getPayload({ config })
+    const mani = (await payload.find({ collection: 'people', where: { givenName: { equals: 'Mani' } }, limit: 1 })).docs[0]
+
+    await page.goto(`${BASE}/login?redirect=${encodeURIComponent(`/p/${mani.slug}`)}`)
+    await signIn(page, ADMIN)
+
+    await expect(page.locator('.kinship')).toContainText('பெரியப்பா / சித்தப்பா')
+    await expect(page.locator('.kinship-hint')).toContainText('Older or younger than Kumar?')
+    await page.getByRole('link', { name: 'Add Mani’s birth year' }).click()
+    await expect(page).toHaveURL(new RegExp(`/p/${mani.slug}/details`))
+  })
 })

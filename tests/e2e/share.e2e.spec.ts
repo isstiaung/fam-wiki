@@ -52,7 +52,8 @@ test.describe('Sharing from WhatsApp (Android share target)', () => {
     await expect(arjun.getByText('Shared with this post')).toHaveCount(0)
 
     await priya.getByRole('checkbox', { name: 'Venkatesan (Thatha)' }).check()
-    await priya.getByLabel('Whose memory is it?').selectOption({ label: 'Kamakshi — I’m sharing it for them' })
+    await priya.getByRole('radio', { name: /Someone else’s/ }).check()
+    await priya.getByRole('radio', { name: 'Kamakshi (Paati)' }).check()
     await priya.getByRole('button', { name: 'Send for review' }).click()
     await expect(priya).toHaveURL(/\?submitted=entry/)
     const entry = priya.locator('.entry', { hasText: 'Paati talking about the Madurai trip' })

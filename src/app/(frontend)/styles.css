@@ -21,9 +21,9 @@
   --ok-soft: #e8f3ec;
 
   --font-sans: var(--font-noto-sans), var(--font-noto-tamil), var(--font-noto-telugu),
-    var(--font-noto-devanagari), system-ui, sans-serif;
+    var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), system-ui, sans-serif;
   --font-serif: var(--font-noto-serif), var(--font-noto-tamil), var(--font-noto-telugu),
-    var(--font-noto-devanagari), Georgia, serif;
+    var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), Georgia, serif;
 
   --sidebar: 252px;
   --radius: 8px;
@@ -455,6 +455,12 @@ p {
   font-size: 0.88rem;
 }
 
+.kinship-hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
 /* ---------- Person page ---------- */
 
 .breadcrumbs {
@@ -812,6 +818,18 @@ p {
 
 .media audio {
   width: 100%;
+}
+
+.transcript summary {
+  font-size: 0.85rem;
+  color: var(--link);
+  cursor: pointer;
+}
+
+.transcript p {
+  margin: 6px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--rule);
 }
 
 .file-link {

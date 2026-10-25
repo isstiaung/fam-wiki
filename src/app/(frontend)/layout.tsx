@@ -1,6 +1,8 @@
 import {
   Noto_Sans,
   Noto_Sans_Devanagari,
+  Noto_Sans_Kannada,
+  Noto_Sans_Malayalam,
   Noto_Sans_Tamil,
   Noto_Sans_Telugu,
   Noto_Serif,
@@ -10,7 +12,8 @@ import React from 'react'
 import './styles.css'
 
 // One family across every script the family writes in, so Tamil, Telugu,
-// Hindi and English sit together without mismatched glyphs.
+// Hindi, Kannada, Malayalam and English sit together without mismatched
+// glyphs. Each script's file downloads only when a page uses it.
 const sans = Noto_Sans({ subsets: ['latin'], variable: '--font-noto-sans', display: 'swap' })
 const serif = Noto_Serif({ subsets: ['latin'], variable: '--font-noto-serif', display: 'swap' })
 const tamil = Noto_Sans_Tamil({ subsets: ['tamil'], variable: '--font-noto-tamil', display: 'swap' })
@@ -20,6 +23,8 @@ const devanagari = Noto_Sans_Devanagari({
   variable: '--font-noto-devanagari',
   display: 'swap',
 })
+const kannada = Noto_Sans_Kannada({ subsets: ['kannada'], variable: '--font-noto-kannada', display: 'swap' })
+const malayalam = Noto_Sans_Malayalam({ subsets: ['malayalam'], variable: '--font-noto-malayalam', display: 'swap' })
 
 export const metadata = {
   description: 'Our family, together in one place.',
@@ -30,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={[sans, serif, tamil, telugu, devanagari].map((f) => f.variable).join(' ')}
+      className={[sans, serif, tamil, telugu, devanagari, kannada, malayalam].map((f) => f.variable).join(' ')}
     >
       <body>{children}</body>
     </html>

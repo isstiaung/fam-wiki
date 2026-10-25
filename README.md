@@ -13,6 +13,7 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 - **Seeding**: spreadsheet import at `/admin/import` (templates in `public/templates/`).
 - **Phones**: installable app; on Android, share from WhatsApp straight into "Add a memory".
 - **Search** at `/search`; Claude reads scanned documents and photos when `ANTHROPIC_API_KEY` is set.
+- **Transcripts**: voice notes and short videos are transcribed by Workers AI Whisper and tidied by Claude, in the language spoken (see below). Readers see them under the player; search covers them.
 
 ## Local development
 
@@ -30,11 +31,26 @@ pnpm dev
 
 Open http://localhost:3000 and sign in as `admin@family.local` / `family` (admin, Arjun) or `member@family.local` / `member` (member, Priya). Dev only. The admin panel is at `/admin`.
 
-Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos, and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
+Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos and tidying transcripts, `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
 
 **Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough).
 
 Local D1 and R2 live in `.wrangler/state`. Delete `.wrangler/state/v3` to start over.
+
+## Voice-note transcription
+
+New audio and video uploads (up to 10 MB: WhatsApp voice notes, short clips) are sent to `@cf/openai/whisper-large-v3-turbo` in the background. Whisper's text is saved as the Media item's `transcript`; then, if `ANTHROPIC_API_KEY` is set, Claude fixes punctuation, paragraphs and misheard names (using the people's names, nicknames and kinship words) into `transcriptClean`, without translating. Both are editable in the admin panel. It's off until one of these is set:
+
+- **Deployed Worker:** add a Workers AI binding to `wrangler.jsonc`, then run `pnpm generate:types:cloudflare`:
+
+  ```jsonc
+  "ai": { "binding": "AI", "remote": true },
+  ```
+
+  `pnpm dev` never uses the binding (it has no Worker request context, and dev bindings are loaded with `remoteBindings: false`), so this doesn't make local dev call Cloudflare. `remote: true` only silences wrangler's "always remote" warning.
+- **Local dev, or a Worker without the binding:** set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` (a token with Workers AI Read and Edit) to use the REST API. On a Worker, set them with `wrangler secret put`.
+
+Usage counts against Workers AI's free 10,000 neurons a day (about 200 minutes of audio at Whisper turbo's 46.63 neurons a minute); beyond that it needs Workers Paid.
 
 ## Tests
 

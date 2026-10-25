@@ -12,9 +12,9 @@ export interface PickerPerson {
 }
 
 /**
- * Choose one or more people: type to narrow the list, tick to choose. Each
- * chosen person is submitted as a checkbox named `name`, so it works like a
- * multi-select in a server action.
+ * Choose people: type to narrow the list, tick to choose. Each chosen person
+ * is submitted as a checkbox (or, with `multiple={false}`, a radio) named
+ * `name`, so it reads like a select in a server action.
  */
 export function PeoplePicker({
   name,
@@ -23,6 +23,8 @@ export function PeoplePicker({
   hint,
   defaultSelected = [],
   required = false,
+  multiple = true,
+  requiredMessage = 'Choose who this is about.',
 }: {
   name: string
   people: PickerPerson[]
@@ -30,6 +32,8 @@ export function PeoplePicker({
   hint?: string
   defaultSelected?: string[]
   required?: boolean
+  multiple?: boolean
+  requiredMessage?: string
 }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(defaultSelected)
@@ -40,12 +44,14 @@ export function PeoplePicker({
   const matches = (p: PickerPerson) => !q || [p.name, ...p.nicknames].some((n) => n.toLowerCase().includes(q))
   const shown = people.filter(matches)
   const toggle = (id: string, on: boolean) =>
-    setSelected((current) => (on ? [...current.filter((x) => x !== id), id] : current.filter((x) => x !== id)))
+    setSelected((current) =>
+      on ? [...(multiple ? current.filter((x) => x !== id) : []), id] : current.filter((x) => x !== id),
+    )
 
   // Checkboxes can't require "at least one", so the search box carries the message.
   useEffect(() => {
-    search.current?.setCustomValidity(required && !selected.length ? 'Choose who this is about.' : '')
-  }, [required, selected])
+    search.current?.setCustomValidity(required && !selected.length ? requiredMessage : '')
+  }, [required, requiredMessage, selected])
 
   return (
     <fieldset className="people-picker">
@@ -53,7 +59,7 @@ export function PeoplePicker({
       {hint && <span className="hint">{hint}</span>}
 
       {selected.length > 0 && (
-        <ul className="picked" aria-label="Chosen">
+        <ul className="picked" aria-label={`Chosen: ${legend}`}>
           {selected.map((id) => (
             <li key={id}>
               {byId.get(id)?.name}
@@ -91,7 +97,7 @@ export function PeoplePicker({
           <li key={p.id} hidden={!matches(p)}>
             <label>
               <input
-                type="checkbox"
+                type={multiple ? 'checkbox' : 'radio'}
                 name={name}
                 value={p.id}
                 checked={selected.includes(p.id)}

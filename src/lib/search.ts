@@ -42,8 +42,9 @@ const subjectsOf = (subjects: (number | Person)[] | null | undefined) =>
 
 /**
  * Search names and nicknames, memories and news, articles, and text read
- * from files (Claude extraction, transcripts). Simple substring matching is
- * plenty at family scale; FTS5 can replace it when transcripts arrive.
+ * from files (Claude extraction, voice note and video transcripts). Simple
+ * substring matching is plenty at family scale; FTS5 can replace it if
+ * transcripts pile up enough to make it slow.
  */
 export async function search(payload: Payload, raw: string) {
   const q = raw.trim().slice(0, 100)
@@ -86,12 +87,14 @@ export async function search(payload: Payload, raw: string) {
     }),
   ])
 
-  // Files are found through the published entries they're attached to.
+  // Files are found through the published entries they're attached to. Show
+  // the tidied transcript unless only Whisper's raw one has the match.
+  const has = (text?: string | null) => Boolean(text?.toLowerCase().includes(q.toLowerCase()))
   const mediaText = new Map(
-    media.docs.map((m) => [
-      m.id,
-      [m.description, m.extractedText, m.transcriptClean ?? m.transcript, m.alt].filter(Boolean).join(' '),
-    ]),
+    media.docs.map((m) => {
+      const transcript = [m.transcriptClean, m.transcript].find(has) ?? (m.transcriptClean || m.transcript)
+      return [m.id, [m.description, m.extractedText, transcript, m.alt].filter(Boolean).join(' ')]
+    }),
   )
   const withMedia = mediaText.size
     ? await payload.find({

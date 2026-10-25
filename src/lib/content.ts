@@ -14,6 +14,8 @@ export interface MediaView {
   filename: string
   alt?: string | null
   extractedText?: string | null
+  /** The tidied transcript of a voice note or video, else Whisper's own. */
+  transcript?: string | null
 }
 
 export interface CommentView {
@@ -62,6 +64,7 @@ const toMedia = (m: number | Media): MediaView[] =>
           filename: m.filename ?? 'file',
           alt: m.alt,
           extractedText: m.extractedText,
+          transcript: m.transcriptClean || m.transcript,
         },
       ]
     : []

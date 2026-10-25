@@ -7,6 +7,7 @@ import React from 'react'
 import { loadPeopleIndex } from '@/lib/family/load'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Avatar, Notice } from '../../../components'
+import { FileInput } from '../../../FileInput'
 import { PersonFields } from '../../../PersonFields'
 import { Shell } from '../../../shell/Shell'
 import { proposePersonEdit } from '../../../treeActions'
@@ -61,7 +62,7 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
                 <span className="hint">
                   {summary.photoUrl ? 'Choose a new one to replace it.' : 'A clear photo of their face works best.'}
                 </span>
-                <input type="file" name="photo" accept="image/*" />
+                <FileInput name="photo" accept="image/*" />
               </label>
             </div>
           </section>

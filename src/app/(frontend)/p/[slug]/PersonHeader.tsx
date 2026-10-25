@@ -10,7 +10,11 @@ export type PersonTab = 'article' | 'talk' | 'history'
 
 /** Title, relationship to you, actions and tabs — shared by every tab of a person's page. */
 export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonTab }) {
-  const { person, base, viewer, kinshipTo, talkCount } = data
+  const { person, base, viewer, kinshipTo, talkCount, index } = data
+  const relation = kinshipTo(person.id)
+  const ageUnknown = relation.primary?.ageUnknown
+  const unsure = ageUnknown && index.get(ageUnknown.person)
+  const than = ageUnknown && (ageUnknown.than === viewer.personId ? 'you' : index.get(ageUnknown.than)?.displayName)
   const lifespan = formatLifespan(person.birth, person.death, person.isLiving)
   const subtitle = [person.nicknames.length ? `Known as ${person.nicknames.join(', ')}` : '', lifespan]
     .filter(Boolean)
@@ -26,7 +30,15 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
         <div>
           <h1 className="page-title">{person.displayName}</h1>
           {subtitle && <p className="muted" style={{ margin: '2px 0 0' }}>{subtitle}</p>}
-          <KinshipBadge result={kinshipTo(person.id)} showKey={viewer.role === 'admin'} />
+          <KinshipBadge result={relation} showKey={viewer.role === 'admin'} />
+          {unsure && than && (
+            // The word depends on who is older, e.g. periyappa or chithappa.
+            <p className="kinship-hint">
+              Older or younger than {than}?{' '}
+              <Link href={`/p/${unsure.slug}/details`}>Add {unsure.displayName}’s birth year</Link> to show the right
+              word.
+            </p>
+          )}
         </div>
       </div>
       <div className="page-actions">
