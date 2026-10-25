@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+
+import { readCookie, safeReturnTo } from '@/auth/returnTo'
+
+describe('safeReturnTo', () => {
+  it('keeps same-site paths', () => {
+    expect(safeReturnTo('/p/shankar-ab12?lang=ta')).toBe('/p/shankar-ab12?lang=ta')
+    expect(safeReturnTo('/')).toBe('/')
+  })
+
+  it('rejects anything that could leave the site', () => {
+    expect(safeReturnTo('https://evil.example')).toBe('/')
+    expect(safeReturnTo('//evil.example')).toBe('/')
+    expect(safeReturnTo('/\\evil.example')).toBe('/')
+    expect(safeReturnTo('javascript:alert(1)')).toBe('/')
+  })
+
+  it('rejects characters browsers strip before resolving the URL', () => {
+    expect(safeReturnTo('/\t/evil.example')).toBe('/')
+    expect(safeReturnTo('/\n/evil.example')).toBe('/')
+    expect(safeReturnTo('/\r\n/evil.example')).toBe('/')
+    expect(safeReturnTo('/\\\\evil.example')).toBe('/')
+    expect(new URL(safeReturnTo('/%09/evil.example'), 'https://family.example').host).toBe('family.example')
+  })
+
+  it('never loops back into sign-in', () => {
+    expect(safeReturnTo('/login?error=failed')).toBe('/')
+    expect(safeReturnTo('/auth/google')).toBe('/')
+    expect(safeReturnTo('/api/users/oauth/google')).toBe('/')
+  })
+
+  it('defaults to home', () => {
+    expect(safeReturnTo(undefined)).toBe('/')
+    expect(safeReturnTo('')).toBe('/')
+  })
+})
+
+describe('readCookie', () => {
+  it('finds and decodes a cookie', () => {
+    expect(readCookie('a=1; fw_return_to=%2Fp%2Fx; b=2', 'fw_return_to')).toBe('/p/x')
+    expect(readCookie('a=1', 'fw_return_to')).toBeUndefined()
+    expect(readCookie(null, 'fw_return_to')).toBeUndefined()
+  })
+})

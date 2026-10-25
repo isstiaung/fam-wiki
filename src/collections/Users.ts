@@ -1,0 +1,147 @@
+import {
+  APIError,
+  type CollectionBeforeChangeHook,
+  type CollectionBeforeLoginHook,
+  type CollectionConfig,
+} from 'payload'
+
+import { adminOnly, adminOnlyField, isAdmin, selfOrAdmin } from '@/access'
+import { ACCESS_PENDING } from '@/auth/google'
+import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
+
+/** The email allowed to become the first admin (set before the first sign-in). */
+const isBootstrapAdmin = (email: unknown) => {
+  const allowed = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase()
+  return Boolean(allowed) && typeof email === 'string' && email.trim().toLowerCase() === allowed
+}
+
+/**
+ * Accounts an admin creates are invitations and start active. Accounts created
+ * any other way — an unknown Google sign-in — are access requests and start
+ * pending. The one exception is BOOTSTRAP_ADMIN_EMAIL, which becomes an
+ * active admin: being the first to sign in must never be enough, or whoever
+ * finds a fresh deploy first would own it.
+ */
+const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, req }) => {
+  if (operation !== 'create') return data
+  if (isBootstrapAdmin(data.email)) {
+    data.role = 'admin'
+    data.status = 'active'
+  } else if (!data.status) {
+    data.status = isAdmin(req.user) ? 'active' : 'pending'
+  }
+  return data
+}
+
+const blockPending: CollectionBeforeLoginHook = ({ user }) => {
+  if (user.status === 'pending') {
+    throw new APIError(`${ACCESS_PENDING}: an admin hasn't approved this account yet.`, 403)
+  }
+  return user
+}
+
+export const Users: CollectionConfig = {
+  slug: 'users',
+  admin: {
+    useAsTitle: 'email',
+    defaultColumns: ['email', 'name', 'status', 'role', 'person'],
+    description:
+      'To invite someone, add a user with their Google email. People who sign in uninvited appear here as pending.',
+  },
+  auth: true,
+  access: {
+    admin: ({ req: { user } }) => isAdmin(user),
+    read: selfOrAdmin,
+    create: adminOnly,
+    update: selfOrAdmin,
+    delete: adminOnly,
+  },
+  hooks: {
+    beforeChange: [defaultStatus],
+    beforeLogin: [blockPending],
+    // Keep their comments attributed: set the account to pending instead.
+    beforeDelete: [
+      blockDeleteWhileReferenced([
+        { collection: 'comments', where: (id) => ({ author: { equals: id } }), what: 'comments' },
+        {
+          collection: 'discussion-messages',
+          where: (id) => ({ author: { equals: id } }),
+          what: 'discussion messages',
+        },
+      ]),
+    ],
+  },
+  fields: [
+    {
+      // Replaces Payload's default auth email field so only admins can change
+      // it: Google sign-in matches accounts by email, so it is the identity.
+      name: 'email',
+      type: 'email',
+      required: true,
+      unique: true,
+      index: true,
+      access: { update: adminOnlyField },
+    },
+    { name: 'name', type: 'text', admin: { description: 'From their Google account.' } },
+    {
+      // Google's account id. Declared here rather than left to the OAuth plugin
+      // so the schema (and migrations) don't depend on whether Google is configured.
+      name: 'sub',
+      type: 'text',
+      index: true,
+      admin: { hidden: true },
+      access: { update: () => false },
+    },
+    {
+      name: 'status',
+      type: 'select',
+      index: true,
+      options: [
+        { label: 'Active', value: 'active' },
+        { label: 'Pending approval', value: 'pending' },
+      ],
+      access: { create: adminOnlyField, update: adminOnlyField },
+      admin: { description: 'Pending accounts are access requests and cannot sign in.' },
+    },
+    {
+      name: 'role',
+      type: 'select',
+      required: true,
+      defaultValue: 'member',
+      saveToJWT: true,
+      options: [
+        { label: 'Admin', value: 'admin' },
+        { label: 'Member', value: 'member' },
+      ],
+      access: { create: adminOnlyField, update: adminOnlyField },
+    },
+    {
+      name: 'person',
+      type: 'relationship',
+      relationTo: 'people',
+      admin: { description: '"This is me" — who this account is in the family tree.' },
+      access: { update: adminOnlyField },
+    },
+    {
+      name: 'requestedPerson',
+      type: 'relationship',
+      relationTo: 'people',
+      admin: {
+        description:
+          'Who they say they are, waiting for an admin to confirm (see the review queue).',
+      },
+    },
+    {
+      name: 'kinshipLanguage',
+      type: 'select',
+      defaultValue: 'en',
+      options: [
+        { label: 'English', value: 'en' },
+        { label: 'தமிழ் (Tamil)', value: 'ta' },
+        { label: 'తెలుగు (Telugu)', value: 'te' },
+        { label: 'हिन्दी (Hindi)', value: 'hi' },
+      ],
+      admin: { description: 'Language for "how you’re related" labels.' },
+    },
+  ],
+}

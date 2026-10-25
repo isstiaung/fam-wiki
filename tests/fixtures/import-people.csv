@@ -1,0 +1,4 @@
+key,given_name,gender,birth_date,father_key,mother_key
+ia,Importa,M,1940,,
+ib,Importb,F,1945,,
+ic,Importc,F,1970,ia,ib

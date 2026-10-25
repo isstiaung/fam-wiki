@@ -1,0 +1,254 @@
+# Family Wiki — v1 Spec
+
+One private place for the family to **add** what they know about each other, **read** about anyone (living or not), and **talk** about them.
+
+Status: draft (2026-10-25). Everything below is v1 unless marked otherwise.
+
+---
+
+## 1. Decisions so far
+
+| Area | Decision |
+|---|---|
+| Audience | One family per site. No multi-tenancy. |
+| Subjects | Living relatives and ancestors equally: one profile per person. |
+| Tree scope | Open-ended: anyone connected by blood or marriage, including in-laws' families. |
+| Content | Each person has **one shared article** (wiki-style) plus **entries** under it: *news* (current, dated when posted) and *memories* (the past, dated when it happened, approximate dates allowed). |
+| Discussion | Comments (with replies) on any entry, **and** a discussion thread per person. Everything is visible to all members, including the person being discussed. |
+| Grandparents | Don't use the app. They WhatsApp a relative as usual, and the relative files the content "on behalf of" them. |
+| Login | Google sign-in, invited emails only. On first login each user claims "this is me" in the tree. |
+| Moderation | **Everything except comments and discussion needs admin approval before going live**, from every user. Admins (2–4) can approve their own changes, and every change is logged. Comments and discussion publish instantly and admins can hide them. |
+| Admin view | Approval queue, recent-changes feed with revert, hide/delete content, member management. |
+| Media | Photos, voice notes, video, documents/PDFs. |
+| Languages | Content is mixed English, Tamil, Telugu, Hindi, Kannada, Malayalam. Voice notes are **stored now, transcribed later** (engine not chosen). |
+| Kinship labels | Show how each person is related to the viewer in **Tamil, Telugu, Hindi or English**, switchable per user. |
+| UI language | English for v1, with every string behind i18n hooks so translations can be added later. |
+| Person fields | Names, nicknames, dates, places, contact and life details, nakshatram, rasi. (Not gotram or kuladeivam.) |
+| Relationship edge cases | Multiple marriages, divorce/separation, adoption, unknown placeholder people are all **recorded in full**. Members get a **neutral view** for now (see §5). |
+| Seeding | Bulk import from a spreadsheet. |
+| Export | Later. Keep the data model and storage layout export-friendly. |
+| Claude API | Read scanned documents and photos (text extraction plus description), and clean up transcripts once transcription exists. **Claude can't transcribe audio** (it takes text, image and PDF input only). |
+| Stack | **Payload CMS 3** on Next.js, running on Cloudflare Workers (OpenNext) with D1 and R2. Started from Payload's official `with-cloudflare-d1` template. Payload provides the admin panel, auth, access control, drafts/versions and the media library; we build the family graph, kinship, tree, filing flow and discussion. Requires Node 24. |
+| Budget | Free tiers to start. Expect Workers Paid ($5/mo) early (see §9). |
+| v1 scope | Everything listed here. Built in milestones (§10). |
+| Rollout | Decide later. |
+
+---
+
+## 2. Roles
+
+- **Admin (2–4 people).** Approves the queue, reverts changes, hides or deletes content, manages members, runs imports, edits kinship term overrides. Sees sensitive relationship details.
+- **Member.** Any invited Google account. Reads everything, submits entries, article edits and tree edits (all queued for approval), comments and discusses (instant).
+- **Non-users (grandparents, kids, ancestors).** Exist only as people in the tree. Their words reach the wiki through a member filing "on behalf of" them.
+
+Access: an admin adds an email to the allowlist. A Google sign-in from any other email lands on a "request access" screen, and the request appears in the admin members queue.
+
+---
+
+## 3. Core concepts
+
+### Person
+A node in the family graph. A person may or may not be claimed by a user account.
+
+- Names: given name, family name or initial (stored as written; no forced surname convention), display name, any number of **aliases/nicknames** ("Kutty", "Babu"). All of them are searchable.
+- Gender: needed by the kinship engine. `unknown` is allowed, and kinship terms fall back to neutral ones.
+- Dates: birth and death as **fuzzy dates** (day, month, year or decade precision, plus a "circa" flag). `is_living` is stored separately, because a death date is often unknown.
+- **Birth order** among siblings: optional explicit rank, otherwise derived from birth dates. Required for elder/younger kinship terms.
+- Places: native place (oor/ooru), places lived, current location.
+- Contact (living people only): phone, email, address.
+- Life: occupation, education.
+- Traditional: nakshatram, rasi.
+- Placeholder flag: an unknown person ("Thatha's mother, name unknown") who connects people whose link is known.
+- Profile photo, linked to a media item.
+
+### Relationships
+Two edge types:
+- **Parent → child**, with `kind`: `biological | adoptive | step | guardian`.
+- **Partnership** between two people: order (1st, 2nd marriage…), fuzzy start and end dates, and `end_reason`: `death | divorce | separation | null`.
+
+Siblings are **derived** from shared parents and never stored. Half-siblings fall out naturally.
+
+The graph **can contain loops**: one person can be reachable by two routes. The data model, tree view and kinship engine all have to handle this; it's never treated as an error.
+
+### Article
+One per person: a living wiki page, edited in Payload's Lexical rich-text editor. Each edit saves a draft version that waits for approval. The published article is the latest published version, and Payload keeps the full history.
+
+### Entry (news or memory)
+- `type`: `news` (dated when posted) or `memory` (dated `occurred_on`, a fuzzy date).
+- Body text plus attached media.
+- **Subjects:** the people it's about (one or more). It appears on each subject's page.
+- **Source person:** whose words or knowledge it is (for example Paati), separate from **filed by** (the user who uploaded it). Displayed as *"Paati's memory · shared by Arjun"*.
+
+### Comment and discussion
+- Comments attach to an entry, with one level of replies.
+- Discussion messages attach to a person: a chat-style thread on their page.
+- Both publish instantly and can be hidden by admins.
+
+### Media
+Stored in R2: photo, audio, video or document. Each item keeps:
+- the original file, untouched, for archival;
+- derived files (display-size image, thumbnail, poster frame, playable audio if a transcode was needed);
+- `extracted_text` and `description` (from Claude, labelled AI-generated, editable);
+- `transcript_raw` and `transcript_clean` (empty in v1), plus processing status fields.
+
+---
+
+## 4. Moderation model
+
+Built on **Payload drafts and versions**. Every moderated collection (people, parent links, partnerships, articles, entries) has `versions: { drafts: true }`.
+
+- **Members never read or write moderated records through Payload's API.** REST read, write and version history for people, relationships, articles and entries are admin-only, and GraphQL is off. Members see this data only through the server-rendered pages, which apply the neutral view and hide other people's pending changes. Media is readable by a member only when it's part of something published, or they uploaded it. Accounts set back to pending lose all access immediately.
+- **Members never write through Payload's REST API or admin panel.** Collection access is admin-only for create, update and delete. Members submit through the app's own server actions, which check the user and **always save with `draft: true`**.
+  - A new record is created as a draft.
+  - An edit to a published record saves a new draft version, and the published version stays live.
+  - (Calling update without `draft: true` would unpublish the live document. That's why members don't get direct write access.)
+- **Approve = publish.** An admin opens the draft in the admin panel, compares it with the published version (Payload's built-in version diff) and publishes. Rejecting means deleting the draft version, with a note to the author.
+- **History and revert** come from the versions table: every published version is kept and can be restored in one click.
+- **Review queue.** A custom admin view lists the latest draft versions across all moderated collections, oldest first.
+- Comments and discussion messages aren't versioned. They publish instantly and admins can hide them (a `hidden` flag).
+- Admins can publish their own changes; the version history shows who published what.
+- An **import batch** creates every record as a draft tagged with a batch id, and the queue can publish a whole batch at once.
+- Authors see their own pending items in place, marked "Pending review", and on a *My submissions* page with any rejection notes.
+- **Stale article edits.** Payload keeps a single draft head per document, so a second member's draft lands on top of the first. The reviewer sees the diff against the published version. Merging isn't automatic in v1.
+- **Claims.** "This is me" is a draft change to the user's `person` link. Until it's approved, the user can browse and submit, with submissions attributed to the account name.
+
+---
+
+## 5. Sensitive relationships: neutral view
+
+Everything is recorded in full. Until there's a display policy, members see:
+- adoptive and step parents simply as **parents**, never labelled;
+- biological-parent links for adopted people **hidden**;
+- **ended partnerships (divorce or separation) hidden**; a partnership ended by death is shown;
+- multiple marriages: only partnerships not hidden by the rules above are shown, without numbering.
+
+Admins see everything, labelled. The rules live in one function, `visibleFamily(data, role)` in `src/lib/family/visibility.ts`, so changing the policy later touches one place. The kinship engine, relationship lists and tree all read from this filtered view, so a hidden relationship can't leak through a label.
+
+---
+
+## 6. Kinship engine
+
+Goal: on any person's page, show *"your Periyappa"* (or *Pedananna*, *Tauji*, *uncle*) relative to the logged-in viewer.
+
+1. **Path finding** (`src/lib/family/kinship/paths.ts`). Enumerate every simple path from the viewer to the target, up to the shortest length plus 2, over parent, child, sibling and partner steps. Siblings are derived from shared parents. Because the graph can contain loops, a person can be reachable by more than one route, so detours are pruned with two rules:
+   - **Banned step pairs:** parent→child (that's a sibling), child→parent (a co-parent), sibling→sibling, sibling→parent, child→sibling, partner→partner.
+   - **Shortcuts:** a path is dropped if two non-consecutive people on it are directly related. The exception is the viewer and target themselves, and only for routes with no partner step: a second, longer route to someone the viewer is directly linked to is kept, but your son is never also your "wife's son".
+
+   Ranking: blood relations and a direct partner come before in-law paths, then the genealogically closer relation wins (a sibling step counts as two).
+2. **Canonical descriptor.** Turn each path into a string of steps: `F` father, `M` mother, `S` son, `D` daughter, `H` husband, `W` wife, `eB`/`yB` elder/younger brother, `eZ`/`yZ` elder/younger sister.
+   - Elder/younger is relative to the previous person in the path. For same-generation relatives (cousins) it's relative to the **viewer**, which needs birth years. When a birth year is unknown, the engine falls back to the age-neutral form.
+   - Examples: father's elder brother `F.eB`; mother's brother `M.B`; father's sister's son `F.Z.S`.
+3. **Term lookup.** Each language has a JSON table that maps descriptors to terms, with fallback chains (`F.eB` → `F.B` → a generated English description such as "father's elder brother"). Tamil and Telugu have one set of words for cousins through a father's brother or a mother's sister and another for cousins through a father's sister or a mother's brother, and the tables encode that.
+4. **Family overrides.** Admins can override a term per language: "our family says *Ammamma*, not *Paati*". Families and regions vary, so the defaults are only defaults.
+5. **Multiple paths.** Show the closest relationship as the label, and the others as "also: …".
+
+The term tables need checking by a native speaker in the family for each language, Telugu and Hindi especially. That's a v1 task, not an afterthought.
+
+The language switcher is a per-user setting (default English) and only changes kinship labels in v1.
+
+---
+
+## 7. Getting content in
+
+### Web (all phones and desktop)
+- **Add memory / news**: choose the type, pick the subject people, optionally "on behalf of" a source person, add text, attach files, and give a fuzzy date for memories. Mobile-first.
+- **Add person**: a wizard that starts from a relationship to an existing person ("Add a sibling of Ravi"). It asks for gender and elder/younger relative to the existing siblings, and allows placeholder people.
+- **Edit article**: Payload's Lexical rich-text editor, stored as Lexical JSON and converted to Markdown when exported.
+
+### Android share target
+The app is an installable PWA with a Web Share Target, so a filer can share a voice note, photo or video from WhatsApp straight into *Add memory* with the files already attached. iOS doesn't support web share targets, so iPhone users save the file from WhatsApp and pick it in the upload screen.
+
+### Uploads
+- The browser uploads **directly to R2 with presigned URLs** (multipart for large files). This is required because Workers can't accept large request bodies, and video will exceed the limit.
+- Photos: resized in the browser to a display version and a thumbnail; the original is always kept.
+- Video: a size cap (to be set), with the poster frame grabbed in the browser. No server transcoding in v1.
+
+### Claude processing
+- Queued once a photo or document is uploaded, before approval, so reviewers see the result.
+- Uses the Claude API (`@anthropic-ai/sdk`, model `claude-opus-5-5`) with image or PDF input and returns `extracted_text` (in the original script), the detected language, and a short `description`.
+- Results are labelled AI-generated and are editable. They feed search.
+- Transcript cleanup runs the same way once transcription exists, keeping the raw transcript alongside.
+
+### Spreadsheet import
+- A provided Google Sheet template with a **People** tab and a **Partnerships** tab, exported as CSV.
+- People columns: `key, given_name, family_name, display_name, nicknames (;), gender, birth_date, birth_order, death_date, is_living, father_key, mother_key, parent_kind, native_place, current_city, phone, email, occupation, nakshatram, rasi, notes`.
+- Partnership columns: `person_key, partner_key, order, start_date, end_date, end_reason`.
+- Upload, validate (unknown keys, gender/parent conflicts, impossible dates), preview, then **one import batch change** for approval.
+
+---
+
+## 8. Pages
+
+| Route | What it shows |
+|---|---|
+| `/` | Search, recent approved activity, your own person card, an "Add memory" button. |
+| `/p/[slug]` | **Person page.** Header: photo, names and nicknames, life dates, *kinship to you*. Then the article and key facts, relationships, **memories** (timeline by when they happened), **news** (by post date), the **discussion** thread, and a mini tree. |
+| `/tree/[slug]` | Interactive tree centred on a person: N generations up and down, spouses alongside, click to recentre, pan and zoom. Placeholders are dashed. A person reachable by two paths is drawn once, with an extra connector or an "also appears here" link. |
+| `/add` | Add memory/news (also the share-target landing page). |
+| `/people/new` | Add-person wizard. |
+| `/me` | Claim status, kinship language, *My submissions*. |
+| `/admin/queue` | Pending changes with diffs, approve/reject with a note, bulk approve for imports. |
+| `/admin/changes` | Every change, filterable, with revert. |
+| `/admin/members` | Allowlist, access requests, roles. |
+| `/admin/import` | CSV upload, validation, preview. |
+| `/admin/kinship` | Kinship term overrides per language. |
+
+**Search** uses D1 FTS5 over names and aliases, article text, entry text and extracted text (transcripts later).
+
+---
+
+## 9. Architecture
+
+- **App:** Payload CMS 3 inside Next.js (App Router), on Cloudflare Workers via `@opennextjs/cloudflare`. The member-facing pages live in `src/app/(frontend)` and the admin panel at `/admin`.
+- **DB:** D1 (SQLite) through Payload's `@payloadcms/db-d1-sqlite` adapter (Drizzle underneath). Schema changes ship as Payload migrations (`pnpm payload migrate:create`), and FTS5 handles search.
+- **Media:** R2 through `@payloadcms/storage-r2`, with keys laid out by person and media id so a future export is straightforward. Large uploads (video) go directly to R2, not through the Worker.
+- **Auth:** Payload auth, with Google OAuth added on top, plus an email allowlist checked at sign-in.
+- **Background work:** Cloudflare Queues (or `waitUntil` to start with) for Claude processing, and later transcription.
+- **i18n:** `next-intl` (or similar) with English messages only. Kinship tables are separate JSON data files.
+- **Secrets:** the Anthropic API key, Google OAuth credentials and R2 S3 credentials are stored as Worker secrets.
+
+Cost notes:
+- The Workers **free** plan's script size limit (3 MB compressed) and 10 ms CPU limit are likely too tight for a Next.js app. Plan on **Workers Paid ($5/mo)**.
+- D1 and R2 free tiers are fine for text and photos at family scale. Video is what will push R2 storage past the free allowance; beyond that it costs cents per GB-month.
+- Claude: roughly a cent or two per scanned page or photo on Opus 5.5. Set a monthly spend limit on the API key in the Claude Console.
+
+---
+
+## 10. Build order (all v1, in milestones)
+
+Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. Functionality first; the UI pass comes after.
+
+1. 🔶 **Skeleton.** ✅ Payload on Next.js for Workers, D1/R2 bindings, Google sign-in (`payload-oauth2`, PKCE) with invitation by email and pending access requests, password sign-in for dev. ⬜ Deploy pipeline (needs a real D1 database, R2 bucket and Workers Paid).
+2. ✅ **People and tree data.** Person, relationship and fuzzy-date models; drafts plus review queue with change sets (publish/reject all); "this is me" claims; members adding relatives (with placeholder parents) and proposing edits; spreadsheet import (check → import → undo) at `/admin/import`.
+3. 🔶 **Content.** ✅ Articles (Markdown box for now, stored as Lexical); news and memories with photos, voice notes, video and PDFs; "on behalf of"; *My submissions*. ⬜ Direct-to-R2 uploads for large video (uploads go through server actions, 100 MB limit).
+4. 🔶 **Talk and admin.** ✅ Comments with replies, per-person discussion, hiding, review queue, version history and restore via Payload. ⬜ A global "recent changes" feed.
+5. ✅ **Tree and kinship.** Kinship engine with loops and four term tables; family overrides (Admin → Kinship terms, keys shown to admins on person pages); neutral view; interactive tree at `/tree` (`family-chart`, loops shown as toggled duplicate branches, at most two parents drawn per person).
+6. 🔶 **Media extras.** ✅ Android share target (installable app; WhatsApp → Share → "Add a memory"); Claude extraction of text and descriptions from photos and PDFs (needs `ANTHROPIC_API_KEY`; not yet run against the live API); search across names, nicknames, stories, articles and extracted text at `/search`. ⬜ Transcription of voice notes (engine not chosen).
+
+## 11. Risks and spikes to do early
+
+- **WhatsApp voice notes on iPhone.** WhatsApp sends Ogg/Opus, and Safari playback of Ogg is unreliable. Spike: test on real iPhones. Fallback: transcode to AAC in the browser at upload time (WebCodecs or ffmpeg.wasm) and keep the original.
+- **HEVC video** from iPhones may not play in Chrome on Android. Same spike, and decide whether a transcode service is worth the cost.
+- **Tree layout with loops and multiple spouses.** Off-the-shelf family-tree libraries assume a pure tree. Spike `family-chart` against a custom ELK.js layout using test data that has a loop in it.
+- **OpenNext on Workers.** Check bundle size and CPU time on the free plan early, then decide on Workers Paid.
+- **Kinship tables.** Correctness depends on family speakers checking them.
+- **Shared files nobody files.** A file shared into the app is uploaded before the member writes the post. Only the uploader can open it until it's published, and each new upload removes that member's unattached files older than a day. A scheduled clean-up (Workers cron) would also catch members who never upload again.
+- **Kinship labels on big families.** The home and tree pages compute a label for every person separately, each walking the family graph. Fine for hundreds of people; for low thousands, compute all labels in one search from the viewer.
+- **First admin.** Only `BOOTSTRAP_ADMIN_EMAIL` is ever promoted automatically. Set it before the first deploy; otherwise nobody can administer the site until an admin is created from the command line.
+- **Large photos for Claude.** The API takes images up to 5 MB; phone photos can exceed that, and Workers have no `sharp` to shrink them. Those are skipped for now; resize in the browser during the UI pass.
+- **D1 foreign keys vs. table rebuilds (verified 2026-10-25).** D1 can't switch foreign keys off: `PRAGMA foreign_keys=OFF` is ignored, and `defer_foreign_keys` doesn't stop `ON DELETE` actions. Drizzle's SQLite table rebuild (create `__new_x`, copy, drop, rename) therefore fires `ON DELETE SET NULL` on every table pointing at `x`; rebuilding `people` would null every parent link. Rules:
+  - Payload's automatic schema push is **off**, even in dev (`push: false`). Every schema change is a migration.
+  - `tests/unit/migrations.spec.ts` fails on any migration that rebuilds a table, unless the file carries `fk-safe: reviewed` after its references have been backed up and restored by hand.
+  - Prefer additive changes (new nullable columns) that drizzle can do with `ALTER TABLE ADD`. Avoid changing a column's default or nullability on a referenced table.
+- **Required relationships and deletes.** Payload's foreign keys are `ON DELETE SET NULL`, so deleting something a *required* relationship points at fails in SQLite. Entries delete their comments first; people and accounts refuse to delete while referenced, with a plain message.
+
+---
+
+## 12. Open questions
+
+- **Display policy** for adoption, divorce and multiple marriages (the neutral view is temporary).
+- **Rollout:** when relatives get invited.
+- **Transcription engine:** Workers AI Whisper vs an Indic speech-to-text service (Sarvam, Google). Audio is kept, so this can be decided later.
+- **Video size cap** and storage budget.
+- **Export format** (later): JSON plus media plus a static HTML snapshot, and GEDCOM.
+- **Notifications:** none in v1. Revisit if people stop coming back.

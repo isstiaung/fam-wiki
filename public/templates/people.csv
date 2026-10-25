@@ -1,0 +1,4 @@
+key,given_name,family_name,display_name,nicknames,gender,birth_date,birth_order,death_date,is_living,father_key,mother_key,parent_kind,native_place,current_city,phone,email,occupation,nakshatram,rasi
+thatha,Venkatesan,,,Thatha,M,1928,,c. 2005,no,,,,Madurai,,,,,,
+paati,Kamakshi,,,Paati,F,1932,,,yes,,,,Madurai,Chennai,,,,Rohini,Vrishabha
+ravi,Ravi,,,,M,1955,1,,yes,thatha,paati,biological,,Bengaluru,,,Engineer,,

@@ -1,0 +1,46 @@
+import { redirect } from 'next/navigation.js'
+
+import type { Viewer } from '@/lib/viewer'
+
+// Shared by the server actions. Form data is untrusted input: read it through
+// these, and whitelist what reaches the database.
+
+export const text = (formData: FormData, name: string, max = 20_000) =>
+  String(formData.get(name) ?? '')
+    .trim()
+    .slice(0, max)
+
+/** Numeric ids only, for a field that may repeat. */
+export const ids = (formData: FormData, name: string) =>
+  formData
+    .getAll(name)
+    .map(String)
+    .filter((v) => /^\d+$/.test(v))
+
+export const firstId = (formData: FormData, name: string): string | undefined => ids(formData, name)[0]
+
+export const oneOf = <T extends string>(value: string, options: readonly T[], fallback: T): T =>
+  (options as readonly string[]).includes(value) ? (value as T) : fallback
+
+/** Back to the form with a message (redirect() throws, so call it outside try). */
+export function fail(path: string, message: string): never {
+  const sep = path.includes('?') ? '&' : '?'
+  redirect(`${path}${sep}error=${encodeURIComponent(message)}`)
+}
+
+/** Published people only — members can't attach anything to someone pending review. */
+export async function publishedPeople(viewer: Viewer, personIds: string[]) {
+  if (!personIds.length) return []
+  const found = await viewer.payload.find({
+    collection: 'people',
+    where: { and: [{ id: { in: personIds } }, { _status: { equals: 'published' } }] },
+    pagination: false,
+    depth: 0,
+    select: { slug: true, displayName: true },
+  })
+  return found.docs
+}
+
+export async function publishedPerson(viewer: Viewer, id: string | undefined) {
+  return (await publishedPeople(viewer, id ? [id] : []))[0]
+}
