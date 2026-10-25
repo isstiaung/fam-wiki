@@ -11,6 +11,7 @@ import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { loadFamily } from '@/lib/family/load'
 import { visibleFamily } from '@/lib/family/visibility'
 import { saveDraft, type ModeratedSlug } from '@/lib/moderation'
+import { mimeTypeOf, saveUploads } from '@/lib/uploads'
 import { requireViewer } from '@/lib/viewer'
 import { fail, firstId, oneOf, publishedPerson, text } from './formInput'
 
@@ -149,8 +150,20 @@ export async function proposePersonEdit(formData: FormData) {
   const person = await publishedPerson(viewer, firstId(formData, 'person'))
   if (!person) fail('/', 'That person isn’t in the tree yet.')
   const back = `/p/${person.slug}/details`
+  const data: Record<string, unknown> = personFields(formData, back)
 
-  await saveDraft(viewer.payload, 'people', viewer.user, personFields(formData, back), person.id)
+  // A new photo replaces the current one; leaving the input empty keeps it.
+  const photo = formData.get('photo')
+  if (photo instanceof File && photo.size > 0) {
+    if (!mimeTypeOf(photo).startsWith('image/')) fail(back, 'The photo needs to be an image.')
+    try {
+      data.photo = (await saveUploads(viewer.payload, viewer.user, [photo]))[0]
+    } catch (e) {
+      fail(back, e instanceof Error ? e.message : 'Upload failed.')
+    }
+  }
+
+  await saveDraft(viewer.payload, 'people', viewer.user, data, person.id)
   redirect(`/p/${person.slug}?submitted=details`)
 }
 

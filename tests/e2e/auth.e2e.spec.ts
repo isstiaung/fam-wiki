@@ -37,7 +37,7 @@ test.describe('Sign in', () => {
 
     await signIn(page, ADMIN)
     await expect(page).toHaveURL(`${BASE}/p/${shankarSlug}?lang=ta`)
-    await expect(page.locator('h1')).toHaveText('Shankar')
+    await expect(page.locator('.page-title')).toHaveText('Shankar')
     await expect(page.locator('.kinship')).toContainText('Maama')
 
     await page.getByRole('button', { name: 'Sign out' }).click()

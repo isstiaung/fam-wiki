@@ -2,6 +2,8 @@ import { withPayload } from '@payloadcms/next/withPayload'
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
+  // Keep the dev-only Next.js badge clear of the sidebar's Sign out button.
+  devIndicators: { position: 'bottom-right' },
   images: {
     localPatterns: [
       {

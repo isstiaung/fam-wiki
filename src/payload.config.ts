@@ -69,6 +69,8 @@ export default buildConfig({
   serverURL,
   admin: {
     user: Users.slug,
+    // A wiki reads on light pages; don't follow the OS into dark mode.
+    theme: 'light',
     importMap: {
       baseDir: path.resolve(dirname),
     },

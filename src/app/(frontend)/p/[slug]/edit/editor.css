@@ -1,0 +1,30 @@
+/* The article editor sits inside .editor-frame (styles.css). */
+
+.editor-frame .bn-editor {
+  padding-inline: 46px 18px;
+  font-size: 1.04rem;
+  line-height: 1.7;
+}
+
+.editor-frame .bn-editor [data-content-type='heading'] h1,
+.editor-frame .bn-editor [data-content-type='heading'] h2 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+
+.editor-frame .bn-editor a {
+  color: var(--link);
+}
+
+.editor-help {
+  margin: 0 0 10px;
+}
+
+/* Show focus on the whole frame rather than a ring around the text area. */
+.editor-frame .bn-editor:focus-visible {
+  box-shadow: none;
+}
+
+.editor-frame:focus-within {
+  box-shadow: var(--focus);
+}

@@ -87,7 +87,7 @@ test.describe('Search', () => {
     const hit = page.locator('.search-hits li', { hasText: 'Ration card' })
     await expect(hit).toContainText('In a file')
     await hit.getByRole('link', { name: 'Shankar' }).click()
-    await expect(page.locator('h1')).toHaveText('Shankar')
+    await expect(page.locator('.page-title')).toHaveText('Shankar')
   })
 
   test('ignores single characters', async ({ page }) => {

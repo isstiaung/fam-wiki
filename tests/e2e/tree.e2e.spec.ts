@@ -146,7 +146,7 @@ test.describe.serial('Growing the tree', () => {
     await expect(arjun.getByText('Done: published')).toBeVisible()
 
     await newbie.goto(`${BASE}/`)
-    await expect(newbie.locator('h1')).toHaveText('Hello, Mohan')
+    await expect(newbie.locator('.page-title')).toHaveText('Hello, Mohan')
   })
 
   test('rejecting a change set removes all of it', async () => {

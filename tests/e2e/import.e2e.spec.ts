@@ -44,7 +44,7 @@ test.describe('Spreadsheet import', () => {
     await expect(page.getByRole('button', { name: 'Import' })).toBeDisabled()
 
     // The imported family is live and linked.
-    await page.goto(`${BASE}/`)
+    await page.goto(`${BASE}/people`)
     await page.getByRole('link', { name: /Importc/ }).click()
     await expect(page.locator('section', { hasText: 'Parents' })).toContainText('Importa')
     await expect(page.locator('section', { hasText: 'Parents' })).toContainText('Importb')

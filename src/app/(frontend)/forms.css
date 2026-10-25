@@ -1,0 +1,335 @@
+/*
+ * Forms for adding and editing: titled sections, a two-column grid for short
+ * fields, choice cards for either/or questions, and a margin of tips.
+ */
+
+.form-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(0, 260px);
+  gap: 48px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .form-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  max-width: 640px;
+}
+
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.form-section > h2,
+.form-section > legend {
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+/* A legend can't take flex gap; give the next field room instead. */
+.form-section > legend + * {
+  margin-top: 16px;
+}
+
+.form-section > .hint {
+  margin: -8px 0 0;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+.field-grid > .wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Optional and explanatory parts of a label read quieter than the label. */
+label .optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+label.choice {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-large);
+  font-weight: 400;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+label.choice:hover {
+  background: var(--wash);
+}
+
+label.choice:has(input:checked) {
+  border-color: var(--link);
+  background: #f2f5fd;
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+
+label.choice input {
+  margin-top: 3px;
+  flex: none;
+}
+
+label.choice strong {
+  display: block;
+  font-weight: 600;
+}
+
+select[multiple] {
+  padding: 6px;
+}
+
+select[multiple] option {
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+
+input[type='file'] {
+  width: 100%;
+  padding: 18px;
+  border: 1px dashed #c3c9d1;
+  background: var(--wash);
+  color: var(--muted);
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+input[type='file']::file-selector-button {
+  margin-right: 14px;
+  padding: 7px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+input[type='file']:hover::file-selector-button {
+  background: var(--wash-strong);
+}
+
+.shared-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-files li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--wash-strong);
+  font-size: 0.9rem;
+}
+
+.photo-field {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.photo-field .avatar {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  font-size: 1.4rem;
+}
+
+.photo-field label {
+  flex: 1;
+  min-width: 0;
+}
+
+.form-aside {
+  position: sticky;
+  top: 28px;
+  padding-left: 22px;
+  border-left: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+.form-aside h2 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 0.97rem;
+  font-weight: 600;
+}
+
+.form-aside p {
+  margin: 0 0 18px;
+}
+
+@media (max-width: 1080px) {
+  .form-aside {
+    position: static;
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+}
+
+.form-intro {
+  margin: 6px 0 28px;
+}
+
+/* Choosing people: chips for who's chosen, a search box, a short ticklist. */
+
+.people-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  min-width: 0;
+}
+
+.people-picker > legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+
+.picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picked li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 12px;
+  border-radius: 999px;
+  background: var(--marker-soft);
+  font-size: 0.92rem;
+}
+
+.picked button {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.picked button:hover {
+  background: rgba(28, 32, 36, 0.08);
+}
+
+.picker-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.picker-search svg {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.picker-search input {
+  width: 100%;
+  padding-left: 36px;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.picker-list {
+  max-height: 232px;
+  overflow-y: auto;
+  margin: -9px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  border: 1px solid #cdd2d9;
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.picker-list label {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.picker-list label:hover {
+  background: var(--wash);
+}
+
+.picker-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker-label {
+  color: var(--muted);
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.picker-empty {
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}

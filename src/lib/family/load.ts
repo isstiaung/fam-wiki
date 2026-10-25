@@ -24,6 +24,7 @@ export interface PersonSummary {
   id: string
   slug: string
   displayName: string
+  photoUrl?: string
   nicknames: string[]
   birth: FuzzyDate | null
   death: FuzzyDate | null
@@ -36,11 +37,12 @@ export async function loadPeopleIndex(payload: Payload): Promise<Map<string, Per
     collection: 'people',
     where: published,
     pagination: false,
-    depth: 0,
+    depth: 1, // the photo's URL
     sort: 'displayName',
     select: {
       slug: true,
       displayName: true,
+      photo: true,
       nicknames: true,
       birth: true,
       death: true,
@@ -54,6 +56,7 @@ export async function loadPeopleIndex(payload: Payload): Promise<Map<string, Per
         id: String(p.id),
         slug: p.slug ?? String(p.id),
         displayName: p.displayName ?? 'Unnamed',
+        photoUrl: (typeof p.photo === 'object' && p.photo?.url) || undefined,
         nicknames: (p.nicknames ?? []).map((n) => n.name),
         birth: toFuzzyDate(p.birth),
         death: toFuzzyDate(p.death),

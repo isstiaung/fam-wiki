@@ -64,10 +64,13 @@ test.describe.serial('Adding, reviewing and discussing', () => {
     await priya.getByRole('link', { name: 'Add a memory or news' }).click()
     await expect(priya).toHaveURL(new RegExp(`/add\\?person=${thatha.id}`))
 
+    // Started from Thatha's page, so he's already chosen.
+    await expect(priya.getByRole('list', { name: 'Chosen' })).toHaveText('Venkatesan')
+    await expect(priya.getByRole('checkbox', { name: 'Venkatesan (Thatha)' })).toBeChecked()
     await priya.getByLabel('Whose memory is it?').selectOption({ label: 'Kamakshi — I’m sharing it for them' })
     await priya.getByLabel('Title (optional)').fill('The Madurai trip')
     await priya.getByLabel('What happened?').fill('Thatha took everyone to Madurai by train.')
-    await priya.getByLabel('When did it happen? (memories)').fill('c. 1975')
+    await priya.getByLabel('When did it happen? (optional)').fill('c. 1975')
     await priya.locator('input[name=files]').setInputFiles([
       path.join(fixtures, 'photo.png'),
       path.join(fixtures, 'voice-note.opus'),
@@ -77,8 +80,9 @@ test.describe.serial('Adding, reviewing and discussing', () => {
     await expect(priya).toHaveURL(`${thathaPage()}?submitted=entry`)
     const entry = priya.locator('.entry', { hasText: 'The Madurai trip' })
     await expect(entry).toContainText('Waiting for an admin to approve')
-    await expect(entry).toContainText('c. 1975')
-    await expect(entry).toContainText('Kamakshi’s memory · shared by Priya')
+    // The date sits in the timeline margin, beside the entry.
+    await expect(priya.locator('.timeline > li', { hasText: 'The Madurai trip' })).toContainText('c. 1975')
+    await expect(entry).toContainText('Kamakshi’s memory, shared by Priya')
     await expect(entry.locator('img')).toHaveCount(1)
     await expect(entry.locator('audio')).toHaveCount(1)
   })
@@ -118,10 +122,20 @@ test.describe.serial('Adding, reviewing and discussing', () => {
 
   test('article edits wait for review, then render as rich text', async () => {
     await priya.goto(`${thathaPage()}/edit`)
-    await priya.locator('textarea[name=markdown]').fill('# Early life\n\nBorn in **Madurai**, the eldest of five.')
+    // The block editor: "# " makes a heading, Ctrl/⌘+B toggles bold.
+    const editor = priya.locator('.editor-frame [contenteditable="true"]')
+    await editor.click()
+    await priya.keyboard.type('# Early life')
+    await priya.keyboard.press('Enter')
+    await priya.keyboard.type('Born in ')
+    await priya.keyboard.press('ControlOrMeta+b')
+    await priya.keyboard.type('Madurai')
+    await priya.keyboard.press('ControlOrMeta+b')
+    await priya.keyboard.type(', the eldest of five.')
+    await expect(priya.locator('input[name=markdown]')).toHaveValue(/# Early life[\s\S]*\*\*Madurai\*\*/)
     await priya.getByRole('button', { name: 'Send for review' }).click()
     await expect(priya.getByText('Your edit will go live once an admin approves it')).toBeVisible()
-    await expect(priya.getByText('Nobody has written about them yet.')).toBeVisible()
+    await expect(priya.getByText('Nobody has written about Venkatesan yet.')).toBeVisible()
 
     await publishFromQueue(arjun, 'About Venkatesan')
 
@@ -150,11 +164,11 @@ test.describe.serial('Adding, reviewing and discussing', () => {
   })
 
   test('discussion posts instantly; a hidden message vanishes for members', async () => {
-    await priya.goto(thathaPage())
+    await priya.goto(`${thathaPage()}/talk`)
     await priya.getByPlaceholder('Say something about them').fill('Happy birthday Thatha!')
     await priya.getByRole('button', { name: 'Post' }).click()
     await expect(priya.locator('#discussion')).toContainText('Happy birthday Thatha!')
-    await arjun.goto(thathaPage())
+    await arjun.goto(`${thathaPage()}/talk`)
     await expect(arjun.locator('#discussion li', { hasText: 'Happy birthday' })).toContainText('Priya')
 
     const payload = await getPayload({ config })
@@ -173,7 +187,7 @@ test.describe.serial('Adding, reviewing and discussing', () => {
 
     await priya.reload()
     await expect(priya.locator('#discussion')).not.toContainText('Happy birthday Thatha!')
-    await arjun.goto(thathaPage())
+    await arjun.goto(`${thathaPage()}/talk`)
     await expect(arjun.locator('#discussion')).toContainText('hidden from members')
   })
 

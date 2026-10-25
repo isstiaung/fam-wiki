@@ -1,5 +1,4 @@
-import { RichText } from '@payloadcms/richtext-lexical/react'
-import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
+import { FileText } from 'lucide-react'
 import Link from 'next/link'
 import React from 'react'
 
@@ -7,30 +6,7 @@ import type { CommentView, EntryView, MediaView, MessageView } from '@/lib/conte
 import { formatDay } from '@/lib/dates'
 import { formatFuzzyDate } from '@/lib/family/format'
 import { addComment, postDiscussion } from '../../actions'
-
-export function ArticleSection({
-  article,
-  editHref,
-}: {
-  article: SerializedEditorState | null
-  editHref: string
-}) {
-  return (
-    <section>
-      <h2>About</h2>
-      {article ? (
-        <div className="article">
-          <RichText data={article} />
-        </div>
-      ) : (
-        <p className="muted">Nobody has written about them yet.</p>
-      )}
-      <p>
-        <Link href={editHref}>{article ? 'Edit' : 'Start writing'}</Link>
-      </p>
-    </section>
-  )
-}
+import { Avatar } from '../../components'
 
 function MediaItem({ media }: { media: MediaView }) {
   switch (media.kind) {
@@ -43,8 +19,9 @@ function MediaItem({ media }: { media: MediaView }) {
       return <video controls preload="metadata" src={media.url} />
     default:
       return (
-        <a href={media.url} target="_blank" rel="noreferrer">
-          📄 {media.filename}
+        <a className="file-link" href={media.url} target="_blank" rel="noreferrer">
+          <FileText size={16} aria-hidden="true" />
+          {media.filename}
         </a>
       )
   }
@@ -63,11 +40,13 @@ function Comment({
 }) {
   return (
     <li className={comment.hidden ? 'hidden-item' : undefined}>
-      <p>
-        <strong>{comment.author}</strong> <span className="muted">{formatDay(comment.createdAt)}</span>
-        {comment.hidden && <span className="muted"> · hidden from members</span>}
-      </p>
-      <p className="pre">{comment.body}</p>
+      <div className="comment-head">
+        <Avatar name={comment.author} size="tiny" />
+        <strong>{comment.author}</strong>
+        <span className="muted">{formatDay(comment.createdAt)}</span>
+        {comment.hidden && <span className="muted">(hidden from members)</span>}
+      </div>
+      <p className="comment-body pre">{comment.body}</p>
       {comment.replies.length > 0 && (
         <ul className="comments">
           {comment.replies.map((r) => (
@@ -76,7 +55,7 @@ function Comment({
         </ul>
       )}
       {canReply && (
-        <details>
+        <details className="reply">
           <summary>Reply</summary>
           <CommentForm entryId={entryId} parentId={comment.id} back={back} />
         </details>
@@ -87,37 +66,34 @@ function Comment({
 
 function CommentForm({ entryId, parentId, back }: { entryId: number; parentId?: number; back: string }) {
   return (
-    <form action={addComment} className="stack">
+    <form action={addComment} className="comment-form">
       <input type="hidden" name="entry" value={entryId} />
       {parentId && <input type="hidden" name="parent" value={parentId} />}
       <input type="hidden" name="back" value={back} />
-      <textarea name="body" rows={2} required placeholder="Add a comment" />
-      <button type="submit">{parentId ? 'Reply' : 'Comment'}</button>
+      <textarea name="body" rows={1} required placeholder="Add a comment" aria-label="Comment" />
+      <button type="submit" className="button secondary">
+        {parentId ? 'Reply' : 'Comment'}
+      </button>
     </form>
   )
 }
 
+/** One news item or memory. In the timeline, the date sits in the left column. */
 export function EntryCard({ entry, back }: { entry: EntryView; back: string }) {
-  const when =
-    entry.type === 'memory'
-      ? (formatFuzzyDate(entry.occurredOn) ?? 'Date unknown')
-      : formatDay(entry.createdAt)
   const kind = entry.type === 'memory' ? 'memory' : 'news'
   return (
     <article className="entry" id={`entry-${entry.id}`}>
-      {entry.pending && <p className="notice">Waiting for an admin to approve — only you can see this.</p>}
-      <p className="muted">
-        {when} ·{' '}
+      {entry.pending && <span className="entry-pending">Waiting for an admin to approve. Only you can see this.</span>}
+      {entry.title && <h3>{entry.title}</h3>}
+      <p className="entry-byline">
         {entry.source ? (
           <>
-            <Link href={`/p/${entry.source.slug}`}>{entry.source.name}</Link>’s {kind} · shared by{' '}
-            {entry.sharedBy}
+            <Link href={`/p/${entry.source.slug}`}>{entry.source.name}</Link>’s {kind}, shared by {entry.sharedBy}
           </>
         ) : (
           <>Shared by {entry.sharedBy}</>
         )}
       </p>
-      {entry.title && <h3>{entry.title}</h3>}
       {entry.body && <p className="pre">{entry.body}</p>}
       {entry.media.length > 0 && (
         <div className="media">
@@ -142,26 +118,50 @@ export function EntryCard({ entry, back }: { entry: EntryView; back: string }) {
   )
 }
 
+/** Memories in the order they happened, each dated in the margin. */
+export function Timeline({ entries, back }: { entries: EntryView[]; back: string }) {
+  return (
+    <ol className="timeline">
+      {entries.map((e) => (
+        <li key={e.id}>
+          <div className="timeline-when">
+            {e.type === 'memory' ? (formatFuzzyDate(e.occurredOn) ?? 'Undated') : formatDay(e.createdAt)}
+          </div>
+          <EntryCard entry={e} back={back} />
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export function Discussion({ personId, messages }: { personId: string; messages: MessageView[] }) {
   return (
     <section id="discussion">
-      <h2>Discussion</h2>
-      {messages.length === 0 && <p className="muted">No messages yet.</p>}
-      <ul className="comments">
+      {messages.length === 0 && <p className="empty">No messages yet. Start the conversation.</p>}
+      <ul className="comments" style={{ borderLeft: 0, paddingLeft: 0 }}>
         {messages.map((m) => (
           <li key={m.id} className={m.hidden ? 'hidden-item' : undefined}>
-            <p>
-              <strong>{m.author}</strong> <span className="muted">{formatDay(m.createdAt)}</span>
-              {m.hidden && <span className="muted"> · hidden from members</span>}
-            </p>
-            <p className="pre">{m.body}</p>
+            <div className="comment-head">
+              <Avatar name={m.author} size="tiny" />
+              <strong>{m.author}</strong>
+              <span className="muted">{formatDay(m.createdAt)}</span>
+              {m.hidden && <span className="muted">(hidden from members)</span>}
+            </div>
+            <p className="comment-body pre">{m.body}</p>
           </li>
         ))}
       </ul>
-      <form action={postDiscussion} className="stack">
+      <form action={postDiscussion} className="stack" style={{ marginTop: 20 }}>
         <input type="hidden" name="person" value={personId} />
-        <textarea name="body" rows={3} required placeholder="Say something about them" />
-        <button type="submit">Post</button>
+        <label>
+          Write to the family about them
+          <textarea name="body" rows={3} required placeholder="Say something about them" />
+        </label>
+        <div>
+          <button type="submit" className="button">
+            Post
+          </button>
+        </div>
       </form>
     </section>
   )

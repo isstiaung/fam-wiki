@@ -166,7 +166,8 @@ export async function postDiscussion(formData: FormData) {
   const [person] = await publishedPeople(viewer, ids(formData, 'person').slice(0, 1))
   const body = text(formData, 'body', 5_000)
   if (!person) fail('/', 'That person isn’t in the tree yet.')
-  if (!body) fail(`/p/${person.slug}`, 'Write something first.')
+  const talk = `/p/${person.slug}/talk`
+  if (!body) fail(talk, 'Write something first.')
 
   await viewer.payload.create({
     collection: 'discussion-messages',
@@ -174,8 +175,10 @@ export async function postDiscussion(formData: FormData) {
     user: viewer.user,
     overrideAccess: true,
   })
-  revalidatePath(`/p/${person.slug}`)
-  redirect(`/p/${person.slug}#discussion`)
+  // Same page plus a #hash would be a client-side scroll; revalidate so the
+  // new message shows.
+  revalidatePath(talk)
+  redirect(`${talk}#discussion`)
 }
 
 export async function setKinshipLanguage(formData: FormData) {

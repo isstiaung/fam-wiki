@@ -51,13 +51,13 @@ test.describe('Sharing from WhatsApp (Android share target)', () => {
     await arjun.goto(new URL(location, BASE).toString())
     await expect(arjun.getByText('Shared with this post')).toHaveCount(0)
 
-    await priya.getByLabel(/Who is it about/).selectOption({ label: 'Venkatesan (Thatha)' })
+    await priya.getByRole('checkbox', { name: 'Venkatesan (Thatha)' }).check()
     await priya.getByLabel('Whose memory is it?').selectOption({ label: 'Kamakshi — I’m sharing it for them' })
     await priya.getByRole('button', { name: 'Send for review' }).click()
     await expect(priya).toHaveURL(/\?submitted=entry/)
     const entry = priya.locator('.entry', { hasText: 'Paati talking about the Madurai trip' })
     await expect(entry.locator('audio')).toHaveCount(1)
-    await expect(entry).toContainText('Kamakshi’s memory · shared by Priya')
+    await expect(entry).toContainText('Kamakshi’s memory, shared by Priya')
   })
 
   test('signed-out shares go to sign in', async ({ request }) => {

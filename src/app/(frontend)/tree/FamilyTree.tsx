@@ -1,11 +1,46 @@
 'use client'
 
 import 'family-chart/styles/family-chart.css'
+import './tree.css'
 
 import { useRouter } from 'next/navigation.js'
 import React, { useEffect, useRef } from 'react'
 
 import type { ChartDatum } from '@/lib/family/chart'
+
+// family-chart writes cards with innerHTML, so names must be escaped here.
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => [...part][0])
+    .join('')
+    .toUpperCase()
+
+/** The parts of family-chart's tree node a card uses. */
+interface CardDatum {
+  data: { data: Record<string, unknown> }
+  duplicate?: number
+}
+
+/** A card in the same style as the rest of the wiki: initials, name, and how they're related to you. */
+function cardHtml(d: CardDatum) {
+  const name = String(d.data.data.name ?? '')
+  const label = String(d.data.data.label ?? '')
+  return `
+    <div class="card-inner tree-card">
+      <span class="tree-avatar" aria-hidden="true">${escapeHtml(initials(name))}</span>
+      <span class="tree-text">
+        <span class="tree-name">${escapeHtml(name)}</span>
+        ${label ? `<span class="tree-label${label === 'you' ? ' is-you' : ''}">${escapeHtml(label)}</span>` : ''}
+      </span>
+      ${d.duplicate ? `<div class="f3-card-duplicate-tag">×${d.duplicate}</div>` : ''}
+    </div>`
+}
 
 /**
  * Interactive family tree (family-chart, D3). The family graph can contain
@@ -30,14 +65,23 @@ export function FamilyTree({ data, mainId, lang }: { data: ChartDatum[]; mainId:
         .setShowSiblingsOfMain(true)
         .setDuplicateBranchToggle(true)
         .setTransitionTime(400)
+        .setCardXSpacing(230)
+        .setCardYSpacing(130)
       chart
         .setCardHtml()
-        .setCardDisplay([['name'], ['label']])
+        .setCardInnerHtmlCreator(cardHtml)
         .setOnCardClick((_e: Event, d: { data: { id: string } }) => {
           router.push(`/tree?main=${d.data.id}&lang=${lang}`)
         })
       chart.updateMainId(mainId)
-      chart.updateTree({ initial: true })
+      // Fitting the whole tree on a phone makes every name unreadable; start
+      // at full size on the main person and let them pan instead.
+      // (`initial` always fits, so it's off for phones.)
+      chart.updateTree(
+        el.clientWidth < 700
+          ? { initial: false, tree_position: 'main_to_middle', transition_time: 0 }
+          : { initial: true },
+      )
     })
     return () => {
       cancelled = true

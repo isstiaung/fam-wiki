@@ -3,12 +3,14 @@ import React from 'react'
 
 import { toChartData } from '@/lib/family/chart'
 import { buildGraph } from '@/lib/family/graph'
-import { kinship } from '@/lib/family/kinship'
 import { loadFamily, loadPeopleIndex } from '@/lib/family/load'
 import { visibleFamily } from '@/lib/family/visibility'
+import { shortLabels } from '@/lib/labels'
 import { currentPath, requireViewer } from '@/lib/viewer'
-import { TopBar } from '../components'
+import { Shell } from '../shell/Shell'
 import { FamilyTree } from './FamilyTree'
+
+export const metadata = { title: 'Family tree' }
 
 export default async function TreePage({ searchParams }: PageProps<'/tree'>) {
   const query = await searchParams
@@ -30,31 +32,32 @@ export default async function TreePage({ searchParams }: PageProps<'/tree'>) {
     index.keys().next().value
   const main = mainId ? index.get(mainId) : undefined
 
-  const labels = new Map<string, string>()
-  if (viewer.personId) {
-    for (const id of index.keys()) {
-      const result = kinship(graph, viewer.personId, id, viewer.language, { ...viewer.kinship, maxAlternatives: 0 })
-      labels.set(id, result.self ? 'you' : (result.primary?.native ?? ''))
-    }
-  }
+  const labels = shortLabels(viewer, graph, index.keys())
   const names = new Map([...index.values()].map((p) => [p.id, p.displayName]))
 
   return (
-    <>
-      <TopBar language={viewer.language} path={currentPath('/tree', query)} />
-      <h1>Family tree</h1>
+    <Shell viewer={viewer} path={currentPath('/tree', query)} active="tree">
+      <h1 className="page-title">Family tree</h1>
       {main ? (
         <>
-          <p className="muted">
-            Centred on <Link href={`/p/${main.slug}`}>{main.displayName}</Link>. Click anyone to
-            centre on them; a toggle marks a branch that appears twice because of a marriage within
-            the family.
+          <p className="lede tree-lede">
+            Centred on <Link href={`/p/${main.slug}`}>{main.displayName}</Link>. Click anyone to centre on them.
+            {viewer.personId && main.id !== viewer.personId && (
+              <>
+                {' '}
+                <Link href={`/tree?main=${viewer.personId}&lang=${viewer.language}`}>Back to you</Link>.
+              </>
+            )}
           </p>
           <FamilyTree data={toChartData(visible, names, labels)} mainId={main.id} lang={viewer.language} />
+          <p className="small muted tree-note">
+            The same people can appear twice in the tree. The small toggle on a card
+            shows or hides the repeated branch.
+          </p>
         </>
       ) : (
-        <p className="notice">Nobody is in the tree yet.</p>
+        <p className="empty">Nobody is in the tree yet.</p>
       )}
-    </>
+    </Shell>
   )
 }
