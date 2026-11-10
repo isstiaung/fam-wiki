@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react'
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
 import React from 'react'
 
 import { LANGUAGE_NAMES, LANGUAGES, type Language } from '@/lib/family/kinship/terms'
@@ -55,30 +56,31 @@ export function Shell({
   narrow?: boolean
   children: React.ReactNode
 }) {
+  const t = useTranslations('shell')
   const nav = (
     <>
-      <nav className="nav" aria-label="Browse">
-        <NavLink href="/" icon={<Home />} label="Main page" current={active === 'home'} />
-        <NavLink href="/people" icon={<Users />} label="Everyone" current={active === 'people'} />
-        <NavLink href="/tree" icon={<Network />} label="Family tree" current={active === 'tree'} />
-        <NavLink href="/recent" icon={<History />} label="Recent changes" current={active === 'recent'} />
-        <NavLink href="/random" icon={<Shuffle />} label="Random person" />
+      <nav className="nav" aria-label={t('browse')}>
+        <NavLink href="/" icon={<Home />} label={t('mainPage')} current={active === 'home'} />
+        <NavLink href="/people" icon={<Users />} label={t('everyone')} current={active === 'people'} />
+        <NavLink href="/tree" icon={<Network />} label={t('familyTree')} current={active === 'tree'} />
+        <NavLink href="/recent" icon={<History />} label={t('recentChanges')} current={active === 'recent'} />
+        <NavLink href="/random" icon={<Shuffle />} label={t('randomPerson')} />
       </nav>
-      <nav className="nav" aria-label="Contribute">
-        <div className="nav-title">Contribute</div>
-        <NavLink href="/add" icon={<PenLine />} label="Share a memory" current={active === 'add'} />
-        <NavLink href="/people/new" icon={<UserPlus />} label="Add someone" current={active === 'new-person'} />
+      <nav className="nav" aria-label={t('contribute')}>
+        <div className="nav-title">{t('contribute')}</div>
+        <NavLink href="/add" icon={<PenLine />} label={t('shareMemory')} current={active === 'add'} />
+        <NavLink href="/people/new" icon={<UserPlus />} label={t('addSomeone')} current={active === 'new-person'} />
       </nav>
       {viewer.role === 'admin' && (
-        <nav className="nav" aria-label="Admin">
-          <div className="nav-title">Admin</div>
-          <NavLink href="/admin/review" icon={<ClipboardCheck />} label="Review queue" />
-          <NavLink href="/admin" icon={<Settings />} label="Admin panel" />
+        <nav className="nav" aria-label={t('admin')}>
+          <div className="nav-title">{t('admin')}</div>
+          <NavLink href="/admin/review" icon={<ClipboardCheck />} label={t('reviewQueue')} />
+          <NavLink href="/admin" icon={<Settings />} label={t('adminPanel')} />
         </nav>
       )}
       <div className="sidebar-foot">
         <div>
-          <div className="nav-title">Relationship names in</div>
+          <div className="nav-title">{t('relationshipNamesIn')}</div>
           <div className="languages">
             {LANGUAGES.map((lang) => (
               <a key={lang} href={withLanguage(path, lang)} aria-current={lang === viewer.language}>
@@ -87,12 +89,12 @@ export function Shell({
             ))}
           </div>
         </div>
-        <nav className="nav" aria-label="Account">
-          <NavLink href="/me" icon={<UserCircle />} label={viewer.user.name || 'Your account'} current={active === 'me'} />
+        <nav className="nav" aria-label={t('account')}>
+          <NavLink href="/me" icon={<UserCircle />} label={viewer.user.name || t('yourAccount')} current={active === 'me'} />
           <form action={signOut}>
             <button type="submit">
               <LogOut aria-hidden="true" />
-              Sign out
+              {t('signOut')}
             </button>
           </form>
         </nav>

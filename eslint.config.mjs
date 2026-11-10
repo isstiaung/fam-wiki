@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTs from 'eslint-config-next/typescript'
+import i18next from 'eslint-plugin-i18next'
 
 export default defineConfig([
   ...nextVitals,
@@ -20,6 +21,24 @@ export default defineConfig([
           varsIgnorePattern: '^_',
           destructuredArrayIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^(_|ignore)',
+        },
+      ],
+    },
+  },
+  {
+    // Interface text goes through next-intl (src/messages), so it can be
+    // translated later. Flags words written straight into JSX, and in the
+    // props people read: alt text, labels, titles and placeholders.
+    files: ['src/app/(frontend)/**/*.tsx', 'src/components/admin/**/*.tsx'],
+    plugins: { i18next },
+    rules: {
+      'i18next/no-literal-string': [
+        'error',
+        {
+          mode: 'jsx-only',
+          'jsx-attributes': {
+            include: ['alt', 'aria-label', 'title', 'placeholder', 'label', 'legend', 'hint', 'message', 'requiredMessage'],
+          },
         },
       ],
     },
