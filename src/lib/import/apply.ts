@@ -22,7 +22,8 @@ export async function applyImport(payload: Payload, plan: ImportPlan, user: User
   if (plan.errors.length) throw new Error(t('import.fixErrorsFirst'))
   const changeSet = `${IMPORT_PREFIX}${randomUUID()}`
   try {
-    return await createAll(payload, plan, user, changeSet)
+    await createAll(payload, plan, user, changeSet)
+    return { changeSet, people: plan.people.length, links: plan.parentLinks.length, partnerships: plan.partnerships.length }
   } catch (error) {
     // Never leave half a family live: remove whatever this import created.
     await undoImport(payload, changeSet, t).catch((undoError) =>
@@ -32,9 +33,21 @@ export async function applyImport(payload: Payload, plan: ImportPlan, user: User
   }
 }
 
-async function createAll(payload: Payload, plan: ImportPlan, user: User, changeSet: string) {
+/**
+ * Create a checked plan's people, parent links and partnerships, published
+ * and tagged with `changeSet`. `existing` maps keys of people already in the
+ * tree to their ids, so "Tell the wiki" can link new people to them.
+ * Returns the id for every key.
+ */
+export async function createAll(
+  payload: Payload,
+  plan: ImportPlan,
+  user: User,
+  changeSet: string,
+  existing: Map<string, number> = new Map(),
+) {
   const common = { user, overrideAccess: true, depth: 0, context: { [TRUSTED_IMPORT]: true } } as const
-  const ids = new Map<string, number>()
+  const ids = new Map<string, number>(existing)
 
   for (const p of plan.people) {
     const doc = await payload.create({
@@ -89,7 +102,8 @@ async function createAll(payload: Payload, plan: ImportPlan, user: User, changeS
     })
   }
 
-  return { changeSet, people: plan.people.length, links: plan.parentLinks.length, partnerships: plan.partnerships.length }
+  // Every key's id, including the people just created.
+  return ids
 }
 
 /** Remove everything an import created: links first, then the people. */
@@ -120,6 +134,11 @@ async function laterReferences(payload: Payload, changeSet: string, ids: number[
 
 export async function undoImport(payload: Payload, changeSet: string, t: LibTranslator) {
   if (!changeSet.startsWith(IMPORT_PREFIX)) throw new Error(t('import.notAnImport'))
+  return removeChangeSet(payload, changeSet, t)
+}
+
+/** The people, parent links and partnerships tagged with a change set, removed. */
+export async function removeChangeSet(payload: Payload, changeSet: string, t: LibTranslator) {
   const where = { changeSet: { equals: changeSet } }
   const people = await payload.find({
     collection: 'people',

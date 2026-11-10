@@ -76,6 +76,7 @@ export interface Config {
     'discussion-messages': DiscussionMessage;
     media: Media;
     users: User;
+    'tell-submissions': TellSubmission;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -92,6 +93,7 @@ export interface Config {
     'discussion-messages': DiscussionMessagesSelect<false> | DiscussionMessagesSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
+    'tell-submissions': TellSubmissionsSelect<false> | TellSubmissionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -512,6 +514,56 @@ export interface DiscussionMessage {
   createdAt: string;
 }
 /**
+ * Notes, documents and voice notes read by Claude at /tell.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tell-submissions".
+ */
+export interface TellSubmission {
+  id: number;
+  title?: string | null;
+  status: 'reading' | 'ready' | 'failed' | 'applied' | 'undone';
+  /**
+   * Pasted notes or messages, as given.
+   */
+  text?: string | null;
+  /**
+   * The scanned document, photo, PDF or voice note that was read.
+   */
+  source?: (number | null) | Media;
+  about?: (number | Person)[] | null;
+  toldBy?: (number | null) | Person;
+  /**
+   * What Claude proposed (AI-generated).
+   */
+  proposal?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  error?: string | null;
+  changeSet?: string | null;
+  /**
+   * What applying changed, for undo.
+   */
+  applied?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  createdBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -570,6 +622,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'users';
         value: number | User;
+      } | null)
+    | ({
+        relationTo: 'tell-submissions';
+        value: number | TellSubmission;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -832,6 +888,25 @@ export interface UsersSelect<T extends boolean = true> {
         createdAt?: T;
         expiresAt?: T;
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tell-submissions_select".
+ */
+export interface TellSubmissionsSelect<T extends boolean = true> {
+  title?: T;
+  status?: T;
+  text?: T;
+  source?: T;
+  about?: T;
+  toldBy?: T;
+  proposal?: T;
+  error?: T;
+  changeSet?: T;
+  applied?: T;
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

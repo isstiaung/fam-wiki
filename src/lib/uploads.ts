@@ -14,7 +14,8 @@ const RECENT_MS = 30 * DAY_MS
 const idOf = (ref: unknown) => (ref && typeof ref === 'object' ? (ref as { id: number }).id : (ref as number | null))
 
 /**
- * Which of these files something uses: a post or a person's photo, including
+ * Which of these files something uses: a post, a person's photo or a "Tell
+ * the wiki" submission's source, including
  * drafts waiting for review and older versions an admin might restore
  * (pending edits to a published record live only in its versions). A few
  * queries per 90 files rather than per file.
@@ -26,16 +27,18 @@ export async function referencedMedia(payload: Payload, ids: number[]): Promise<
     if (id != null) used.add(Number(id))
   }
   for (const part of chunks(ids)) {
-    const [entries, people, entryVersions, personVersions] = await Promise.all([
+    const [entries, people, entryVersions, personVersions, told] = await Promise.all([
       payload.find({ collection: 'entries', where: { media: { in: part } }, pagination: false, depth: 0, select: { media: true }, overrideAccess: true }),
       payload.find({ collection: 'people', where: { photo: { in: part } }, pagination: false, depth: 0, select: { photo: true }, overrideAccess: true }),
       payload.findVersions({ collection: 'entries', where: { 'version.media': { in: part } }, pagination: false, depth: 0, overrideAccess: true }),
       payload.findVersions({ collection: 'people', where: { 'version.photo': { in: part } }, pagination: false, depth: 0, overrideAccess: true }),
+      payload.find({ collection: 'tell-submissions', where: { source: { in: part } }, pagination: false, depth: 0, select: { source: true }, overrideAccess: true }),
     ])
     for (const e of entries.docs) (e.media ?? []).forEach(keep)
     for (const p of people.docs) keep(p.photo)
     for (const v of entryVersions.docs) ((v.version as { media?: unknown[] }).media ?? []).forEach(keep)
     for (const v of personVersions.docs) keep((v.version as { photo?: unknown }).photo)
+    for (const s of told.docs) keep(s.source)
   }
   return new Set(ids.filter((id) => used.has(Number(id))))
 }

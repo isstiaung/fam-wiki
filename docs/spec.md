@@ -182,6 +182,27 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 - Partnership columns: `person_key, partner_key, order, start_date, end_date, end_reason`.
 - Upload, validate (unknown keys, gender/parent conflicts, impossible dates), preview, then **one import batch change** for approval.
 
+
+### Tell the wiki (admins)
+At `/tell` an admin pastes notes or WhatsApp messages, adds a scanned document, photo or PDF, or picks a transcribed voice note, and optionally says who it's about and whose words they are. Claude (`claude-opus-5-5`, high effort, structured output with zod, server-side refusal fallback) reads it together with the family list (every published person's names, nicknames, dates, places and relationships, hidden ones labelled) and every kinship word in the term tables plus the family's overrides, with their descriptors, so "periyappa" or "athai" are resolved the way the kinship engine does. It returns a proposal:
+- **people**, each either matched to someone in the tree (with confidence and the evidence) or new;
+- **facts** (birth/death as fuzzy dates, living, birth order, nickname, places, occupation, education, nakshatram, rasi), **parent links** (biological, adoptive, step, guardian), **partnerships** (order, dates, end reason) and **stories** (a memory, or paragraphs for one person's article, in the source's own words);
+- for every item, the source quote it came from, and a note when Claude inferred or wasn't sure. The prompt forbids inventing anything.
+
+**Review.** Each item is a tickable, editable row. Uncertain items, low-confidence matches, facts the tree already has and facts that contradict it (shown as "The wiki says 1928") start unticked. Each person can be switched between "same person as …" and "someone new". The same checks the server runs on apply run in the browser as you edit (`src/lib/tell/review.ts`).
+
+**Apply** turns the ticked items into the spreadsheet import's plan (new people, parent links, partnerships, keyed so they can point at people already in the tree), plus updates to existing people, memories and article paragraphs. It runs the import's tree checks over the whole family: nobody their own ancestor, at most two birth parents, no duplicate links or partnerships, warnings when a parent was born after a child. Everything is written live (admins approve their own changes, §1) under one `tell-…` change set, at most 60 records per apply (Workers limit the queries one request makes); a failure part-way undoes what was written. People with a member's change pending review, and articles with a pending edit, must be decided in the review queue first, since a live write would bury the pending draft.
+
+**Undo** removes what the submission created and restores the fields it changed, but only where they still hold its values. It first checks that nothing added since (memories, relatives, discussion, accounts) refers to people it created, so it either goes through or changes nothing.
+
+**Traceability.** Each submission is a `tell-submissions` record (admins only): the text as given, the file or voice note (Media, kept by the nightly cleanup), who it was about, Claude's proposal, and what applying changed.
+
+**Why admins only.** It spends the family's API credits, sends the whole family list including hidden relationships to Anthropic, and writes live. Members already have *Share a memory* and *Add someone*, which go through review. Opening it to members later means saving the plan with `saveDraft` under one change set for the review queue, and showing them the neutral view of the family.
+
+**Why in the request, not in the background.** On Workers, background work (`waitUntil`) gets 30 seconds after the response, and reading a long document at high effort can take minutes. A Worker request has no wall-clock limit while the browser stays connected, and waiting on Claude uses no CPU time, so the read runs inside the form's request, streaming from the API (so no HTTP timeout cuts a long answer short). The submission is saved first with status "reading"; if the page is closed mid-read it stays that way and can be read again.
+
+**Long inputs.** Up to 60,000 characters of text (about 25 pages), images up to 5 MB and PDFs up to 32 MB. Longer text is refused with a message to split it, and an answer that runs out of room says the same; nothing is silently cut. Off without `ANTHROPIC_API_KEY` (the page says to add it). `TELL_WIKI_FIXTURE=1` answers with a sample about the dev seed family instead of calling Claude, never when `NODE_ENV` is production; the e2e test uses it.
+
 ---
 
 ## 8. Pages
@@ -198,6 +219,7 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 | `/admin/changes` | Every change, filterable, with revert. |
 | `/admin/members` | Allowlist, access requests, roles. |
 | `/admin/import` | CSV upload, validation, preview. |
+| `/tell`, `/tell/[id]` | Tell the wiki (admins): give Claude notes, a document or a voice note; review, apply and undo its proposal. |
 | `/admin/kinship` | Kinship term overrides per language. |
 | `/missing` | **What's missing.** For admins: a completeness summary and every gap across the family (or one branch), nearest generations and best-connected people first, each with a link to fix it: missing birth/death dates, native place, photo, article, memories, parents (below the oldest generation), placeholders, unknown gender, and "Is Mani older or younger than Kumar?" wherever a kinship word in any language hinges on an unknown age. Also warnings: likely duplicates, death before birth, a child born before a birth parent or to a parent under 12, partners who are also recorded as siblings or parent and child, parent-link loops, living people with a death date or over 110. Members get *Help fill in*: the gentle gaps only, for people within two steps of them in their neutral view, and no warnings (those can be sensitive and are admins' to sort out). Computed in one pass over the loaded family (`src/lib/family/gaps.ts`). |
 
@@ -228,7 +250,7 @@ Cost notes:
 Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wiki UI pass (item 7) and What's missing (item 8) are done.
 
 1. 🔶 **Skeleton.** ✅ Payload on Next.js for Workers, D1/R2 bindings, Google sign-in (`payload-oauth2`, PKCE) with invitation by email and pending access requests, password sign-in for dev. ⬜ Deploy pipeline (needs a real D1 database, R2 bucket and Workers Paid).
-2. ✅ **People and tree data.** Person, relationship and fuzzy-date models; drafts plus review queue with change sets (publish/reject all); "this is me" claims; members adding relatives (with placeholder parents) and proposing edits; spreadsheet import (check → import → undo) at `/admin/import`.
+2. ✅ **People and tree data.** Person, relationship and fuzzy-date models; drafts plus review queue with change sets (publish/reject all); "this is me" claims; members adding relatives (with placeholder parents) and proposing edits; spreadsheet import (check → import → undo) at `/admin/import`; *Tell the wiki* at `/tell` (admins): Claude turns notes, messages, scans and voice-note transcripts into a proposal to review, apply and undo as one change set (§7; not yet run against the live API).
 3. ✅ **Content.** Articles in a block editor (BlockNote, stored as Lexical) with @-mentions and `[[Name]]` links; news and memories with photos, voice notes, video and PDFs (big photos shrunk in the browser first); "on behalf of"; *My submissions*. Files that don't fit in the form (24 MB) upload straight to R2 in parts, up to 2 GB each, with progress (§7). Until then the server action's default 1 MB body limit had been rejecting most phone files.
 4. ✅ **Talk and admin.** Comments with replies, per-person discussion (Talk tab), hiding, review queue, version history (History tab, with diffs) and restore via Payload, and a global *Recent changes* feed.
 5. ✅ **Tree and kinship.** Kinship engine with loops and four term tables; family overrides (Admin → Kinship terms, keys shown to admins on person pages); neutral view; both words offered when a term depends on an unknown age ("Periyappa / Chithappa", with a prompt to add a birth year); interactive tree at `/tree` (`family-chart`, loops shown as toggled duplicate branches, at most two parents drawn per person).
@@ -256,6 +278,7 @@ Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wi
   - Payload's automatic schema push is **off**, even in dev (`push: false`). Every schema change is a migration.
   - `tests/unit/migrations.spec.ts` fails on any migration that rebuilds a table, unless the file carries `fk-safe: reviewed` after its references have been backed up and restored by hand.
   - Prefer additive changes (new nullable columns) that drizzle can do with `ALTER TABLE ADD`. Avoid changing a column's default or nullability on a referenced table.
+- **Tell the wiki untested live.** It has only run against a sample answer. Check a real WhatsApp thread, a scanned register and a horoscope before loading the family's history with it: matching quality, how often it flags uncertainty, time per read, and cost (the family list is sent with every read and cached for 5 minutes). Very large families make the list long; it is one line per person.
 - **Required relationships and deletes.** Payload's foreign keys are `ON DELETE SET NULL`, so deleting something a *required* relationship points at fails in SQLite. Entries delete their comments first; people and accounts refuse to delete while referenced, with a plain message.
 
 ---

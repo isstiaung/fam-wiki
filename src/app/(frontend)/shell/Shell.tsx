@@ -8,6 +8,7 @@ import {
   PenLine,
   Settings,
   Shuffle,
+  Sparkles,
   UserCircle,
   UserPlus,
   Users,
@@ -21,7 +22,7 @@ import type { Viewer } from '@/lib/viewer'
 import { signOut } from '../login/actions'
 import { AppFrame } from './AppFrame'
 
-export type NavKey = 'home' | 'people' | 'tree' | 'recent' | 'add' | 'new-person' | 'me' | 'search' | 'missing'
+export type NavKey = 'home' | 'people' | 'tree' | 'recent' | 'add' | 'new-person' | 'me' | 'search' | 'missing' | 'tell'
 
 /** The same page in another kinship language, keeping the rest of the URL. */
 function withLanguage(path: string, lang: Language) {
@@ -81,6 +82,7 @@ export function Shell({
           <div className="nav-title">{t('admin')}</div>
           <NavLink href="/missing" icon={<ListTodo />} label={t('whatsMissing')} current={active === 'missing'} />
           <NavLink href="/admin/review" icon={<ClipboardCheck />} label={t('reviewQueue')} />
+          <NavLink href="/tell" icon={<Sparkles />} label={t('tellTheWiki')} current={active === 'tell'} />
           <NavLink href="/admin" icon={<Settings />} label={t('adminPanel')} />
         </nav>
       )}

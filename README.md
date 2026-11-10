@@ -11,7 +11,7 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 - **What's missing** at `/missing`: for admins, a to-do list of gaps (dates, photos, articles, parents, who-is-older questions for kinship words) and doubtful records (likely duplicates, impossible dates) across the family or one branch; members see a lighter *Help fill in* list for their close family.
 - **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly.
 - **Sign-in**: Google, by invitation (an admin adds the email); uninvited sign-ins become access requests.
-- **Seeding**: spreadsheet import at `/admin/import` (templates in `public/templates/`).
+- **Seeding**: spreadsheet import at `/admin/import` (templates in `public/templates/`), and **Tell the wiki** at `/tell` (admins): paste notes or WhatsApp messages, add a scanned document or pick a voice note, and Claude proposes people, relationships, facts and stories to review, apply and undo as one change set.
 - **Phones**: installable app; on Android, share from WhatsApp straight into "Add a memory".
 - **Search** at `/search`; Claude reads scanned documents and photos when `ANTHROPIC_API_KEY` is set.
 - **Transcripts**: voice notes and short videos are transcribed by Workers AI Whisper and tidied by Claude, in the language spoken (see below). Readers see them under the player; search covers them.
@@ -32,7 +32,7 @@ pnpm dev
 
 Open http://localhost:3000 and sign in as `admin@family.local` / `family` (admin, Arjun) or `member@family.local` / `member` (member, Priya). Dev only. The admin panel is at `/admin`.
 
-Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos and tidying transcripts, `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
+Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos, tidying transcripts and Tell the wiki (`TELL_WIKI_FIXTURE=1` instead makes Tell the wiki answer with a built-in sample, in development only), `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
 
 **Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough). The live site is Google sign-in only: password sign-in is refused in production unless you set `ALLOW_PASSWORD_LOGIN=true` (for example before Google sign-in is configured).
 
@@ -61,6 +61,8 @@ pnpm test:e2e    # browser tests against `pnpm dev`; refuse to run unless the de
 E2E_BASE_URL=http://localhost:3100 pnpm test:e2e   # against a dev server on another port (PORT=3100 pnpm dev)
 ```
 
+The Tell the wiki e2e test needs the dev server started with `TELL_WIKI_FIXTURE=1` (Playwright's own server sets it); otherwise it's skipped.
+
 ## Schema changes — read this
 
 D1 can't turn foreign keys off, so a migration that rebuilds a table (drizzle's `__new_x` pattern) silently nulls every relationship pointing at it. Automatic schema push is therefore **off**, even in dev. After changing a collection:
@@ -79,6 +81,7 @@ pnpm payload migrate
 | `src/lib/family/` | Family graph, fuzzy dates, neutral-view filter, chart adapter, loading |
 | `src/lib/family/kinship/` | Kinship engine: path finding with loops, descriptors, term tables |
 | `src/lib/moderation.ts` | Drafts, review queue, change sets, claims |
+| `src/lib/import/`, `src/lib/tell/` | Spreadsheet import; Tell the wiki (Claude's proposal, review → plan, apply and undo) |
 | `src/lib/uploadRules.ts`, `src/lib/directUpload.ts` | Which files go with the form and which straight to R2; the multipart upload behind `/uploads/*` |
 | `src/collections/`, `src/globals/` | Payload schema |
 | `src/app/(frontend)/` | Member-facing pages and server actions |

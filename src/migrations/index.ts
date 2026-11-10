@@ -2,6 +2,7 @@ import * as migration_20261025_134534_initial from './20261025_134534_initial';
 import * as migration_20261025_140901_tree_proposals from './20261025_140901_tree_proposals';
 import * as migration_20261025_142733_article_search from './20261025_142733_article_search';
 import * as migration_20261025_143337_kinship_terms from './20261025_143337_kinship_terms';
+import * as migration_20261110_063849_tell_the_wiki from './20261110_063849_tell_the_wiki';
 
 export const migrations = [
   {
@@ -22,6 +23,11 @@ export const migrations = [
   {
     up: migration_20261025_143337_kinship_terms.up,
     down: migration_20261025_143337_kinship_terms.down,
-    name: '20261025_143337_kinship_terms'
+    name: '20261025_143337_kinship_terms',
+  },
+  {
+    up: migration_20261110_063849_tell_the_wiki.up,
+    down: migration_20261110_063849_tell_the_wiki.down,
+    name: '20261110_063849_tell_the_wiki'
   },
 ];
