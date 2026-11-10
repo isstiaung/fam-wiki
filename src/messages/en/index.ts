@@ -7,6 +7,7 @@ import editor from './editor.json'
 import forms from './forms.json'
 import home from './home.json'
 import lib from './lib.json'
+import missing from './missing.json'
 import person from './person.json'
 import shell from './shell.json'
 import tree from './tree.json'
@@ -16,5 +17,5 @@ import tree from './tree.json'
  * `area.name`, e.g. t('shell.recentChanges'). A new language is a sibling
  * folder with the same files and keys.
  */
-const messages = { account, actions, admin, browse, common, editor, forms, home, lib, person, shell, tree }
+const messages = { account, actions, admin, browse, common, editor, forms, home, lib, missing, person, shell, tree }
 export default messages

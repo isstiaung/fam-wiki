@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import type { PersonFacts } from './gaps'
 import type { Language, TermTable } from './kinship/terms'
 import type { FamilyData, FuzzyDate, Gender, ParentKind, PartnershipEnd } from './types'
 
@@ -103,6 +104,66 @@ export async function loadFamily(payload: Payload): Promise<FamilyData> {
         : []
     }),
   }
+}
+
+/**
+ * What "What's missing" (gaps.ts) needs to know about everyone published,
+ * in three queries whatever the family's size: people, articles with text,
+ * and memories.
+ */
+export async function loadPersonFacts(payload: Payload): Promise<Map<string, PersonFacts>> {
+  const [people, articles, memories] = await Promise.all([
+    payload.find({
+      collection: 'people',
+      where: published,
+      pagination: false,
+      depth: 0,
+      select: { givenName: true, isPlaceholder: true, isLiving: true, death: true, nativePlace: true, photo: true },
+    }),
+    payload.find({
+      collection: 'articles',
+      where: { and: [published, { searchText: { exists: true } }, { searchText: { not_equals: '' } }] },
+      pagination: false,
+      depth: 0,
+      select: { person: true },
+    }),
+    payload.find({
+      collection: 'entries',
+      where: { and: [published, { type: { equals: 'memory' } }] },
+      pagination: false,
+      depth: 0,
+      select: { subjects: true },
+    }),
+  ])
+
+  const withArticle = new Set(articles.docs.map((a) => refId(a.person)))
+  const memoryCount = new Map<string, number>()
+  for (const entry of memories.docs) {
+    for (const subject of entry.subjects ?? []) {
+      const id = refId(subject)
+      if (id) memoryCount.set(id, (memoryCount.get(id) ?? 0) + 1)
+    }
+  }
+
+  return new Map(
+    people.docs.map((p) => {
+      const id = String(p.id)
+      return [
+        id,
+        {
+          id,
+          name: p.givenName ?? '',
+          isPlaceholder: Boolean(p.isPlaceholder),
+          isLiving: p.isLiving !== false,
+          death: toFuzzyDate(p.death),
+          hasNativePlace: Boolean(p.nativePlace?.trim()),
+          hasPhoto: p.photo != null,
+          hasArticle: withArticle.has(id),
+          memories: memoryCount.get(id) ?? 0,
+        },
+      ]
+    }),
+  )
 }
 
 /** Family-specific kinship terms (the Kinship terms global), by language and key. */

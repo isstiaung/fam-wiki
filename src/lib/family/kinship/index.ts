@@ -131,6 +131,21 @@ function label(
   }
 }
 
+/**
+ * The word for one particular path from `viewer`, without searching for
+ * paths. For family-wide checks (src/lib/family/gaps.ts) that already know
+ * the shape they're asking about, e.g. "father's brother".
+ */
+export function labelForPath(
+  graph: FamilyGraph,
+  viewer: string,
+  path: Step[],
+  language: Language,
+  overrides?: Partial<Record<Language, TermTable>>,
+): KinshipLabel {
+  return label(graph, viewer, path, language, overrides?.[language])
+}
+
 /** How `target` is related to `viewer`, in the viewer's chosen language. */
 export function kinship(
   graph: FamilyGraph,

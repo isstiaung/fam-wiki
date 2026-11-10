@@ -987,6 +987,10 @@ p {
   font-size: 1rem;
 }
 
+.home-admin-link {
+  margin: 12px 0 0;
+}
+
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
