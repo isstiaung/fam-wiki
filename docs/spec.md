@@ -73,8 +73,8 @@ The graph **can contain loops**: one person can be reachable by two routes. The 
 ### Article
 One per person: a living wiki page, edited in Payload's Lexical rich-text editor. Each edit saves a draft version that waits for approval. The published article is the latest published version, and Payload keeps the full history.
 
-### Entry (news or memory)
-- `type`: `news` (dated when posted) or `memory` (dated `occurred_on`, a fuzzy date).
+### Entry (news, memory or photo)
+- `type`: `news` (dated when posted), `memory` (dated `occurred_on`, a fuzzy date) or `photo` (see *Photo* below).
 - Body text plus attached media.
 - **Subjects:** the people it's about (one or more). It appears on each subject's page.
 - **Source person:** whose words or knowledge it is (for example Paati), separate from **filed by** (the user who uploaded it). Displayed as *"Paati's memory · shared by Arjun"*.
@@ -83,6 +83,12 @@ One per person: a living wiki page, edited in Payload's Lexical rich-text editor
 - Comments attach to an entry, with one level of replies.
 - Discussion messages attach to a person: a chat-style thread on their page.
 - Both publish instantly and can be hidden by admins.
+
+### Photo
+A tagged picture, stored as an entry of type `photo` so it shares drafts, the review queue, change sets and the rule that files stay private until published (`src/lib/photos.ts`):
+- one Media item (the photo), the **people in it** (`subjects`, may be empty), a **caption** (`body`), a fuzzy **date** (`occurredOn`) and a **place** (`place`);
+- photos uploaded together share a change set (`photos-<account>-<batch>`), so a member's batch is reviewed and published as one;
+- they appear in galleries (a person's *Photos* tab, the site-wide *Photos* page), never in the memories timeline.
 
 ### Media
 Stored in R2: photo, audio, video or document. Each item keeps:
@@ -161,7 +167,13 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 ### Uploads
 - Small files go with the form (a server action), up to **24 MB together** (`FORM_FILES_LIMIT`; the server action body limit is 25 MB). That covers photos (shrunk in the browser) and voice notes, so Claude and Whisper still get them.
 - Anything else uploads **straight into R2 as a multipart upload** as soon as it's picked, with progress and a cancel button: `/uploads/start`, then one `/uploads/part` request per 10 MiB part, then `/uploads/complete`, which files it as a Media item that the form attaches like a file shared from WhatsApp. The routes use the Worker's R2 binding (`createMultipartUpload`, `resumeMultipartUpload().uploadPart/complete/abort`), so no request comes near Workers' 100 MB body limit (Free and Pro plans) and no R2 API keys are needed. A signed token ties each part to the member, file size and type declared at the start. The object sits at `<_objectKey>/<filename>`, where `@payloadcms/storage-r2` looks for a client upload, so Payload serves it at `/api/media/file/<filename>` under the usual access rules and deletes it with its Media item. Directly uploaded files skip Claude and Whisper, and Payload's content checks (it never sees the bytes); SVG and XML can't be uploaded this way.
-- Photos: shrunk in the browser when over 1.5 MB (see §11). No thumbnails yet.
+- Photos: shrunk in the browser when over 1.5 MB (see §11). Photos added through *Upload photos* also get a 480 px JPEG thumbnail made in the browser; it's stored next to the photo in R2 as the Media item's `thumbnail` size (`sizes.thumbnail`), so Payload serves it under the same access rules and deletes it with the photo. Other uploads have no thumbnail and galleries fall back to the photo itself.
+
+### Bulk photos
+- **Upload** (`/photos/new`): pick many photos, drop them, or (desktop) choose a whole folder. Three upload at a time with progress, retry and cancel; each is shrunk and thumbnailed in the browser, then posted to `/photos/upload` (≤ 24 MB, through `saveUploads`, so Claude still describes it) or, if bigger, sent straight to R2 (§7 Uploads) and then filed by id. Every photo becomes a **draft** photo entry in the sitting's batch at once, so nothing is lost if tagging waits (the nightly cleanup only removes files no entry uses).
+- **Tag** (`/photos/tag`): a strip of the batch and one photo at a time: people picker (type a name, Enter), caption (Claude's description offered as a suggestion when there is one), fuzzy date and place (with places used before). Moving on saves the photo if it changed. Keys: ←/→ or J/K move, ⌘/Ctrl+Enter save and next, P people, C caption, D date, L place, R same people/date/place as the last photo, U use the suggestion. `?photo=<id>` edits one photo; with no query it lists the viewer's photos waiting for review (an admin's: everyone's).
+- **Moderation:** an admin's save publishes the photo (and any pending edit to it, which they're looking at); *Publish all* publishes the rest of a batch. A member's save is a draft in their batch; an edit to a live photo is a draft of its own and the live version stays. The review queue links each photo, or a whole batch, to the tagging screen. Members can remove their own photos until they first go live; nobody can remove one that's someone's profile photo.
+- **Viewing:** a person's *Photos* tab (and the first eight on their article), the site-wide `/photos` and `/photos/<id>`; 48 thumbnails a page, lazy-loaded, newest date first and undated last. Clicking opens a lightbox (`yet-another-react-lightbox`: swipe, keyboard, zoom) with the caption, date, place and who's in it, and **Set as profile photo** for that person (live for an admin unless the person has a pending edit, otherwise a draft for review).
 - Video: **up to 2 GB a file** (`DIRECT_UPLOAD_MAX`), no poster frame yet. No server transcoding in v1.
 
 ### Claude processing
@@ -213,6 +225,9 @@ At `/tell` an admin pastes notes or WhatsApp messages, adds a scanned document, 
 | `/p/[slug]` | **Person page.** Header: photo, names and nicknames, life dates, *kinship to you*. Then the article and key facts, relationships, **memories** (timeline by when they happened), **news** (by post date), the **discussion** thread, and a mini tree. |
 | `/tree/[slug]` | Interactive tree centred on a person: N generations up and down, spouses alongside, click to recentre, pan and zoom. Placeholders are dashed. A person reachable by two paths is drawn once, with an extra connector or an "also appears here" link. |
 | `/add` | Add memory/news (also the share-target landing page). |
+| `/photos`, `/photos/<id>` | All photos (paginated, lightbox), one photo with "Set as profile photo". |
+| `/photos/new`, `/photos/tag` | Bulk upload; tagging screen (§7 Bulk photos). |
+| `/p/[slug]/photos` | A person's photos. |
 | `/people/new` | Add-person wizard. |
 | `/me` | Claim status, kinship language, *My submissions*. |
 | `/admin/queue` | Pending changes with diffs, approve/reject with a note, bulk approve for imports. |
@@ -257,6 +272,7 @@ Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wi
 6. ✅ **Media extras.** Android share target (installable app; WhatsApp → Share → "Add a memory"); Claude extraction of text and descriptions from photos and PDFs (needs `ANTHROPIC_API_KEY`; not yet run against the live API); search across names, nicknames, stories, articles, extracted text and transcripts at `/search`; transcription of voice notes and short videos with Workers AI Whisper plus a Claude cleanup (needs the `AI` binding or `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_AI_API_TOKEN`; not yet run against the live API).
 7. ✅ **Wiki UI.** Light, modern wiki look (Noto fonts for every script); main page with *On this day*, *From the archives*, *Featured* and *Recent changes*; person pages with contents, infobox, timeline of memories, categories and "mentioned in"; *Everyone* A–Z, category pages, random person, ⌘K quick search; redesigned forms with searchable people pickers; phone layouts throughout.
 8. ✅ **What's missing** (`/missing`): the pre-rollout to-do list described in §8, with a lighter *Help fill in* version for members. Duplicate detection is a sound-alike name key plus `fastest-levenshtein` among siblings and partners; merging duplicates is still done by hand in the admin panel.
+9. ✅ **Bulk photos.** Upload many photos or a folder with progress, browser-made thumbnails, a keyboard-driven tagging screen (people, caption with Claude's suggestion, fuzzy date, place), per-person *Photos* tab and site-wide *Photos* page with a lightbox, "Set as profile photo"; members' photos go through the review queue as one batch (§7 Bulk photos). Face recognition is out of scope.
 
 ## 11. Risks and spikes to do early
 
@@ -272,6 +288,7 @@ Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wi
 - **Edits on top of edits.** A member can't open or submit an edit while someone else's change to the same page is waiting: they'd see unreviewed content, and their draft would carry it under their name. Admins see and edit the latest version. Publishing checks the change hasn't been edited since the admin's queue was loaded.
 - **Transcription untested live (spike).** Cloudflare documents Whisper turbo's input only as base64 audio, with no list of formats and no size limit. Its options and output (`vad_filter`, `transcription_info.language_probability`, `duration_after_vad`) match faster-whisper, which decodes through FFmpeg, so Ogg/Opus and MP4 should work, but that is inferred. Send a real WhatsApp voice note and a phone video once before relying on it; if a format is rejected, the upload is kept and the error (Workers AI's code and message) is logged. Files over 10 MB are skipped with a log line.
 - **Long voice notes vs `waitUntil`.** On Workers, background work gets 30 seconds after the response. Whisper plus the Claude cleanup hasn't been timed; short notes should fit, but a long one may be cut off, most likely during the cleanup (the raw transcript is saved first, so it survives). Move transcription to a Queue consumer if that happens in practice.
+- **Bulk photos at scale (spike).** Tested locally with a handful of photos. Untested: a few hundred photos from a phone on mobile data, Miniflare vs. real R2 for the thumbnail `put`, and the review queue with hundreds of rows in one batch. D1 allows at most 100 bound parameters per query (Miniflare doesn't enforce it), so photo code never builds an unbounded `id in [...]` list (it chunks by 90); `readMedia` still does (§4, being reworked). Payload logs "Image resizing is enabled … but sharp not installed" at start-up: expected, the thumbnail size exists only so Payload stores, serves and deletes the browser-made thumbnail.
 - **Large photos for Claude.** The API takes images up to 5 MB and Workers have no `sharp`, so the upload forms shrink photos over 1.5 MB in the browser (2560 px long edge, JPEG). HEIC and other formats the browser can't draw go up as they are and are skipped by extraction if too big. Re-encoding drops EXIF data, including location and the date taken.
 - **Direct uploads untested on Cloudflare (spike).** They're tested against Miniflare's local R2 only. On the real Worker, check a 1–2 GB phone video over mobile data (about 205 part requests, each holding 10 MiB in memory); seeking in a big video, which needs Range requests (`@payloadcms/storage-r2` serves ranges on Workers but not in Miniflare), especially in iPhone Safari; and a form with several photos near the 25 MB server action limit against the Worker's 128 MB memory. Cancelled uploads are aborted at once; R2 drops any other unfinished multipart upload after 7 days. The Android share target still posts files through the Worker, so a WhatsApp video over 100 MB gets Cloudflare's 413: save it and pick it in *Share a memory* instead.
 - **D1 foreign keys vs. table rebuilds (verified 2026-10-25).** D1 can't switch foreign keys off: `PRAGMA foreign_keys=OFF` is ignored, and `defer_foreign_keys` doesn't stop `ON DELETE` actions. Drizzle's SQLite table rebuild (create `__new_x`, copy, drop, rename) therefore fires `ON DELETE SET NULL` on every table pointing at `x`; rebuilding `people` would null every parent link. Rules:

@@ -205,10 +205,24 @@ export async function recentChanges(payload: Payload, t: LibTranslator, limit = 
   const where: Where = { and: [{ 'version._status': { equals: 'published' } }, notRestored] }
   // People are fetched generously so a big import collapses into one row
   // rather than crowding out everything else.
-  const [people, articles, entries] = await Promise.all([
+  // Photos likewise: a scanned album arrives a few hundred at a time.
+  const [people, articles, entries, photos] = await Promise.all([
     payload.findVersions({ collection: 'people', where, sort: '-createdAt', limit: limit + 200, depth: 1 }),
     payload.findVersions({ collection: 'articles', where, sort: '-createdAt', limit, depth: 1 }),
-    payload.findVersions({ collection: 'entries', where, sort: '-createdAt', limit, depth: 1 }),
+    payload.findVersions({
+      collection: 'entries',
+      where: { and: [where, { 'version.type': { not_equals: 'photo' } }] },
+      sort: '-createdAt',
+      limit,
+      depth: 1,
+    }),
+    payload.findVersions({
+      collection: 'entries',
+      where: { and: [where, { 'version.type': { equals: 'photo' } }] },
+      sort: '-createdAt',
+      limit: limit + 300,
+      depth: 1,
+    }),
   ])
   const parents = (docs: { parent: unknown }[]) => [...new Set(docs.map((v) => parentId(v.parent)))]
   const [newPeople, newArticles, newEntries] = await Promise.all([
@@ -270,8 +284,48 @@ export async function recentChanges(payload: Payload, t: LibTranslator, limit = 
     i = j
   }
 
+  // Photos published by the same person close together read as one change.
+  const photoRuns: Change[] = []
+  for (let i = 0; i < photos.docs.length; ) {
+    const head = photos.docs[i]
+    const by = name((head.version as unknown as Entry).submittedBy)
+    let j = i + 1
+    while (
+      j < photos.docs.length &&
+      name((photos.docs[j].version as unknown as Entry).submittedBy) === by &&
+      Date.parse(head.createdAt) - Date.parse(photos.docs[j].createdAt) < BATCH_WINDOW
+    ) {
+      j++
+    }
+    const run = photos.docs.slice(i, j)
+    const names = [
+      ...new Set(
+        run.flatMap((v) =>
+          ((v.version as unknown as Entry).subjects ?? []).flatMap((s) =>
+            typeof s === 'object' && s.displayName ? [s.displayName] : [],
+          ),
+        ),
+      ),
+    ]
+    const shown = names.slice(0, 4).join(t('changes.nameSeparator'))
+    photoRuns.push({
+      id: `photos-${head.id}`,
+      what: t('changes.photos', { count: new Set(run.map((v) => parentId(v.parent))).size }),
+      href: run.length === 1 ? `/photos/${parentId(head.parent)}` : '/photos',
+      by,
+      at: head.createdAt,
+      detail: names.length
+        ? names.length > 4
+          ? t('changes.namesAndMore', { names: shown, more: names.length - 4 })
+          : shown
+        : undefined,
+    })
+    i = j
+  }
+
   const changes: Change[] = [
     ...collapsed,
+    ...photoRuns,
     ...articles.docs.flatMap((v) => {
       const a = v.version as unknown as { person?: Person | number; submittedBy?: unknown }
       const person = typeof a.person === 'object' ? a.person : undefined

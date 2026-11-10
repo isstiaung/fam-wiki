@@ -7,7 +7,7 @@ import { formatLifespan } from '@/lib/family/format'
 import { Avatar, KinshipBadge } from '../../components'
 import type { PersonPageData } from './data'
 
-export type PersonTab = 'article' | 'talk' | 'history'
+export type PersonTab = 'article' | 'photos' | 'talk' | 'history'
 
 const ageLink = (slug: string) =>
   function AgeLink(chunks: React.ReactNode) {
@@ -18,7 +18,7 @@ const ageLink = (slug: string) =>
 export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonTab }) {
   const t = useTranslations('person.header')
   const tLib = useTranslations('lib')
-  const { person, base, viewer, kinshipTo, talkCount, index } = data
+  const { person, base, viewer, kinshipTo, talkCount, photoCount, index } = data
   const relation = kinshipTo(person.id)
   const ageUnknown = relation.primary?.ageUnknown
   const unsure = ageUnknown && index.get(ageUnknown.person)
@@ -63,6 +63,9 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
       <nav className="tabs" aria-label={t('tabsLabel')}>
         <Link href={base} aria-current={tab === 'article' ? 'page' : undefined}>
           {t('tabs.article')}
+        </Link>
+        <Link href={`${base}/photos`} aria-current={tab === 'photos' ? 'page' : undefined}>
+          {t('tabs.photos')} {photoCount > 0 && <span className="count">{photoCount}</span>}
         </Link>
         <Link href={`${base}/talk`} aria-current={tab === 'talk' ? 'page' : undefined}>
           {t('tabs.talk')} {talkCount > 0 && <span className="count">{talkCount}</span>}

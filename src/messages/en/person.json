@@ -15,7 +15,9 @@
     "categoriesLabel": "Categories:",
     "mentionedIn": "Mentioned in the articles about <people></people>.",
     "listSeparator": ", ",
-    "listLastSeparator": " and "
+    "listLastSeparator": " and ",
+    "photos": "Photos",
+    "allPhotos": "See all {count, plural, one {# photo} other {# photos}}"
   },
   "header": {
     "breadcrumb": "Breadcrumb",
@@ -28,6 +30,7 @@
     "tabsLabel": "Page",
     "tabs": {
       "article": "Article",
+      "photos": "Photos",
       "talk": "Talk",
       "history": "History",
       "editArticle": "Edit article",

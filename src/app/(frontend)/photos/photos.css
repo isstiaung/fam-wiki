@@ -1,0 +1,545 @@
+/*
+ * Photos: the bulk uploader, the tagging screen, galleries and the lightbox
+ * extras. Thumbnails are small JPEGs made in the browser at upload time.
+ */
+
+/* ---------- Gallery ---------- */
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 12px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 640px) {
+  .photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+.photo-grid button {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--wash-strong);
+  cursor: zoom-in;
+}
+
+.photo-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+
+.photo-grid button:hover img {
+  transform: scale(1.03);
+}
+
+.photo-grid button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.photo-pending {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--marker-soft);
+  color: var(--ink);
+  font-size: 0.72rem;
+}
+
+.photo-count {
+  margin: 16px 0 0;
+}
+
+.tagger-bar .button {
+  white-space: nowrap;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 24px;
+}
+
+/* ---------- Lightbox extras (yet-another-react-lightbox) ---------- */
+
+.lightbox-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lightbox-details a {
+  color: #fff;
+  text-decoration: underline;
+}
+
+.lightbox-meta {
+  opacity: 0.85;
+}
+
+.lightbox-details .entry-pending {
+  align-self: flex-start;
+  color: var(--ink);
+}
+
+.lightbox-profile {
+  display: contents;
+}
+
+.lightbox-profile .yarl__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .lightbox-button-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+/* ---------- One photo ---------- */
+
+.photo-detail {
+  margin: 0 0 20px;
+  max-width: 960px;
+}
+
+.photo-detail img {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  width: auto;
+  height: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--rule);
+  background: var(--wash);
+}
+
+.photo-detail figcaption {
+  margin-top: 12px;
+}
+
+.photo-detail p {
+  margin: 4px 0;
+}
+
+.photo-caption {
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+}
+
+.profile-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.profile-form select {
+  padding: 7px 10px;
+}
+
+/* ---------- Bulk upload ---------- */
+
+.bulk-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 880px;
+}
+
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 20px;
+  border: 2px dashed #c3c9d1;
+  border-radius: var(--radius-large);
+  background: var(--wash);
+  color: var(--muted);
+  text-align: center;
+}
+
+.drop-zone.dragging {
+  border-color: var(--link);
+  background: #f2f5fd;
+}
+
+.drop-title {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.drop-zone .hint {
+  margin: 0;
+}
+
+.drop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.drop-actions label.button {
+  flex-direction: row;
+  font-size: 0.95rem;
+}
+
+.drop-actions label.button:focus-within {
+  box-shadow: var(--focus);
+}
+
+/* The inputs live inside the buttons; forms.css would make them full width. */
+.drop-actions input[type='file'] {
+  width: 1px;
+  padding: 0;
+  border: 0;
+}
+
+.upload-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.upload-summary-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.upload-summary progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--link);
+}
+
+.upload-summary .hint {
+  margin: 0;
+}
+
+.upload-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upload-previews li {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--wash-strong);
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+}
+
+.upload-previews img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- Tagging ---------- */
+
+.tagger {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-areas:
+    'bar bar'
+    'keys keys'
+    'strip main';
+  gap: 16px 24px;
+  align-items: start;
+}
+
+.tagger-bar {
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--wash);
+  font-size: 0.93rem;
+}
+
+.tagger-status {
+  color: var(--muted);
+}
+
+.tagger-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tagger-keys-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* No keyboard to speak of on a phone. */
+@media (hover: none) and (pointer: coarse) {
+  .tagger-keys-toggle,
+  .tagger-keys {
+    display: none;
+  }
+}
+
+.tagger-keys {
+  grid-area: keys;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 6px 20px;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.tagger-keys div {
+  display: flex;
+  gap: 10px;
+}
+
+.tagger-keys dt {
+  flex: none;
+  min-width: 96px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.tagger-keys dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.tagger-strip {
+  grid-area: strip;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: calc(100vh - 140px);
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+  position: sticky;
+  top: 16px;
+}
+
+.tagger-strip button {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--wash-strong);
+  cursor: pointer;
+}
+
+.tagger-strip button[aria-current='true'] {
+  border-color: var(--link);
+  box-shadow: var(--focus);
+}
+
+.tagger-strip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tagger-done {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #1f7a4a;
+  color: #fff;
+}
+
+.tagger-main {
+  grid-area: main;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.tagger-stage {
+  margin: 0;
+  position: sticky;
+  top: 16px;
+}
+
+.tagger-stage img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 180px);
+  object-fit: contain;
+  border-radius: var(--radius);
+  background-color: var(--wash-strong);
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.tagger-stage figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.tagger-stage .entry-pending {
+  margin: 0;
+}
+
+.tagger-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tagger-form .picker-list {
+  max-height: 200px;
+}
+
+.tagger-suggestion {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--wash);
+  font-size: 0.88rem;
+}
+
+.tagger-suggestion svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.tagger-suggestion .link-button {
+  flex: none;
+  margin-left: auto;
+}
+
+.tagger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.tagger-actions .button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.tagger-nav {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.tagger-nav .button {
+  padding: 8px 10px;
+}
+
+.tagger-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--danger);
+}
+
+@media (max-width: 1180px) {
+  .tagger-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tagger-stage {
+    position: static;
+  }
+
+  .tagger-stage img {
+    max-height: 55vh;
+  }
+}
+
+/* Phones: the strip runs across the top, the photo and form stack below. */
+@media (max-width: 760px) {
+  .tagger {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'bar'
+      'keys'
+      'strip'
+      'main';
+    gap: 12px;
+  }
+
+  .tagger-strip {
+    position: static;
+    display: flex;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .tagger-strip li {
+    flex: none;
+    width: 64px;
+  }
+
+  .tagger-stage img {
+    max-height: 45vh;
+  }
+}
