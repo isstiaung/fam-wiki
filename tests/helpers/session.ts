@@ -1,6 +1,7 @@
 import { expect, type Browser, type Page } from '@playwright/test'
 
-export const BASE = 'http://localhost:3000'
+/** The dev server under test; set E2E_BASE_URL to run against another port. */
+export const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 
 // Dev-seed accounts (`pnpm seed`).
 export const ADMIN = { email: 'admin@family.local', password: 'family' }

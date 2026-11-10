@@ -1,4 +1,4 @@
-import type { Access, CollectionAfterChangeHook, CollectionConfig } from 'payload'
+import { MissingFile, type Access, type CollectionAfterChangeHook, type CollectionConfig } from 'payload'
 
 import { adminOnly, isActive, isAdmin } from '@/access'
 import { runInBackground } from '@/lib/background'
@@ -95,6 +95,8 @@ export const Media: CollectionConfig = {
     afterChange: [extractText, transcribe],
     beforeChange: [
       ({ data, req, operation }) => {
+        // Only direct uploads (src/lib/directUpload.ts) create an item without a file.
+        if (operation === 'create' && !req.file && !req.context.directUpload) throw new MissingFile(req.t)
         data.kind = kindOf(data.mimeType)
         if (operation === 'create' && req.user && !data.uploadedBy) data.uploadedBy = req.user.id
         return data
@@ -149,6 +151,9 @@ export const Media: CollectionConfig = {
     // Workers have no `sharp`, so no resizing, cropping or focal points.
     crop: false,
     focalPoint: false,
+    // Direct uploads are already in R2 when their item is created; the
+    // beforeChange hook above still requires a file from everyone else.
+    filesRequiredOnCreate: false,
     mimeTypes: ['image/*', 'audio/*', 'video/*', 'application/pdf'],
   },
 }

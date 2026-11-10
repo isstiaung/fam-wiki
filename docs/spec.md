@@ -159,9 +159,10 @@ The language switcher is a per-user setting (default English) and only changes k
 The app is an installable PWA with a Web Share Target, so a filer can share a voice note, photo or video from WhatsApp straight into *Add memory* with the files already attached. iOS doesn't support web share targets, so iPhone users save the file from WhatsApp and pick it in the upload screen.
 
 ### Uploads
-- The browser uploads **directly to R2 with presigned URLs** (multipart for large files). This is required because Workers can't accept large request bodies, and video will exceed the limit.
-- Photos: resized in the browser to a display version and a thumbnail; the original is always kept.
-- Video: a size cap (to be set), with the poster frame grabbed in the browser. No server transcoding in v1.
+- Small files go with the form (a server action), up to **24 MB together** (`FORM_FILES_LIMIT`; the server action body limit is 25 MB). That covers photos (shrunk in the browser) and voice notes, so Claude and Whisper still get them.
+- Anything else uploads **straight into R2 as a multipart upload** as soon as it's picked, with progress and a cancel button: `/uploads/start`, then one `/uploads/part` request per 10 MiB part, then `/uploads/complete`, which files it as a Media item that the form attaches like a file shared from WhatsApp. The routes use the Worker's R2 binding (`createMultipartUpload`, `resumeMultipartUpload().uploadPart/complete/abort`), so no request comes near Workers' 100 MB body limit (Free and Pro plans) and no R2 API keys are needed. A signed token ties each part to the member, file size and type declared at the start. The object sits at `<_objectKey>/<filename>`, where `@payloadcms/storage-r2` looks for a client upload, so Payload serves it at `/api/media/file/<filename>` under the usual access rules and deletes it with its Media item. Directly uploaded files skip Claude and Whisper, and Payload's content checks (it never sees the bytes); SVG and XML can't be uploaded this way.
+- Photos: shrunk in the browser when over 1.5 MB (see §11). No thumbnails yet.
+- Video: **up to 2 GB a file** (`DIRECT_UPLOAD_MAX`), no poster frame yet. No server transcoding in v1.
 
 ### Claude processing
 - Queued once a photo or document is uploaded, before approval, so reviewers see the result.
@@ -207,11 +208,11 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 
 - **App:** Payload CMS 3 inside Next.js (App Router), on Cloudflare Workers via `@opennextjs/cloudflare`. The member-facing pages live in `src/app/(frontend)` and the admin panel at `/admin`.
 - **DB:** D1 (SQLite) through Payload's `@payloadcms/db-d1-sqlite` adapter (Drizzle underneath). Schema changes ship as Payload migrations (`pnpm payload migrate:create`), and FTS5 handles search.
-- **Media:** R2 through `@payloadcms/storage-r2`, with keys laid out by person and media id so a future export is straightforward. Large uploads (video) go directly to R2, not through the Worker.
+- **Media:** R2 through `@payloadcms/storage-r2`, with keys laid out by person and media id so a future export is straightforward. Large uploads (video) go to R2 in 10 MiB parts through the Worker's R2 binding (see §7, Uploads).
 - **Auth:** Payload auth, with Google OAuth added on top, plus an email allowlist checked at sign-in.
 - **Background work:** `waitUntil` for Claude processing and transcription to start with; Cloudflare Queues when work outgrows its 30 seconds after the response (see §11).
 - **i18n:** `next-intl` (or similar) with English messages only. Kinship tables are separate JSON data files.
-- **Secrets:** the Anthropic API key, Google OAuth credentials, R2 S3 credentials and (only without the `AI` binding) the Workers AI API token are stored as Worker secrets.
+- **Secrets:** the Anthropic API key, Google OAuth credentials and (only without the `AI` binding) the Workers AI API token are stored as Worker secrets.
 
 Cost notes:
 - The Workers **free** plan's script size limit (3 MB compressed) and 10 ms CPU limit are likely too tight for a Next.js app. Plan on **Workers Paid ($5/mo)**.
@@ -223,11 +224,11 @@ Cost notes:
 
 ## 10. Build order (all v1, in milestones)
 
-Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. The wiki UI pass is done (item 7).
+Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wiki UI pass is done (item 7).
 
 1. 🔶 **Skeleton.** ✅ Payload on Next.js for Workers, D1/R2 bindings, Google sign-in (`payload-oauth2`, PKCE) with invitation by email and pending access requests, password sign-in for dev. ⬜ Deploy pipeline (needs a real D1 database, R2 bucket and Workers Paid).
 2. ✅ **People and tree data.** Person, relationship and fuzzy-date models; drafts plus review queue with change sets (publish/reject all); "this is me" claims; members adding relatives (with placeholder parents) and proposing edits; spreadsheet import (check → import → undo) at `/admin/import`.
-3. 🔶 **Content.** ✅ Articles in a block editor (BlockNote, stored as Lexical) with @-mentions and `[[Name]]` links; news and memories with photos, voice notes, video and PDFs (big photos shrunk in the browser first); "on behalf of"; *My submissions*. ⬜ Direct-to-R2 uploads for large video (uploads go through server actions, 100 MB limit).
+3. ✅ **Content.** Articles in a block editor (BlockNote, stored as Lexical) with @-mentions and `[[Name]]` links; news and memories with photos, voice notes, video and PDFs (big photos shrunk in the browser first); "on behalf of"; *My submissions*. Files that don't fit in the form (24 MB) upload straight to R2 in parts, up to 2 GB each, with progress (§7). Until then the server action's default 1 MB body limit had been rejecting most phone files.
 4. ✅ **Talk and admin.** Comments with replies, per-person discussion (Talk tab), hiding, review queue, version history (History tab, with diffs) and restore via Payload, and a global *Recent changes* feed.
 5. ✅ **Tree and kinship.** Kinship engine with loops and four term tables; family overrides (Admin → Kinship terms, keys shown to admins on person pages); neutral view; both words offered when a term depends on an unknown age ("Periyappa / Chithappa", with a prompt to add a birth year); interactive tree at `/tree` (`family-chart`, loops shown as toggled duplicate branches, at most two parents drawn per person).
 6. ✅ **Media extras.** Android share target (installable app; WhatsApp → Share → "Add a memory"); Claude extraction of text and descriptions from photos and PDFs (needs `ANTHROPIC_API_KEY`; not yet run against the live API); search across names, nicknames, stories, articles, extracted text and transcripts at `/search`; transcription of voice notes and short videos with Workers AI Whisper plus a Claude cleanup (needs the `AI` binding or `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_AI_API_TOKEN`; not yet run against the live API).
@@ -246,6 +247,7 @@ Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. The wi
 - **Transcription untested live (spike).** Cloudflare documents Whisper turbo's input only as base64 audio, with no list of formats and no size limit. Its options and output (`vad_filter`, `transcription_info.language_probability`, `duration_after_vad`) match faster-whisper, which decodes through FFmpeg, so Ogg/Opus and MP4 should work, but that is inferred. Send a real WhatsApp voice note and a phone video once before relying on it; if a format is rejected, the upload is kept and the error (Workers AI's code and message) is logged. Files over 10 MB are skipped with a log line.
 - **Long voice notes vs `waitUntil`.** On Workers, background work gets 30 seconds after the response. Whisper plus the Claude cleanup hasn't been timed; short notes should fit, but a long one may be cut off, most likely during the cleanup (the raw transcript is saved first, so it survives). Move transcription to a Queue consumer if that happens in practice.
 - **Large photos for Claude.** The API takes images up to 5 MB and Workers have no `sharp`, so the upload forms shrink photos over 1.5 MB in the browser (2560 px long edge, JPEG). HEIC and other formats the browser can't draw go up as they are and are skipped by extraction if too big. Re-encoding drops EXIF data, including location and the date taken.
+- **Direct uploads untested on Cloudflare (spike).** They're tested against Miniflare's local R2 only. On the real Worker, check a 1–2 GB phone video over mobile data (about 205 part requests, each holding 10 MiB in memory); seeking in a big video, which needs Range requests (`@payloadcms/storage-r2` serves ranges on Workers but not in Miniflare), especially in iPhone Safari; and a form with several photos near the 25 MB server action limit against the Worker's 128 MB memory. Cancelled uploads are aborted at once; R2 drops any other unfinished multipart upload after 7 days. The Android share target still posts files through the Worker, so a WhatsApp video over 100 MB gets Cloudflare's 413: save it and pick it in *Share a memory* instead.
 - **D1 foreign keys vs. table rebuilds (verified 2026-10-25).** D1 can't switch foreign keys off: `PRAGMA foreign_keys=OFF` is ignored, and `defer_foreign_keys` doesn't stop `ON DELETE` actions. Drizzle's SQLite table rebuild (create `__new_x`, copy, drop, rename) therefore fires `ON DELETE SET NULL` on every table pointing at `x`; rebuilding `people` would null every parent link. Rules:
   - Payload's automatic schema push is **off**, even in dev (`push: false`). Every schema change is a migration.
   - `tests/unit/migrations.spec.ts` fails on any migration that rebuilds a table, unless the file carries `fk-safe: reviewed` after its references have been backed up and restored by hand.
@@ -259,6 +261,6 @@ Status as of 2026-10-25: ✅ done · 🔶 partly done · ⬜ not started. The wi
 - **Display policy** for adoption, divorce and multiple marriages (the neutral view is temporary).
 - **Rollout:** when relatives get invited.
 - **Transcription quality:** Workers AI Whisper is the engine for now. Check it on real family voice notes, especially Kannada, Malayalam and code-mixed speech; an Indic speech-to-text service (Sarvam, Google) can replace it later, since the audio is kept and re-transcribing only rewrites the two transcript fields.
-- **Video size cap** and storage budget.
+- **Storage budget** for video. Files are capped at 2 GB (`DIRECT_UPLOAD_MAX` in `src/lib/uploadRules.ts`); raise or lower it once real use shows what R2 costs.
 - **Export format** (later): JSON plus media plus a static HTML snapshot, and GEDCOM.
 - **Notifications:** none in v1. Revisit if people stop coming back.

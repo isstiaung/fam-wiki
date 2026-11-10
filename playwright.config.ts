@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test'
  */
 import 'dotenv/config'
 
+import { BASE } from './tests/helpers/session'
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -38,7 +40,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'pnpm dev',
+    env: { PORT: new URL(BASE).port || '3000' },
     reuseExistingServer: true,
-    url: 'http://localhost:3000',
+    url: BASE,
   },
 })
