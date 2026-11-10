@@ -8,6 +8,7 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 
 - **People and the tree**: relationships including remarriage, adoption and placeholders; relationship labels in English, Tamil, Telugu and Hindi; an interactive tree at `/tree`.
 - **Content**: a shared article per person, news and memories with photos, voice notes, video and PDFs (files too big for the form upload straight to R2 in parts, up to 2 GB each), filed "on behalf of" someone; comments and a discussion thread per person.
+- **What's missing** at `/missing`: for admins, a to-do list of gaps (dates, photos, articles, parents, who-is-older questions for kinship words) and doubtful records (likely duplicates, impossible dates) across the family or one branch; members see a lighter *Help fill in* list for their close family.
 - **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly.
 - **Sign-in**: Google, by invitation (an admin adds the email); uninvited sign-ins become access requests.
 - **Seeding**: spreadsheet import at `/admin/import` (templates in `public/templates/`).

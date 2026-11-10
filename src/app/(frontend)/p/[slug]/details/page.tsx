@@ -72,7 +72,7 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
         <form action={proposePersonEdit} className="form" encType="multipart/form-data">
           <input type="hidden" name="person" value={person.id} />
 
-          <section className="form-section">
+          <section className="form-section" id="photo">
             <h2>{t('photoSection')}</h2>
             <div className="photo-field">
               <Avatar name={summary.displayName} photoUrl={summary.photoUrl} />

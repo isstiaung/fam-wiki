@@ -29,6 +29,7 @@ export default async function MainPage({ searchParams }: PageProps<'/'>) {
   const me = viewer.personId ? index.get(viewer.personId) : undefined
 
   const t = await getTranslations('home')
+  const tMissing = await getTranslations('missing')
   const format = await getFormatter()
   const monthName = (month: number) =>
     format.dateTime(new Date(Date.UTC(2000, month - 1, 15)), { month: 'short', timeZone: 'UTC' })
@@ -79,6 +80,9 @@ export default async function MainPage({ searchParams }: PageProps<'/'>) {
           </p>
         )}
         <HomeSearch />
+        {viewer.role === 'admin' && (
+          <p className="small muted home-admin-link">{tMissing.rich('homeLink', { link: linkTo('/missing') })}</p>
+        )}
       </section>
 
       <div className="home-grid">

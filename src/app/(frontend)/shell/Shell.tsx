@@ -1,6 +1,7 @@
 import {
   ClipboardCheck,
   History,
+  ListTodo,
   Home,
   LogOut,
   Network,
@@ -20,7 +21,7 @@ import type { Viewer } from '@/lib/viewer'
 import { signOut } from '../login/actions'
 import { AppFrame } from './AppFrame'
 
-export type NavKey = 'home' | 'people' | 'tree' | 'recent' | 'add' | 'new-person' | 'me' | 'search'
+export type NavKey = 'home' | 'people' | 'tree' | 'recent' | 'add' | 'new-person' | 'me' | 'search' | 'missing'
 
 /** The same page in another kinship language, keeping the rest of the URL. */
 function withLanguage(path: string, lang: Language) {
@@ -70,10 +71,15 @@ export function Shell({
         <div className="nav-title">{t('contribute')}</div>
         <NavLink href="/add" icon={<PenLine />} label={t('shareMemory')} current={active === 'add'} />
         <NavLink href="/people/new" icon={<UserPlus />} label={t('addSomeone')} current={active === 'new-person'} />
+        {/* Members get the gentle version: gaps in their own close family. */}
+        {viewer.role !== 'admin' && (
+          <NavLink href="/missing" icon={<ListTodo />} label={t('helpFillIn')} current={active === 'missing'} />
+        )}
       </nav>
       {viewer.role === 'admin' && (
         <nav className="nav" aria-label={t('admin')}>
           <div className="nav-title">{t('admin')}</div>
+          <NavLink href="/missing" icon={<ListTodo />} label={t('whatsMissing')} current={active === 'missing'} />
           <NavLink href="/admin/review" icon={<ClipboardCheck />} label={t('reviewQueue')} />
           <NavLink href="/admin" icon={<Settings />} label={t('adminPanel')} />
         </nav>

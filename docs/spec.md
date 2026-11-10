@@ -199,6 +199,7 @@ The app is an installable PWA with a Web Share Target, so a filer can share a vo
 | `/admin/members` | Allowlist, access requests, roles. |
 | `/admin/import` | CSV upload, validation, preview. |
 | `/admin/kinship` | Kinship term overrides per language. |
+| `/missing` | **What's missing.** For admins: a completeness summary and every gap across the family (or one branch), nearest generations and best-connected people first, each with a link to fix it: missing birth/death dates, native place, photo, article, memories, parents (below the oldest generation), placeholders, unknown gender, and "Is Mani older or younger than Kumar?" wherever a kinship word in any language hinges on an unknown age. Also warnings: likely duplicates, death before birth, a child born before a birth parent or to a parent under 12, partners who are also recorded as siblings or parent and child, parent-link loops, living people with a death date or over 110. Members get *Help fill in*: the gentle gaps only, for people within two steps of them in their neutral view, and no warnings (those can be sensitive and are admins' to sort out). Computed in one pass over the loaded family (`src/lib/family/gaps.ts`). |
 
 **Search** uses D1 FTS5 over names and aliases, article text, entry text, extracted text and transcripts (substring matching for now).
 
@@ -224,7 +225,7 @@ Cost notes:
 
 ## 10. Build order (all v1, in milestones)
 
-Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wiki UI pass is done (item 7).
+Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wiki UI pass (item 7) and What's missing (item 8) are done.
 
 1. 🔶 **Skeleton.** ✅ Payload on Next.js for Workers, D1/R2 bindings, Google sign-in (`payload-oauth2`, PKCE) with invitation by email and pending access requests, password sign-in for dev. ⬜ Deploy pipeline (needs a real D1 database, R2 bucket and Workers Paid).
 2. ✅ **People and tree data.** Person, relationship and fuzzy-date models; drafts plus review queue with change sets (publish/reject all); "this is me" claims; members adding relatives (with placeholder parents) and proposing edits; spreadsheet import (check → import → undo) at `/admin/import`.
@@ -233,6 +234,7 @@ Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wi
 5. ✅ **Tree and kinship.** Kinship engine with loops and four term tables; family overrides (Admin → Kinship terms, keys shown to admins on person pages); neutral view; both words offered when a term depends on an unknown age ("Periyappa / Chithappa", with a prompt to add a birth year); interactive tree at `/tree` (`family-chart`, loops shown as toggled duplicate branches, at most two parents drawn per person).
 6. ✅ **Media extras.** Android share target (installable app; WhatsApp → Share → "Add a memory"); Claude extraction of text and descriptions from photos and PDFs (needs `ANTHROPIC_API_KEY`; not yet run against the live API); search across names, nicknames, stories, articles, extracted text and transcripts at `/search`; transcription of voice notes and short videos with Workers AI Whisper plus a Claude cleanup (needs the `AI` binding or `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_AI_API_TOKEN`; not yet run against the live API).
 7. ✅ **Wiki UI.** Light, modern wiki look (Noto fonts for every script); main page with *On this day*, *From the archives*, *Featured* and *Recent changes*; person pages with contents, infobox, timeline of memories, categories and "mentioned in"; *Everyone* A–Z, category pages, random person, ⌘K quick search; redesigned forms with searchable people pickers; phone layouts throughout.
+8. ✅ **What's missing** (`/missing`): the pre-rollout to-do list described in §8, with a lighter *Help fill in* version for members. Duplicate detection is a sound-alike name key plus `fastest-levenshtein` among siblings and partners; merging duplicates is still done by hand in the admin panel.
 
 ## 11. Risks and spikes to do early
 

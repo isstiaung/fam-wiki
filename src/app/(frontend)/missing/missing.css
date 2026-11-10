@@ -1,0 +1,210 @@
+/* What's missing: a calm to-do list, not a scoreboard. */
+
+.completeness {
+  margin: 4px 0 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-large);
+  background: var(--wash);
+}
+
+.completeness-people {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.completeness ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.completeness-bar {
+  display: block;
+  height: 4px;
+  margin-bottom: 5px;
+  border-radius: 999px;
+  background: var(--wash-strong);
+  overflow: hidden;
+}
+
+.completeness-bar span {
+  display: block;
+  height: 100%;
+  background: var(--link);
+  opacity: 0.55;
+}
+
+.gap-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+
+.gap-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.gap-filters select {
+  min-width: 240px;
+  max-width: 100%;
+}
+
+.gap-filters .hint {
+  flex-basis: 100%;
+}
+
+.gap-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.gap-kinds a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+
+.gap-kinds a:hover {
+  background: var(--wash);
+  text-decoration: none;
+}
+
+.gap-kinds a[aria-current='page'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.count {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--muted);
+  background: var(--wash-strong);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+
+.gap-kinds a[aria-current='page'] .count {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--paper);
+}
+
+.gap-group {
+  margin-bottom: 26px;
+}
+
+.gap-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 2px;
+  font-size: 1.05rem;
+}
+
+.gap-group > p {
+  margin: 0 0 6px;
+}
+
+.gaps {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.gaps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.gap-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.gap-title {
+  font-weight: 600;
+}
+
+.gap-label {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.gap-detail {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.gap-detail:empty {
+  display: none;
+}
+
+.button.gap-fix {
+  flex: none;
+  padding: 5px 12px;
+  font-size: 0.86rem;
+}
+
+/* Warnings get a quiet red rule, not an alarm. */
+.gap-warnings .gap-group h3 {
+  padding-left: 10px;
+  border-left: 3px solid var(--danger);
+}
+
+@media (max-width: 560px) {
+  .gaps li {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .gaps li .avatar {
+    margin-top: 2px;
+  }
+
+  /* The text takes the line; the fix button drops below it. */
+  .gap-text {
+    flex-basis: calc(100% - 38px);
+  }
+
+  .completeness ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+  }
+
+  .button.gap-fix {
+    margin-left: 38px;
+  }
+
+  .gap-filters select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .gap-filters label {
+    flex: 1 1 100%;
+  }
+}
