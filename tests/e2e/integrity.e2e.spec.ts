@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
+import { createTranslator } from 'next-intl'
 import { getPayload } from 'payload'
 
 import { ChangedSinceReview, pendingChanges, publishDraft, rejectDraft, saveDraft } from '../../src/lib/moderation.js'
+import { recentChanges } from '../../src/lib/mainPage.js'
+import messages from '../../src/messages/en/index.js'
 import config from '../../src/payload.config.js'
 import { BASE, MEMBER, signedIn } from '../helpers/session'
 
@@ -43,6 +46,27 @@ test.describe('Integrity rules', () => {
       await expect(priya.getByRole('button', { name: 'Send for review' })).toHaveCount(0)
     } finally {
       await rejectDraft(payload, 'people', String(shankar.id))
+    }
+  })
+
+  test('rejecting an edit puts the page back without looking like a new edit', async () => {
+    const { payload, arjun } = await admin()
+    const person = await payload.create({
+      collection: 'people',
+      data: { givenName: 'E2E-rejected', gender: 'male', changeSet: 'import:e2e-test', _status: 'published' },
+      overrideAccess: true,
+    })
+    try {
+      await saveDraft(payload, 'people', arjun, { occupation: 'Rejected change' }, person.id)
+      await rejectDraft(payload, 'people', String(person.id))
+      // The record keeps the import it came from, so undoing that import still finds it.
+      const live = await payload.findByID({ collection: 'people', id: person.id })
+      expect(live).toMatchObject({ _status: 'published', changeSet: 'import:e2e-test' })
+      expect(live.occupation ?? null).toBeNull()
+      const changes = await recentChanges(payload, createTranslator({ locale: 'en', messages, namespace: 'lib' }), 50)
+      expect(changes.filter((c) => c.what.includes('E2E-rejected'))).toHaveLength(1) // added, not "updated"
+    } finally {
+      await payload.delete({ collection: 'people', id: person.id, overrideAccess: true })
     }
   })
 

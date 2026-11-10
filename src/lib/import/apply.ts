@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type { Payload, Where } from 'payload'
 
-import { chunks } from '@/lib/chunks'
+import { chunks, MAX_IN } from '@/lib/chunks'
 import type { LibTranslator } from '@/lib/translator'
 import type { User } from '@/payload-types'
 import type { ImportPlan } from './plan'
@@ -100,7 +100,8 @@ async function createAll(payload: Payload, plan: ImportPlan, user: User, changeS
 async function laterReferences(payload: Payload, changeSet: string, ids: number[]) {
   const notThisImport = { or: [{ changeSet: { not_equals: changeSet } }, { changeSet: { exists: false } }] }
   const found = new Map<'parentLinks' | 'partnerships' | 'entries' | 'articles' | 'discussion' | 'accounts', number>()
-  for (const part of chunks(ids)) {
+  // Each query lists the chunk twice (parent or child…), so half of D1's budget.
+  for (const part of chunks(ids, MAX_IN / 2)) {
     const checks = [
       ['parentLinks' as const, 'parent-links', { and: [notThisImport, { or: [{ parent: { in: part } }, { child: { in: part } }] }] }],
       ['partnerships', 'partnerships', { and: [notThisImport, { or: [{ personA: { in: part } }, { personB: { in: part } }] }] }],

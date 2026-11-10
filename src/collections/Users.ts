@@ -29,11 +29,15 @@ const isBootstrapAdmin = (email: unknown) => {
  */
 const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, req }) => {
   if (operation !== 'create') return data
-  if (isBootstrapAdmin(data.email)) {
+  // Google sign-in creates accounts with Google's id and no password. A
+  // sign-up with a password (first-register) mustn't claim the bootstrap
+  // email: knowing the owner's address isn't proof of owning it.
+  const viaGoogle = typeof data.sub === 'string' && data.sub !== '' && !data.password
+  if (isAdmin(req.user) || req.context.trustedSetup) {
+    data.status ??= 'active'
+  } else if (isBootstrapAdmin(data.email) && viaGoogle) {
     data.role = 'admin'
     data.status = 'active'
-  } else if (isAdmin(req.user) || req.context.trustedSetup) {
-    data.status ??= 'active'
   } else {
     data.role = 'member'
     data.status = 'pending'

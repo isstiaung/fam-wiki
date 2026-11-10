@@ -225,8 +225,9 @@ async function everPublished(payload: Payload, collection: ModeratedSlug, id: st
  * admin has since unpublished is left unpublished, not deleted.
  */
 /**
- * Marks the version saved when rejecting an edit to a live record: it only
- * puts the published content back, so history and recent changes skip it.
+ * Marks the version saved when rejecting an edit to a live record (only that
+ * version, never the record): it just puts the published content back, so
+ * history and recent changes skip it.
  */
 export const RESTORED = 'restored'
 
@@ -246,10 +247,27 @@ export async function rejectDraft(payload: Payload, collection: ModeratedSlug, i
     await payload.update({
       collection: collection as CollectionSlug,
       id,
-      data: { ...contentOf(live), changeSet: RESTORED, _status: 'published' },
+      data: { ...contentOf(live), _status: 'published' },
       depth: 0,
       overrideAccess: true,
     } as Parameters<Payload['update']>[0])
+    // Mark only the version this saved, so history and recent changes skip
+    // it; the record itself keeps its change set (e.g. the import it came from).
+    const { docs } = await payload.findVersions({
+      collection,
+      where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
+      limit: 1,
+      depth: 0,
+      overrideAccess: true,
+    })
+    const restore = docs[0]
+    if (restore) {
+      await payload.db.updateVersion({
+        collection,
+        id: restore.id,
+        versionData: { ...restore, version: { ...(restore.version as object), changeSet: RESTORED } } as never,
+      })
+    }
   } else if (await everPublished(payload, collection, id)) {
     // Unpublished by an admin after this edit was submitted: drop the edit by
     // restoring the most recent published version, still unpublished.
