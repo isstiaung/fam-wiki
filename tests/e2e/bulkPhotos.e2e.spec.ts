@@ -87,7 +87,11 @@ test.describe('Bulk photos', () => {
   test.beforeAll(async () => {
     await cleanUp()
     const payload = await getPayload({ config })
-    await payload.create({ collection: 'users', data: { ...other, name: 'Other', role: 'member', status: 'active' } })
+    await payload.create({
+      collection: 'users',
+      data: { ...other, name: 'Other', role: 'member', status: 'active' },
+      context: { trustedSetup: true },
+    })
   })
   test.afterAll(cleanUp)
 

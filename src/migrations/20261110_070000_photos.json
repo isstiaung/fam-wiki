@@ -3814,6 +3814,301 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "tell_submissions": {
+      "name": "tell_submissions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'reading'"
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "told_by_id": {
+          "name": "told_by_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "proposal": {
+          "name": "proposal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "change_set": {
+          "name": "change_set",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "applied": {
+          "name": "applied",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_by_id": {
+          "name": "created_by_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "tell_submissions_status_idx": {
+          "name": "tell_submissions_status_idx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_source_idx": {
+          "name": "tell_submissions_source_idx",
+          "columns": [
+            "source_id"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_told_by_idx": {
+          "name": "tell_submissions_told_by_idx",
+          "columns": [
+            "told_by_id"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_change_set_idx": {
+          "name": "tell_submissions_change_set_idx",
+          "columns": [
+            "change_set"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_created_by_idx": {
+          "name": "tell_submissions_created_by_idx",
+          "columns": [
+            "created_by_id"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_updated_at_idx": {
+          "name": "tell_submissions_updated_at_idx",
+          "columns": [
+            "updated_at"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_created_at_idx": {
+          "name": "tell_submissions_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "tell_submissions_source_id_media_id_fk": {
+          "name": "tell_submissions_source_id_media_id_fk",
+          "tableFrom": "tell_submissions",
+          "tableTo": "media",
+          "columnsFrom": [
+            "source_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "tell_submissions_told_by_id_people_id_fk": {
+          "name": "tell_submissions_told_by_id_people_id_fk",
+          "tableFrom": "tell_submissions",
+          "tableTo": "people",
+          "columnsFrom": [
+            "told_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "tell_submissions_created_by_id_users_id_fk": {
+          "name": "tell_submissions_created_by_id_users_id_fk",
+          "tableFrom": "tell_submissions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "tell_submissions_rels": {
+      "name": "tell_submissions_rels",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order": {
+          "name": "order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "people_id": {
+          "name": "people_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "tell_submissions_rels_order_idx": {
+          "name": "tell_submissions_rels_order_idx",
+          "columns": [
+            "order"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_rels_parent_idx": {
+          "name": "tell_submissions_rels_parent_idx",
+          "columns": [
+            "parent_id"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_rels_path_idx": {
+          "name": "tell_submissions_rels_path_idx",
+          "columns": [
+            "path"
+          ],
+          "isUnique": false
+        },
+        "tell_submissions_rels_people_id_idx": {
+          "name": "tell_submissions_rels_people_id_idx",
+          "columns": [
+            "people_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "tell_submissions_rels_parent_fk": {
+          "name": "tell_submissions_rels_parent_fk",
+          "tableFrom": "tell_submissions_rels",
+          "tableTo": "tell_submissions",
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "tell_submissions_rels_people_fk": {
+          "name": "tell_submissions_rels_people_fk",
+          "tableFrom": "tell_submissions_rels",
+          "tableTo": "people",
+          "columnsFrom": [
+            "people_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "payload_kv": {
       "name": "payload_kv",
       "columns": {
@@ -4008,6 +4303,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "tell_submissions_id": {
+          "name": "tell_submissions_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -4092,6 +4394,13 @@
           "name": "payload_locked_documents_rels_users_id_idx",
           "columns": [
             "users_id"
+          ],
+          "isUnique": false
+        },
+        "payload_locked_documents_rels_tell_submissions_id_idx": {
+          "name": "payload_locked_documents_rels_tell_submissions_id_idx",
+          "columns": [
+            "tell_submissions_id"
           ],
           "isUnique": false
         }
@@ -4220,6 +4529,19 @@
           "tableTo": "users",
           "columnsFrom": [
             "users_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payload_locked_documents_rels_tell_submissions_fk": {
+          "name": "payload_locked_documents_rels_tell_submissions_fk",
+          "tableFrom": "payload_locked_documents_rels",
+          "tableTo": "tell_submissions",
+          "columnsFrom": [
+            "tell_submissions_id"
           ],
           "columnsTo": [
             "id"
@@ -4593,6 +4915,6 @@
   "internal": {
     "indexes": {}
   },
-  "id": "2c3b3e7d-ce3f-4dab-b99d-1a1fc5d096e5",
+  "id": "12988fab-de85-482a-95d2-8cceb9b2a12a",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }
