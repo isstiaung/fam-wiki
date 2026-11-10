@@ -1,0 +1,135 @@
+
+
+/* Family Wiki's own admin views: review queue and spreadsheet import. Built
+   from Payload's theme variables so they follow its light and dark modes. */
+
+.fw-admin {
+  padding-top: calc(var(--base) * 1.5);
+  padding-bottom: calc(var(--base) * 3);
+  max-width: 1100px;
+
+  h1 {
+    margin-bottom: calc(var(--base) * 0.5);
+  }
+
+  h2 {
+    margin: calc(var(--base) * 2) 0 calc(var(--base) * 0.75);
+  }
+
+  .banner {
+    margin-bottom: var(--base);
+  }
+
+  .banner ul {
+    margin: calc(var(--base) * 0.25) 0 0;
+    padding-left: calc(var(--base) * 1.2);
+  }
+}
+
+.fw-lede {
+  max-width: 70ch;
+  color: var(--theme-elevation-650);
+  margin-bottom: calc(var(--base) * 1.25);
+}
+
+.fw-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m);
+  overflow: hidden;
+
+  th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--theme-elevation-600);
+    background: var(--theme-elevation-50);
+  }
+
+  th,
+  td {
+    padding: calc(var(--base) * 0.6) calc(var(--base) * 0.8);
+    border-bottom: 1px solid var(--theme-elevation-100);
+    vertical-align: middle;
+  }
+
+  tbody:last-child tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tr:hover td {
+    background: var(--theme-elevation-50);
+  }
+}
+
+/* Changes submitted together, reviewed as one. */
+.fw-set {
+  box-shadow: inset 3px 0 0 var(--theme-success-500);
+}
+
+.fw-set-title {
+  font-weight: 600;
+  background: var(--theme-elevation-50);
+}
+
+.fw-kind {
+  font-size: 12px;
+  color: var(--theme-elevation-500);
+}
+
+.fw-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--theme-success-100);
+  color: var(--theme-success-800);
+}
+
+.fw-when {
+  white-space: nowrap;
+  color: var(--theme-elevation-600);
+}
+
+.fw-actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.fw-decide {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--base) * 0.5);
+}
+
+.fw-empty {
+  padding: calc(var(--base) * 2);
+  text-align: center;
+  color: var(--theme-elevation-500);
+  border: 1px dashed var(--theme-elevation-150);
+  border-radius: var(--style-radius-m);
+}
+
+.fw-import-form {
+  display: grid;
+  gap: var(--base);
+  max-width: 640px;
+  margin-bottom: var(--base);
+}
+
+.fw-file {
+  display: grid;
+  gap: calc(var(--base) * 0.3);
+  font-weight: 600;
+
+  input[type='file'] {
+    padding: calc(var(--base) * 0.75);
+    border: 1px dashed var(--theme-elevation-250);
+    border-radius: var(--style-radius-m);
+    background: var(--theme-elevation-50);
+    font-weight: 400;
+  }
+}

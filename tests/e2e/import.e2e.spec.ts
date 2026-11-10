@@ -50,7 +50,7 @@ test.describe('Spreadsheet import', () => {
     await expect(page.locator('section', { hasText: 'Parents' })).toContainText('Importb')
 
     await page.goto(`${BASE}/admin/import`)
-    await page.locator('li', { hasText: '3 people' }).getByRole('button', { name: 'Undo' }).click()
+    await page.locator('tr', { hasText: '3 people' }).getByRole('button', { name: 'Undo' }).click()
     await expect(page.getByText('Removed 3 people and their links.')).toBeVisible()
   })
 

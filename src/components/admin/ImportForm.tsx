@@ -1,5 +1,6 @@
 'use client'
 
+import { Banner, Button } from '@payloadcms/ui'
 import { useTranslations } from 'next-intl'
 import React, { startTransition, useActionState, useSyncExternalStore } from 'react'
 
@@ -27,66 +28,77 @@ export function ImportForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} style={{ display: 'grid', gap: 16, maxWidth: 640 }}>
-      <label>
-        {t('peopleCsv')}
-        <br />
+    <form onSubmit={onSubmit} className="fw-import-form">
+      <label className="fw-file">
+        <span>{t('peopleCsv')}</span>
         <input type="file" name="people" accept=".csv,text/csv" required />
       </label>
-      <label>
-        {t('partnershipsCsv')}
-        <br />
+      <label className="fw-file">
+        <span>{t('partnershipsCsv')}</span>
         <input type="file" name="partnerships" accept=".csv,text/csv" />
       </label>
-      <div>
-        <button type="submit" name="intent" value="check" disabled={!ready || pending}>
-          {t('check')}
-        </button>{' '}
-        <button
+      <div className="fw-decide">
+        <Button
           type="submit"
-          name="intent"
-          value="import"
+          buttonStyle="secondary"
+          margin={false}
+          disabled={!ready || pending}
+          extraButtonProps={{ name: 'intent', value: 'check' }}
+        >
+          {t('check')}
+        </Button>
+        <Button
+          type="submit"
+          buttonStyle="primary"
+          margin={false}
           disabled={!ready || pending || !state.checked || state.errors.length > 0}
+          extraButtonProps={{ name: 'intent', value: 'import' }}
         >
           {t('import')}
-        </button>
-        {pending && <span> {t('working')}</span>}
+        </Button>
+        {pending && <span className="fw-kind">{t('working')}</span>}
       </div>
 
       {state.checked && (
-        <p>
+        <Banner type={state.errors.length ? 'default' : 'info'}>
           {t('found', {
             people: state.checked.people,
             links: state.checked.links,
             partnerships: state.checked.partnerships,
           })}
-        </p>
+        </Banner>
       )}
       {state.errors.length > 0 && (
-        <div role="alert" style={{ color: 'var(--theme-error-500)' }}>
-          <strong>{t('fixTheseFirst')}</strong>
-          <ul>
-            {state.errors.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
+        <div role="alert">
+          <Banner type="error">
+            <strong>{t('fixTheseFirst')}</strong>
+            <ul>
+              {state.errors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          </Banner>
         </div>
       )}
       {state.warnings.length > 0 && (
-        <ul>
-          {state.warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
+        <Banner type="warning">
+          <ul>
+            {state.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </Banner>
       )}
       {state.imported && (
-        <p role="status">
-          {t('imported', {
-            people: state.imported.people,
-            links: state.imported.links,
-            partnerships: state.imported.partnerships,
-          })}
-        </p>
+        <div role="status">
+          <Banner type="success">
+            {t('imported', {
+              people: state.imported.people,
+              links: state.imported.links,
+              partnerships: state.imported.partnerships,
+            })}
+          </Banner>
+        </div>
       )}
     </form>
   )
