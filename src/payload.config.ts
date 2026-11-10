@@ -65,6 +65,9 @@ const cloudflare =
     ? await getCloudflareContextFromWrangler()
     : await getCloudflareContext({ async: true })
 
+/** The bucket media lives in. Direct uploads (src/lib/directUpload.ts) write to it too. */
+export const mediaBucket = cloudflare.env.R2
+
 export default buildConfig({
   serverURL,
   admin: {
@@ -115,7 +118,7 @@ export default buildConfig({
   plugins: [
     googleOAuth(serverURL),
     r2Storage({
-      bucket: cloudflare.env.R2,
+      bucket: mediaBucket,
       collections: { media: true },
     }),
   ],

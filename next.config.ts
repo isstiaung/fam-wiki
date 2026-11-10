@@ -7,6 +7,12 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 const nextConfig: NextConfig = {
   // Keep the dev-only Next.js badge clear of the sidebar's Sign out button.
   devIndicators: { position: 'bottom-right' },
+  experimental: {
+    // The default is 1 MB, too small for a phone photo. Files sent with a form
+    // stay under FORM_FILES_LIMIT (src/lib/uploadRules.ts); bigger ones go
+    // straight to R2. The extra megabyte is for the text fields.
+    serverActions: { bodySizeLimit: '25mb' },
+  },
   images: {
     localPatterns: [
       {

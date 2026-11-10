@@ -7,11 +7,12 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
+import { DIRECT_UPLOAD_MAX } from '@/lib/uploadRules'
 import { shortLabels, viewerGraph } from '@/lib/labels'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { submitEntry } from '../actions'
 import { Notice } from '../components'
-import { FileInput } from '../FileInput'
+import { MediaFiles } from '../MediaFiles'
 import { PeoplePicker } from '../PeoplePicker'
 import { Shell } from '../shell/Shell'
 import { WhoseMemory } from '../WhoseMemory'
@@ -143,11 +144,11 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
                 </ul>
               </div>
             )}
-            <label>
-              {shared.length ? t('addMoreFiles') : t('files')}
-              <span className="hint">{t('filesHint')}</span>
-              <FileInput name="files" multiple accept="image/*,audio/*,video/*,application/pdf,.opus" />
-            </label>
+            <MediaFiles
+              label={shared.length ? t('addMoreFiles') : t('files')}
+              hint={t('filesHint', { max: DIRECT_UPLOAD_MAX / 1024 ** 3 })}
+              accept="image/*,audio/*,video/*,application/pdf,.opus"
+            />
           </section>
 
           <div className="form-actions">

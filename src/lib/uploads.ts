@@ -1,36 +1,8 @@
 import type { Payload } from 'payload'
 
 import type { LibTranslator } from '@/lib/translator'
+import { ACCEPTED, mimeTypeOf } from '@/lib/uploadRules'
 import type { User } from '@/payload-types'
-
-/** Browsers often send an empty type for WhatsApp voice notes and some phone files. */
-const BY_EXTENSION: Record<string, string> = {
-  opus: 'audio/ogg',
-  ogg: 'audio/ogg',
-  oga: 'audio/ogg',
-  m4a: 'audio/mp4',
-  aac: 'audio/aac',
-  mp3: 'audio/mpeg',
-  wav: 'audio/wav',
-  amr: 'audio/amr',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  heic: 'image/heic',
-  webp: 'image/webp',
-  mp4: 'video/mp4',
-  mov: 'video/quicktime',
-  '3gp': 'video/3gpp',
-  pdf: 'application/pdf',
-}
-
-export function mimeTypeOf(file: File): string {
-  if (file.type) return file.type
-  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
-  return BY_EXTENSION[ext] ?? 'application/octet-stream'
-}
-
-export const ACCEPTED = /^(image|audio|video)\/|^application\/pdf$/
 
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 

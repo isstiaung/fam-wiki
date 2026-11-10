@@ -12,7 +12,7 @@ import { saveDraft } from '@/lib/moderation'
 import { saveUploads } from '@/lib/uploads'
 import { requireViewer, type Viewer } from '@/lib/viewer'
 import config from '@/payload.config'
-import { fail, ids, oneOf, publishedPeople, text } from './formInput'
+import { fail, ids, oneOf, publishedPeople, text, withMedia } from './formInput'
 
 // Every action here re-checks the viewer and whitelists its input: render-time
 // gating is not a security boundary, and writes run with overrideAccess.
@@ -41,7 +41,6 @@ async function claimSharedMedia(viewer: Viewer, mediaIds: string[]) {
 export async function submitEntry(formData: FormData) {
   const viewer = await requireViewer('/add')
   const t = await getTranslations('actions')
-  const back = safeReturnTo(text(formData, 'back'))
 
   const type = text(formData, 'type') === 'news' ? 'news' : 'memory'
   const title = text(formData, 'title', 200)
@@ -53,6 +52,8 @@ export async function submitEntry(formData: FormData) {
     .filter((f): f is File => f instanceof File && f.size > 0)
 
   const shared = await claimSharedMedia(viewer, ids(formData, 'sharedMedia'))
+  // Shared and directly uploaded files stay attached if the form comes back with an error.
+  const back = withMedia(safeReturnTo(text(formData, 'back')), shared)
 
   if (!subjects.length) fail(back, t('chooseSubjects'))
   if (!body && !files.length && !shared.length) fail(back, t('addWordsOrFile'))

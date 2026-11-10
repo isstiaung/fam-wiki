@@ -56,7 +56,13 @@
     "accountAlreadyLinked": "Another account is already linked to that person."
   },
   "uploads": {
-    "notAccepted": "{file}: only photos, audio, video and PDFs can be added."
+    "notAccepted": "{file}: only photos, audio, video and PDFs can be added.",
+    "tooBig": "{file} is too big: files can be up to {max} GB.",
+    "empty": "{file} is empty.",
+    "signIn": "Sign in again to upload files.",
+    "expired": "This upload took too long. Choose the file again.",
+    "incomplete": "Part of the file didn’t arrive. Choose the file again.",
+    "failed": "The upload didn’t work. Choose the file again."
   },
   "import": {
     "where": "{sheet, select, people {People row {row}} other {Partnerships row {row}}}",

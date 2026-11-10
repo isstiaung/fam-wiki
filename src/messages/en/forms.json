@@ -23,7 +23,7 @@
     "sharedWithThisPost": "Shared with this post",
     "addMoreFiles": "Add more files",
     "files": "Photos, voice notes, videos or documents",
-    "filesHint": "WhatsApp voice notes (.opus) work too.",
+    "filesHint": "WhatsApp voice notes (.opus) work too. Each file can be up to {max} GB.",
     "tipSomeoneElseTitle": "Sharing for someone else",
     "tipSomeoneElse": "Grandparents don’t need an account. When they send you a story or a voice note, add it here and choose “Someone else’s” under “Whose memory is it?”. It will say it’s their memory, shared by you.",
     "tipDateTitle": "Not sure of the date?",
@@ -146,5 +146,15 @@
   "fileInput": {
     "gettingReadyValidity": "One moment: getting your photos ready.",
     "gettingReady": "Getting your photos ready…"
+  },
+  "directUpload": {
+    "keepOpen": "Big files upload straight away. Keep this page open until they finish.",
+    "stillUploading": "One moment: big files are still uploading.",
+    "progress": "Uploading {file}",
+    "uploading": "Uploading… {percent}%",
+    "uploaded": "Uploaded",
+    "failed": "Couldn’t upload this file. Check your connection and choose it again.",
+    "cancel": "Cancel",
+    "remove": "Remove"
   }
 }

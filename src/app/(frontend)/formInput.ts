@@ -28,6 +28,14 @@ export function fail(path: string, message: string): never {
   redirect(`${path}${sep}error=${encodeURIComponent(message)}`)
 }
 
+/** `path` with these media ids as its `media` query, the way "Share a memory" takes them. */
+export function withMedia(path: string, mediaIds: number[]): string {
+  if (!mediaIds.length) return path
+  const url = new URL(path, 'http://family.invalid')
+  url.searchParams.set('media', mediaIds.join(','))
+  return url.pathname + url.search
+}
+
 /** Published people only — members can't attach anything to someone pending review. */
 export async function publishedPeople(viewer: Viewer, personIds: string[]) {
   if (!personIds.length) return []

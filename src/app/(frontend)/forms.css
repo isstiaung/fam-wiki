@@ -169,6 +169,57 @@ input[type='file']:hover::file-selector-button {
   font-size: 0.9rem;
 }
 
+/* Big files uploading straight to R2, one row each. */
+.direct-uploads {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.direct-uploads li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+
+.direct-uploads li.failed {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.direct-upload-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.direct-uploads progress {
+  flex: 1 1 120px;
+  height: 8px;
+  accent-color: var(--link);
+}
+
+.direct-upload-status {
+  color: var(--muted);
+}
+
+.direct-uploads li.failed .direct-upload-status {
+  flex-basis: 100%;
+  order: 9;
+  color: var(--danger);
+}
+
+.direct-uploads .link-button {
+  margin-left: auto;
+}
+
 .photo-field {
   display: flex;
   align-items: center;

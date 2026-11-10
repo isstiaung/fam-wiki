@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
 /** Long edge in pixels for photos from phones: plenty for screens and prints. */
 const MAX_EDGE = 2560
@@ -42,27 +42,46 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
+interface FileInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange'> {
+  /** Gets the chosen files once photos are shrunk, and returns the ones the form should send. */
+  onFiles?: (files: File[]) => File[]
+  /** While set, the form can't be sent and says this (for example, uploads still running). */
+  holdMessage?: string
+}
+
 /** A file input that shrinks large photos before the form sends them. */
-export function FileInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange'>) {
+export function FileInput({ onFiles, holdMessage, ...props }: FileInputProps) {
   const t = useTranslations('forms.fileInput')
   const [busy, setBusy] = useState(false)
+  const ref = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    ref.current?.setCustomValidity(busy ? t('gettingReadyValidity') : (holdMessage ?? ''))
+  }, [busy, holdMessage, t])
+
   return (
     <>
       <input
         {...props}
+        ref={ref}
         type="file"
         onChange={async (event) => {
           const input = event.currentTarget
           const files = [...(input.files ?? [])]
-          if (!files.some(needsShrinking)) return
-          setBusy(true)
-          // Hold the form back until the smaller copies are in place.
-          input.setCustomValidity(t('gettingReadyValidity'))
+          const shrinking = files.some(needsShrinking)
+          if (!shrinking && !onFiles) return
+          if (shrinking) {
+            setBusy(true)
+            // Hold the form back until the smaller copies are in place.
+            input.setCustomValidity(t('gettingReadyValidity'))
+          }
           const ready = await Promise.all(files.map(shrink))
-          const transfer = new DataTransfer()
-          for (const file of ready) transfer.items.add(file)
-          input.files = transfer.files
-          input.setCustomValidity('')
+          const keep = onFiles ? onFiles(ready) : ready
+          if (keep.length !== files.length || keep.some((file, i) => file !== files[i])) {
+            const transfer = new DataTransfer()
+            for (const file of keep) transfer.items.add(file)
+            input.files = transfer.files
+          }
           setBusy(false)
         }}
       />

@@ -7,7 +7,7 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 ## What's in it
 
 - **People and the tree**: relationships including remarriage, adoption and placeholders; relationship labels in English, Tamil, Telugu and Hindi; an interactive tree at `/tree`.
-- **Content**: a shared article per person, news and memories with photos, voice notes, video and PDFs, filed "on behalf of" someone; comments and a discussion thread per person.
+- **Content**: a shared article per person, news and memories with photos, voice notes, video and PDFs (files too big for the form upload straight to R2 in parts, up to 2 GB each), filed "on behalf of" someone; comments and a discussion thread per person.
 - **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly.
 - **Sign-in**: Google, by invitation (an admin adds the email); uninvited sign-ins become access requests.
 - **Seeding**: spreadsheet import at `/admin/import` (templates in `public/templates/`).
@@ -57,6 +57,7 @@ Usage counts against Workers AI's free 10,000 neurons a day (about 200 minutes o
 ```bash
 pnpm test:unit   # kinship engine, import, migrations guard, etc. (fast, no server)
 pnpm test:e2e    # browser tests against `pnpm dev`; refuse to run unless the dev seed is loaded
+E2E_BASE_URL=http://localhost:3100 pnpm test:e2e   # against a dev server on another port (PORT=3100 pnpm dev)
 ```
 
 ## Schema changes — read this
@@ -77,6 +78,7 @@ pnpm payload migrate
 | `src/lib/family/` | Family graph, fuzzy dates, neutral-view filter, chart adapter, loading |
 | `src/lib/family/kinship/` | Kinship engine: path finding with loops, descriptors, term tables |
 | `src/lib/moderation.ts` | Drafts, review queue, change sets, claims |
+| `src/lib/uploadRules.ts`, `src/lib/directUpload.ts` | Which files go with the form and which straight to R2; the multipart upload behind `/uploads/*` |
 | `src/collections/`, `src/globals/` | Payload schema |
 | `src/app/(frontend)/` | Member-facing pages and server actions |
 | `src/components/admin/` | Review queue and import screens in the admin panel |
