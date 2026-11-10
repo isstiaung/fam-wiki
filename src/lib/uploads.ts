@@ -2,7 +2,7 @@ import type { Payload } from 'payload'
 
 import { chunks } from '@/lib/chunks'
 import type { LibTranslator } from '@/lib/translator'
-import { ACCEPTED, mimeTypeOf } from '@/lib/uploadRules'
+import { ACCEPTED, mimeTypeOf, uploadName } from '@/lib/uploadRules'
 import type { User } from '@/payload-types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -108,7 +108,7 @@ export async function saveUploads(
         file: {
           data: Buffer.from(await file.arrayBuffer()),
           mimetype: mimeTypeOf(file),
-          name: file.name,
+          name: uploadName(file.name),
           size: file.size,
         },
         user,

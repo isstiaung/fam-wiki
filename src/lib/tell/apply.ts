@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type { CollectionSlug, Payload, Where } from 'payload'
 
+import { chunks as sharedChunks } from '@/lib/chunks'
 import { refId, toFuzzyDate } from '@/lib/family/load'
 import { createAll, removeChangeSet } from '@/lib/import/apply'
 import { pendingChanges } from '@/lib/moderation'
@@ -302,5 +303,19 @@ export async function undoTelling(payload: Payload, submission: Pick<TellSubmiss
   if (!applied.changeSet?.startsWith(TELL_PREFIX)) throw new Error(t('tell.unknownChangeSet'))
   const blocked = await outsideReferences(payload, applied.changeSet)
   if (blocked.length) throw new Error(t('tell.outsideReferences', { names: blocked.join(', '), count: blocked.length }))
+  // Deleting its memories would take the family's comments on them too.
+  const entries = await payload.find({
+    collection: 'entries',
+    where: { changeSet: { equals: applied.changeSet } },
+    pagination: false,
+    depth: 0,
+    select: { changeSet: true },
+    overrideAccess: true,
+  })
+  let comments = 0
+  for (const part of sharedChunks(entries.docs.map((e) => e.id))) {
+    comments += (await payload.count({ collection: 'comments', where: { entry: { in: part } }, overrideAccess: true })).totalDocs
+  }
+  if (comments) throw new Error(t('tell.hasComments', { count: comments }))
   await revert(payload, applied, t)
 }

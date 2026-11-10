@@ -149,7 +149,8 @@
       "unreadable": "Claude’s answer couldn’t be read. Try again.",
       "failed": "Reading failed ({message}). Try again in a minute.",
       "fileGone": "The original file couldn’t be found to read again."
-    }
+    },
+    "hasComments": "Can’t undo: the family has left {count, plural, one {a comment} other {# comments}} on memories from this submission. Hide or move those first."
   },
   "labels": {
     "you": "you"

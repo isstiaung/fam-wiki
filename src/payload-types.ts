@@ -538,7 +538,7 @@ export interface DiscussionMessage {
 export interface TellSubmission {
   id: number;
   title?: string | null;
-  status: 'reading' | 'ready' | 'failed' | 'applied' | 'undone';
+  status: 'reading' | 'ready' | 'applying' | 'failed' | 'applied' | 'undone';
   /**
    * Pasted notes or messages, as given.
    */

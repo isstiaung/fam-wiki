@@ -3,7 +3,15 @@ import type { Payload } from 'payload'
 import { getSanitizedUploadFilename } from 'payload/shared'
 
 import type { LibTranslator } from '@/lib/translator'
-import { DIRECT_UPLOAD_MAX, directUploadProblem, nextFilename, partLength, planParts, plainMimeType } from '@/lib/uploadRules'
+import {
+  DIRECT_UPLOAD_MAX,
+  directUploadProblem,
+  nextFilename,
+  partLength,
+  planParts,
+  plainMimeType,
+  uploadName,
+} from '@/lib/uploadRules'
 import { removeOrphans } from '@/lib/uploads'
 import type { User } from '@/payload-types'
 
@@ -100,7 +108,7 @@ export async function startUpload(
   if (problem === 'empty') throw new UploadError(400, t('uploads.empty', { file: file.name }))
 
   const mimeType = plainMimeType(file)
-  const filename = await freeFilename(payload, safeFilename(file.name))
+  const filename = await freeFilename(payload, safeFilename(uploadName(file.name)))
   const objectKey = randomUUID()
   const upload = await bucket.createMultipartUpload(keyOf({ objectKey, filename }), {
     httpMetadata: { contentType: mimeType },
