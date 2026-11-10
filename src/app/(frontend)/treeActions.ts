@@ -11,14 +11,15 @@ import { raisingParents } from '@/lib/family/chart'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { loadFamily } from '@/lib/family/load'
 import { visibleFamily } from '@/lib/family/visibility'
-import { pendingEditByOther, saveDraft, type ModeratedSlug } from '@/lib/moderation'
+import { changeSetWriter, pendingEditByOther, publishesNow, saveChange } from '@/lib/moderation'
 import { mimeTypeOf } from '@/lib/uploadRules'
 import { saveUploads } from '@/lib/uploads'
 import { requireViewer } from '@/lib/viewer'
-import { fail, firstId, oneOf, publishedPerson, text } from './formInput'
+import { askedForReview, fail, firstId, oneOf, publishedPerson, savedQuery, text } from './formInput'
 
 // Members propose changes to the tree; everything is saved as drafts for an
-// admin. Inputs are whitelisted here because writes run with overrideAccess.
+// admin. An admin's changes go live straight away unless they ask for review.
+// Inputs are whitelisted here because writes run with overrideAccess.
 
 const RELATIONS = ['child', 'parent', 'sibling', 'partner'] as const
 const KINDS = ['biological', 'adoptive', 'step', 'guardian'] as const
@@ -97,55 +98,80 @@ export async function proposeRelative(formData: FormData) {
     fail(back, t('notOwnRelative'))
   }
 
-  const changeSet = randomUUID()
-  const save = async (collection: ModeratedSlug, data: Record<string, unknown>) =>
-    (await saveDraft(viewer.payload, collection, viewer.user, data, undefined, changeSet)).id as number
+  // Validated before anything is saved (it may send the form back).
+  const fields = existing ? undefined : await personFields(formData, back)
+  const other = relation === 'child' ? await publishedPerson(viewer, firstId(formData, 'otherParent')) : undefined
 
-  const personId = existing?.id ?? (await save('people', await personFields(formData, back)))
+  // An admin's new relative and links go live together, or not at all.
+  const live = publishesNow(viewer.user, askedForReview(formData))
+  const writer = changeSetWriter(viewer.payload, viewer.user, { live, changeSet: randomUUID() })
+  const save = writer.save
+  const saves = async () => {
+    const personId = existing?.id ?? (await save('people', fields!))
 
-  switch (relation) {
-    case 'child': {
-      await save('parent-links', { parent: relative.id, child: personId, kind })
-      const other = await publishedPerson(viewer, firstId(formData, 'otherParent'))
-      if (other && other.id !== relative.id) {
-        await save('parent-links', { parent: other.id, child: personId, kind })
+    switch (relation) {
+      case 'child': {
+        await save('parent-links', { parent: relative.id, child: personId, kind })
+        if (other && other.id !== relative.id) {
+          await save('parent-links', { parent: other.id, child: personId, kind })
+        }
+        break
       }
-      break
-    }
-    case 'parent':
-      await save('parent-links', { parent: personId, child: relative.id, kind })
-      break
-    case 'partner':
-      await save('partnerships', { personA: relative.id, personB: personId })
-      break
-    case 'sibling': {
-      // Siblings are derived from shared parents, so link the new person to
-      // the parents who raised the relative — as this viewer sees them, so a
-      // member never links to hidden birth parents — or to a placeholder
-      // parent if none are known. The link type is the one the member chose.
-      const family = visibleFamily(await loadFamily(viewer.payload), viewer.role)
-      let parents = raisingParents(
-        family.parentLinks.filter((l) => l.childId === String(relative.id)),
-      ).map(Number)
-      if (!parents.length) {
-        const placeholder = await save('people', {
-          givenName: 'Unknown',
-          displayName: `Parent of ${relative.displayName ?? 'them'}`,
-          gender: 'unknown',
-          isPlaceholder: true,
-          isLiving: false,
-        })
-        await save('parent-links', { parent: placeholder, child: relative.id, kind: 'biological' })
-        parents = [placeholder]
+      case 'parent':
+        await save('parent-links', { parent: personId, child: relative.id, kind })
+        break
+      case 'partner':
+        await save('partnerships', { personA: relative.id, personB: personId })
+        break
+      case 'sibling': {
+        // Siblings are derived from shared parents, so link the new person to
+        // the parents who raised the relative — as this viewer sees them, so a
+        // member never links to hidden birth parents — or to a placeholder
+        // parent if none are known. The link type is the one the member chose.
+        const family = visibleFamily(await loadFamily(viewer.payload), viewer.role)
+        let parents = raisingParents(
+          family.parentLinks.filter((l) => l.childId === String(relative.id)),
+        ).map(Number)
+        if (!parents.length) {
+          const placeholder = await save('people', {
+            givenName: 'Unknown',
+            displayName: `Parent of ${relative.displayName ?? 'them'}`,
+            gender: 'unknown',
+            isPlaceholder: true,
+            isLiving: false,
+          })
+          await save('parent-links', { parent: placeholder, child: relative.id, kind: 'biological' })
+          parents = [placeholder]
+        }
+        for (const parent of parents) {
+          await save('parent-links', { parent, child: personId, kind })
+        }
+        break
       }
-      for (const parent of parents) {
-        await save('parent-links', { parent, child: personId, kind })
-      }
-      break
     }
   }
 
-  redirect(`/p/${relative.slug}?submitted=person`)
+  if (!live) {
+    await saves()
+    redirect(`/p/${relative.slug}?${savedQuery('person', viewer.role === 'admin' ? 'review' : 'draft')}`)
+  }
+  // Published records are checked as they're saved (drafts wait for review),
+  // so a live save can be refused, e.g. a link that already exists.
+  let refused: string | undefined
+  try {
+    await writer.run(saves)
+  } catch (e) {
+    refused = validationMessage(e) ?? t('saveFailed')
+  }
+  if (refused) fail(back, refused)
+  redirect(`/p/${relative.slug}?${savedQuery('person', 'published')}`)
+}
+
+/** The reasons Payload gives for refusing a save, if that's what this is. */
+function validationMessage(error: unknown): string | undefined {
+  const errors = (error as { data?: { errors?: { message?: string }[] } })?.data?.errors
+  const messages = errors?.map((e) => e.message).filter(Boolean)
+  return messages?.length ? messages.join(' ') : undefined
 }
 
 /** Propose changes to someone's details. */
@@ -170,8 +196,11 @@ export async function proposePersonEdit(formData: FormData) {
     }
   }
 
-  await saveDraft(viewer.payload, 'people', viewer.user, data, person.id)
-  redirect(`/p/${person.slug}?submitted=details`)
+  const saved = await saveChange(viewer.payload, 'people', viewer.user, data, {
+    id: person.id,
+    review: askedForReview(formData),
+  })
+  redirect(`/p/${person.slug}?${savedQuery('details', saved)}`)
 }
 
 /** "This is me": ask an admin to link this account to a person in the tree. */

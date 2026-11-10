@@ -16,5 +16,6 @@
   "chooseWhoYouAre": "Choose who you are.",
   "personTaken": "{name} already has an account. Ask an admin if that’s wrong.",
   "pendingByOther": "{who}’s change to this page is waiting for an admin. You can add yours once it’s been reviewed.",
-  "someone": "Someone"
+  "someone": "Someone",
+  "saveFailed": "Couldn’t save that, so nothing was changed. Please try again."
 }

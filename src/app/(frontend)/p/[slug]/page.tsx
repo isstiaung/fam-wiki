@@ -21,7 +21,10 @@ import { Timeline } from './sections'
 /** Photos shown on the article; the rest are on the Photos tab. */
 const PHOTO_PREVIEW = 8
 
-/** `?submitted=` values, each with a thank-you message in person.submitted. */
+/**
+ * `?submitted=` values, each with a thank-you message in person.submitted
+ * (and, for an admin's change that went live, `?published=` in person.published).
+ */
 const SUBMITTED = ['entry', 'article', 'details', 'person'] as const
 const isSubmitted = (value: unknown): value is (typeof SUBMITTED)[number] =>
   SUBMITTED.includes(value as (typeof SUBMITTED)[number])
@@ -72,7 +75,11 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
   const tPhotos = await getTranslations('photos.gallery')
   const submitted = isSubmitted(query.submitted)
     ? t(`submitted.${query.submitted}`)
-    : query.profile === 'published'
+    : isSubmitted(query.published)
+      ? t(`published.${query.published}`)
+      : query.queued === 'review' || query.queued === 'held'
+        ? t(`queued.${query.queued}`)
+        : query.profile === 'published'
       ? tPhotos('profileSet')
       : query.profile === 'pending'
         ? tPhotos('profileProposed')

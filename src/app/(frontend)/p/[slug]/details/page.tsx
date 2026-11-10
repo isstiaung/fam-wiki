@@ -7,11 +7,12 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
-import { pendingEditByOther } from '@/lib/moderation'
+import { heldForReview, pendingEditByOther } from '@/lib/moderation'
 import { currentPath, requireViewer } from '@/lib/viewer'
-import { Avatar, Notice } from '../../../components'
+import { Avatar, HeldNotice, Notice } from '../../../components'
 import { FileInput } from '../../../FileInput'
 import { PersonFields } from '../../../PersonFields'
+import { PublishChoice } from '../../../PublishChoice'
 import { Shell } from '../../../shell/Shell'
 import { proposePersonEdit } from '../../../treeActions'
 
@@ -57,6 +58,10 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
     )
   }
 
+  // An admin publishes straight away, unless a change is already waiting (see heldForReview).
+  const admin = viewer.role === 'admin'
+  const held = admin ? await heldForReview(viewer.payload, 'people', person.id, viewer.user) : undefined
+
   return (
     <Shell viewer={viewer} path={currentPath(path, query)}>
       <nav className="breadcrumbs" aria-label={tc('breadcrumb')}>
@@ -64,9 +69,13 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
         {t('breadcrumb')}
       </nav>
       <h1 className="page-title">{t('heading', { name: person.displayName })}</h1>
-      <p className="lede form-intro">{t('intro')}</p>
+      <p className="lede form-intro">{admin ? t('introAdmin') : t('intro')}</p>
       <Notice error={query.error} />
-      {person._status !== 'published' && <p className="notice pending">{t('pendingEdit')}</p>}
+      {held ? (
+        <HeldNotice who={held.name} />
+      ) : (
+        person._status !== 'published' && <p className="notice pending">{t('pendingEdit')}</p>
+      )}
 
       <div className="form-layout">
         <form action={proposePersonEdit} className="form" encType="multipart/form-data">
@@ -88,12 +97,7 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
 
           <PersonFields person={person} full />
 
-          <div className="form-actions">
-            <button type="submit" className="button">
-              {tc('sendForReview')}
-            </button>
-            <Link href={`/p/${slug}`}>{tc('cancel')}</Link>
-          </div>
+          <PublishChoice canPublish={admin && !held} cancelHref={`/p/${slug}`} />
         </form>
 
         <aside className="form-aside" aria-label={tc('tips')}>

@@ -6,10 +6,10 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
-import { pendingEditByOther } from '@/lib/moderation'
+import { heldForReview, pendingEditByOther } from '@/lib/moderation'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import config from '@/payload.config'
-import { Notice } from '../../../components'
+import { HeldNotice, Notice } from '../../../components'
 import { Shell } from '../../../shell/Shell'
 import { ArticleEditorForm } from './ArticleEditorForm'
 
@@ -46,6 +46,9 @@ export default async function EditArticlePage({ params, searchParams }: PageProp
       </Shell>
     )
   }
+  // An admin publishes straight away, unless a change is already waiting (see heldForReview).
+  const admin = viewer.role === 'admin'
+  const held = admin ? await heldForReview(viewer.payload, 'articles', article?.id, viewer.user) : undefined
   const editorConfig = await editorConfigFactory.default({ config: await config })
   const markdown = article?.body
     ? convertLexicalToMarkdown({ data: article.body as SerializedEditorState, editorConfig })
@@ -61,10 +64,17 @@ export default async function EditArticlePage({ params, searchParams }: PageProp
         {t('title', { name: person.displayName })}
       </h1>
       <Notice error={query.error} />
-      {article && article._status !== 'published' && (
-        <p className="notice pending">{t('pendingEdit')}</p>
+      {held ? (
+        <HeldNotice who={held.name} />
+      ) : (
+        article && article._status !== 'published' && <p className="notice pending">{t('pendingEdit')}</p>
       )}
-      <ArticleEditorForm personId={person.id} initialMarkdown={markdown} cancelHref={`/p/${slug}`} />
+      <ArticleEditorForm
+        personId={person.id}
+        initialMarkdown={markdown}
+        cancelHref={`/p/${slug}`}
+        canPublish={admin && !held}
+      />
     </Shell>
   )
 }

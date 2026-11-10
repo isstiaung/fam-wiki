@@ -1,10 +1,11 @@
-import { PenLine, UserPlus } from 'lucide-react'
+import { Eye, PenLine, UserPlus } from 'lucide-react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import React from 'react'
 
 import { formatLifespan } from '@/lib/family/format'
 import { Avatar, KinshipBadge } from '../../components'
+import { startViewingAs } from '../../viewAsActions'
 import type { PersonPageData } from './data'
 
 export type PersonTab = 'article' | 'photos' | 'talk' | 'history'
@@ -59,6 +60,17 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
           <UserPlus aria-hidden="true" />
           {t('addRelative')}
         </Link>
+        {/* Admins check what this relative will see before inviting them. */}
+        {viewer.role === 'admin' && person.isLiving && (
+          <form action={startViewingAs}>
+            <input type="hidden" name="person" value={person.id} />
+            <input type="hidden" name="back" value={data.here} />
+            <button type="submit" className="button secondary">
+              <Eye aria-hidden="true" />
+              {t('viewAs', { name: person.displayName })}
+            </button>
+          </form>
+        )}
       </div>
       <nav className="tabs" aria-label={t('tabsLabel')}>
         <Link href={base} aria-current={tab === 'article' ? 'page' : undefined}>

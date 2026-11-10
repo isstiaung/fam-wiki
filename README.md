@@ -10,7 +10,7 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 - **Photos**: bulk upload (many photos or a whole folder) with thumbnails made in the browser, a fast keyboard-driven tagging screen (who's in it, caption, rough date, place), a *Photos* tab per person and a site-wide `/photos` with a lightbox and "Set as profile photo".
 - **Content**: a shared article per person, news and memories with photos, voice notes, video and PDFs (files too big for the form upload straight to R2 in parts, up to 2 GB each), filed "on behalf of" someone; comments and a discussion thread per person.
 - **What's missing** at `/missing`: for admins, a to-do list of gaps (dates, photos, articles, parents, who-is-older questions for kinship words) and doubtful records (likely duplicates, impossible dates) across the family or one branch; members see a lighter *Help fill in* list for their close family.
-- **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly.
+- **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly. Admins' own changes from the wiki's forms go live straight away (or to the queue if they tick *Send to the review queue instead*), and *View as a member* in the sidebar shows the wiki the way the family sees it (view-only).
 - **Sign-in**: Google, by invitation (an admin adds the email); uninvited sign-ins become access requests.
 - **Seeding**: spreadsheet or GEDCOM import at `/admin/import` (templates in `public/templates/`), and **Tell the wiki** at `/tell` (admins): paste notes or WhatsApp messages, add a scanned document or pick a voice note, and Claude proposes people, relationships, facts and stories to review, apply and undo as one change set.
 - **Backup**: one zip with everything (data, history, pending drafts, files) and restore into an empty site, at `/admin/backup` or from the command line; GEDCOM export for other family tree apps.
@@ -127,7 +127,8 @@ pnpm payload migrate
 |---|---|
 | `src/lib/family/` | Family graph, fuzzy dates, neutral-view filter, chart adapter, loading |
 | `src/lib/family/kinship/` | Kinship engine: path finding with loops, descriptors, term tables |
-| `src/lib/moderation.ts` | Drafts, review queue, change sets, claims |
+| `src/lib/moderation.ts` | Drafts, review queue, change sets, claims; admins' changes going live |
+| `src/lib/viewer.ts`, `src/lib/viewAs.ts` | Who's viewing (`requireViewer`), and *View as a member* |
 | `src/lib/import/`, `src/lib/tell/` | Spreadsheet import; Tell the wiki (Claude's proposal, review → plan, apply and undo) |
 | `src/lib/photos.ts`, `src/app/(frontend)/photos/` | Tagged photos (entries of type `photo`): thumbnails, saving, who sees what; upload, tagging and gallery pages |
 | `src/lib/uploadRules.ts`, `src/lib/directUpload.ts` | Which files go with the form and which straight to R2; the multipart upload behind `/uploads/*` |

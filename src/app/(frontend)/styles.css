@@ -268,6 +268,57 @@ p {
   max-width: 720px;
 }
 
+/* An admin viewing the wiki as a member: unmissable, edge to edge, and it stays put. */
+.viewing-as {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 12px 14px;
+  margin: -28px calc(-1 * clamp(16px, 4vw, 52px)) 24px;
+  padding: 10px clamp(16px, 4vw, 52px);
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  box-shadow: inset 0 -3px 0 var(--marker);
+}
+
+.viewing-as > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--marker);
+}
+
+.viewing-as > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.viewing-as span {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.viewing-as-refused {
+  margin: 4px 0 0;
+  color: var(--marker);
+  font-weight: 600;
+}
+
+.viewing-as .button {
+  flex: none;
+  background: #fff;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.viewing-as .button:hover {
+  background: var(--marker-soft);
+  color: var(--ink);
+}
+
 .mobile-bar {
   display: none;
 }
@@ -315,6 +366,26 @@ p {
 
   .mobile-bar .brand {
     margin-right: auto;
+  }
+
+  /* Right under the sticky phone bar, and the button on its own line. */
+  .viewing-as {
+    top: 61px;
+    flex-wrap: wrap;
+    margin-top: -20px;
+  }
+
+  .viewing-as > div {
+    flex-basis: calc(100% - 34px);
+  }
+
+  .viewing-as form {
+    margin-left: 34px;
+  }
+
+  /* Sticky on a small screen, so keep it to the headline and the way back. */
+  .viewing-as > div > span {
+    display: none;
   }
 }
 
@@ -1230,8 +1301,23 @@ legend {
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
+}
+
+.publish-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.publish-choice label.inline {
+  align-items: flex-start;
+}
+
+.publish-choice label.inline input {
+  margin-top: 4px;
 }
 
 .notice {

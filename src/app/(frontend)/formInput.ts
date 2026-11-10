@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation.js'
 
+import type { SavedAs } from '@/lib/moderation'
 import type { Viewer } from '@/lib/viewer'
 
 // Shared by the server actions. Form data is untrusted input: read it through
@@ -26,6 +27,16 @@ export const oneOf = <T extends string>(value: string, options: readonly T[], fa
 export function fail(path: string, message: string): never {
   const sep = path.includes('?') ? '&' : '?'
   redirect(`${path}${sep}error=${encodeURIComponent(message)}`)
+}
+
+/** An admin ticked "Send to the review queue instead" (see PublishChoice). */
+export const askedForReview = (formData: FormData) => formData.get('review') === 'on'
+
+/** The query for the page a change returns to, which picks its message (person.submitted etc.). */
+export function savedQuery(kind: 'entry' | 'article' | 'details' | 'person', saved: SavedAs): string {
+  if (saved === 'draft') return `submitted=${kind}`
+  if (saved === 'published') return `published=${kind}`
+  return `queued=${saved}`
 }
 
 /** `path` with these media ids as its `media` query, the way "Share a memory" takes them. */

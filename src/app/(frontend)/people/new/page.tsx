@@ -9,6 +9,7 @@ import { loadPeopleIndex } from '@/lib/family/load'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Notice } from '../../components'
 import { PersonFields } from '../../PersonFields'
+import { PublishChoice } from '../../PublishChoice'
 import { Shell } from '../../shell/Shell'
 import { proposeRelative } from '../../treeActions'
 
@@ -44,7 +45,7 @@ export default async function NewPersonPage({ searchParams }: PageProps<'/people
         </nav>
       )}
       <h1 className="page-title">{name ? t('headingNamed', { name }) : t('heading')}</h1>
-      <p className="lede form-intro">{t('intro')}</p>
+      <p className="lede form-intro">{viewer.role === 'admin' ? t('introAdmin') : t('intro')}</p>
       <Notice error={query.error} />
 
       <div className="form-layout">
@@ -123,12 +124,7 @@ export default async function NewPersonPage({ searchParams }: PageProps<'/people
 
           <PersonFields person={name ? { givenName: name } : undefined} />
 
-          <div className="form-actions">
-            <button type="submit" className="button">
-              {tc('sendForReview')}
-            </button>
-            <Link href={of ? `/p/${of.slug}` : '/people'}>{tc('cancel')}</Link>
-          </div>
+          <PublishChoice canPublish={viewer.role === 'admin'} cancelHref={of ? `/p/${of.slug}` : '/people'} />
         </form>
 
         <aside className="form-aside" aria-label={tc('tips')}>

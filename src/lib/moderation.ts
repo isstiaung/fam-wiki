@@ -67,6 +67,13 @@ export async function pendingEditByOther(
   user: User,
 ): Promise<{ name: string } | undefined> {
   if (id === undefined || user.role === 'admin') return undefined
+  const draft = await waitingDraft(payload, collection, id)
+  if (!draft || draft.authorId === user.id) return undefined
+  return { name: draft.name }
+}
+
+/** The change to this record waiting for review, if its latest version is a draft. */
+async function waitingDraft(payload: Payload, collection: ModeratedSlug, id: string | number) {
   const { docs } = await payload.findVersions({
     collection,
     where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
@@ -74,13 +81,45 @@ export async function pendingEditByOther(
     depth: 1,
     overrideAccess: true,
   })
-  const version = docs[0]?.version as { _status?: string; submittedBy?: number | User | null } | undefined
+  const version = docs[0]?.version as
+    | { _status?: string; submittedBy?: number | User | null; changeSet?: string | null }
+    | undefined
   if (!version || version._status !== 'draft') return undefined
   const author = version.submittedBy
-  const authorId = typeof author === 'object' && author ? author.id : author
-  if (authorId === user.id) return undefined
-  return { name: (typeof author === 'object' && author?.name) || '' }
+  return {
+    authorId: typeof author === 'object' && author ? author.id : (author ?? undefined),
+    name: (typeof author === 'object' && author?.name) || '',
+    changeSet: version.changeSet ?? undefined,
+  }
 }
+
+/**
+ * Why an admin's edit to this record can't go live straight away: a change
+ * to it is already waiting for review. The edit forms start from the latest
+ * version, so publishing would put that unreviewed change live along with the
+ * admin's, under the admin's name. The admin's own standalone draft is the
+ * exception: it's theirs, and it's what their form started from. Their draft
+ * inside a change set isn't, as publishing it alone would split the set.
+ */
+export async function heldForReview(
+  payload: Payload,
+  collection: ModeratedSlug,
+  id: string | number | undefined,
+  user: User,
+): Promise<{ name: string } | undefined> {
+  if (id === undefined) return undefined
+  const draft = await waitingDraft(payload, collection, id)
+  if (!draft || (draft.authorId === user.id && !draft.changeSet)) return undefined
+  return { name: draft.authorId === user.id ? user.name || '' : draft.name }
+}
+
+/**
+ * Whether a change from the wiki's own forms goes live straight away. Admins
+ * approve their own changes (docs/spec.md §1), so theirs do unless they ask
+ * for review, e.g. so another admin can check it first. Members' never do.
+ */
+export const publishesNow = (user: Pick<User, 'role'>, askedForReview: boolean) =>
+  user.role === 'admin' && !askedForReview
 
 /**
  * Save a member's change as a draft. A new record is created as a draft; an
@@ -112,6 +151,101 @@ export async function saveDraft<T extends ModeratedSlug>(
   return id === undefined
     ? payload.create(args as Parameters<Payload['create']>[0])
     : payload.update({ ...args, id } as Parameters<Payload['update']>[0])
+}
+
+/**
+ * Save an admin's change as the live version straight away, credited to the
+ * admin: `submittedBy` only follows the signed-in user on drafts, so an edit
+ * would otherwise keep the previous author. Check heldForReview first, as
+ * this would bury a waiting draft. Like saveDraft, callers authorise the user
+ * and whitelist `data`.
+ */
+export async function savePublished<T extends ModeratedSlug>(
+  payload: Payload,
+  collection: T,
+  user: User,
+  data: Doc,
+  id?: string | number,
+  changeSet?: string,
+) {
+  const args = {
+    collection,
+    data: { ...data, submittedBy: user.id, changeSet: changeSet ?? null, _status: 'published' },
+    user,
+    overrideAccess: true,
+    depth: 0,
+  } as const
+  return id === undefined
+    ? payload.create(args as Parameters<Payload['create']>[0])
+    : payload.update({ ...args, id } as Parameters<Payload['update']>[0])
+}
+
+/**
+ * How a change from the wiki's forms was saved: live (an admin's), sent to
+ * the queue at the admin's request, held because a change to the record was
+ * already waiting (heldForReview), or a member's draft.
+ */
+export type SavedAs = 'published' | 'review' | 'held' | 'draft'
+
+/**
+ * Save a change to one record from the wiki's forms. A member's is always a
+ * draft (exactly as saveDraft). An admin's goes live, unless they asked for
+ * review or a change to the record is already waiting, in which case it's a
+ * draft too and the review queue decides both together.
+ */
+export async function saveChange<T extends ModeratedSlug>(
+  payload: Payload,
+  collection: T,
+  user: User,
+  data: Doc,
+  { id, review = false }: { id?: string | number; review?: boolean } = {},
+): Promise<SavedAs> {
+  if (user.role !== 'admin') {
+    await saveDraft(payload, collection, user, data, id)
+    return 'draft'
+  }
+  const held = !review && (await heldForReview(payload, collection, id, user))
+  if (!publishesNow(user, review) || held) {
+    await saveDraft(payload, collection, user, data, id)
+    return held ? 'held' : 'review'
+  }
+  await savePublished(payload, collection, user, data, id)
+  return 'published'
+}
+
+/**
+ * New records saved as one change (a new person and their links) under one
+ * change set: drafts reviewed together, or, when `live`, published records
+ * that go live together or not at all. If a live save fails (e.g. a link that
+ * would make someone their own ancestor), the records it already created are
+ * deleted again, newest first so links go before the people they point at.
+ */
+export function changeSetWriter(payload: Payload, user: User, { live, changeSet }: { live: boolean; changeSet: string }) {
+  const created: { collection: ModeratedSlug; id: string | number }[] = []
+  return {
+    async save(collection: ModeratedSlug, data: Doc): Promise<number> {
+      const doc = live
+        ? await savePublished(payload, collection, user, data, undefined, changeSet)
+        : await saveDraft(payload, collection, user, data, undefined, changeSet)
+      created.push({ collection, id: doc.id })
+      return doc.id as number
+    },
+    /** Runs the saves; if they fail part-way, removes what a live run created and rethrows. */
+    async run<R>(saves: () => Promise<R>): Promise<R> {
+      try {
+        return await saves()
+      } catch (error) {
+        if (live) {
+          for (const c of created.splice(0).reverse()) {
+            await payload
+              .delete({ collection: c.collection, id: c.id, overrideAccess: true })
+              .catch((e) => payload.logger.error({ err: e, change: c }, 'Could not undo a live save'))
+          }
+        }
+        throw error
+      }
+    },
+  }
 }
 
 /** Latest drafts across moderated collections, oldest first. */

@@ -5,6 +5,16 @@
     "details": "Thanks! Your changes will go live once an admin approves them.",
     "person": "Thanks! The new relative will appear once an admin approves it."
   },
+  "published": {
+    "entry": "Published. Your post is on the page for everyone.",
+    "article": "Published. Your edit is live.",
+    "details": "Published. The changes are live.",
+    "person": "Published. The new relative is in the tree."
+  },
+  "queued": {
+    "review": "Sent to the review queue. It goes live once an admin approves it there.",
+    "held": "Sent to the review queue along with the change that was already waiting. Review them together there."
+  },
   "page": {
     "contents": "Contents",
     "noArticle": "Nobody has written about {name} yet. <link>Start their article</link>. Even a few lines help.",
@@ -27,6 +37,7 @@
     "ageHintOther": "Older or younger than {than}? <link>Add {name}’s birth year</link> to show the right word.",
     "addMemoryOrNews": "Add a memory or news",
     "addRelative": "Add a relative",
+    "viewAs": "See the wiki as {name}",
     "tabsLabel": "Page",
     "tabs": {
       "article": "Article",
