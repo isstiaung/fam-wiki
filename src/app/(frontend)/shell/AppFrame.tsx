@@ -4,6 +4,7 @@ import { Command } from 'cmdk'
 import { Menu, Search, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation.js'
+import { useTranslations } from 'next-intl'
 import React, { useCallback, useEffect, useState } from 'react'
 
 import type { DirectoryPerson } from '../directory.json/route'
@@ -21,10 +22,11 @@ export function BrandMark() {
 }
 
 function Brand() {
+  const t = useTranslations('shell')
   return (
     <Link className="brand" href="/">
       <BrandMark />
-      Family Wiki
+      {t('siteName')}
     </Link>
   )
 }
@@ -34,6 +36,7 @@ function Brand() {
  * itself is rendered on the server and passed in.
  */
 export function AppFrame({ nav, children }: { nav: React.ReactNode; children: React.ReactNode }) {
+  const t = useTranslations('shell')
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
 
@@ -50,11 +53,12 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
 
   return (
     <div className="app">
-      <aside className="sidebar" data-open={menuOpen} aria-label="Site">
+      <aside className="sidebar" data-open={menuOpen} aria-label={t('site')}>
         <Brand />
         <button type="button" className="search-launch" onClick={() => setSearchOpen(true)}>
           <Search size={16} aria-hidden="true" />
-          Search the family
+          {t('searchTheFamily')}
+          {/* eslint-disable-next-line i18next/no-literal-string -- a key combination, not words */}
           <kbd>⌘K</kbd>
         </button>
         {nav}
@@ -66,13 +70,13 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
           <button
             type="button"
             className="icon-button"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-label={menuOpen ? t('closeMenu') : t('openMenu')}
             onClick={() => setMenuOpen((open) => !open)}
           >
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
           <Brand />
-          <button type="button" className="icon-button" aria-label="Search" onClick={() => setSearchOpen(true)}>
+          <button type="button" className="icon-button" aria-label={t('search')} onClick={() => setSearchOpen(true)}>
             <Search size={20} />
           </button>
         </header>
@@ -95,6 +99,7 @@ const loadDirectory = () =>
     }))
 
 function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useTranslations('shell')
   const router = useRouter()
   const [people, setPeople] = useState<DirectoryPerson[]>([])
   const [query, setQuery] = useState('')
@@ -116,20 +121,20 @@ function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
     <Command.Dialog
       open={open}
       onOpenChange={onOpenChange}
-      label="Search the family"
+      label={t('searchTheFamily')}
       overlayClassName="palette-overlay"
       contentClassName="palette"
     >
-      <Command.Input value={query} onValueChange={setQuery} placeholder="Find a person, or search everything…" />
+      <Command.Input value={query} onValueChange={setQuery} placeholder={t('quickSearchPlaceholder')} />
       <Command.List>
-        <Command.Empty>No one by that name.</Command.Empty>
+        <Command.Empty>{t('noOneByThatName')}</Command.Empty>
         {query.trim().length >= 2 && (
           <Command.Item value={`search ${query}`} onSelect={() => go(`/search?q=${encodeURIComponent(query)}`)}>
             <Search size={16} aria-hidden="true" />
-            Search stories and files for “{query}”
+            {t('searchEverything', { query })}
           </Command.Item>
         )}
-        <Command.Group heading="People">
+        <Command.Group heading={t('people')}>
           {people.map((p) => (
             <Command.Item
               key={p.slug}

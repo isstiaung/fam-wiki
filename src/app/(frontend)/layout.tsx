@@ -7,6 +7,8 @@ import {
   Noto_Sans_Telugu,
   Noto_Serif,
 } from 'next/font/google'
+import { NextIntlClientProvider } from 'next-intl'
+import { getLocale } from 'next-intl/server'
 import React from 'react'
 
 import './styles.css'
@@ -31,13 +33,16 @@ export const metadata = {
   title: { default: 'Family Wiki', template: '%s · Family Wiki' },
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
-      lang="en"
+      lang={await getLocale()}
       className={[sans, serif, tamil, telugu, devanagari, kannada, malayalam].map((f) => f.variable).join(' ')}
     >
-      <body>{children}</body>
+      <body>
+        {/* Hands the interface strings to client components. */}
+        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+      </body>
     </html>
   )
 }

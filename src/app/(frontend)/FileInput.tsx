@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import React, { useState } from 'react'
 
 /** Long edge in pixels for photos from phones: plenty for screens and prints. */
@@ -43,6 +44,7 @@ async function shrink(file: File): Promise<File> {
 
 /** A file input that shrinks large photos before the form sends them. */
 export function FileInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange'>) {
+  const t = useTranslations('forms.fileInput')
   const [busy, setBusy] = useState(false)
   return (
     <>
@@ -55,7 +57,7 @@ export function FileInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement
           if (!files.some(needsShrinking)) return
           setBusy(true)
           // Hold the form back until the smaller copies are in place.
-          input.setCustomValidity('One moment: getting your photos ready.')
+          input.setCustomValidity(t('gettingReadyValidity'))
           const ready = await Promise.all(files.map(shrink))
           const transfer = new DataTransfer()
           for (const file of ready) transfer.items.add(file)
@@ -64,7 +66,7 @@ export function FileInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement
           setBusy(false)
         }}
       />
-      {busy && <span className="hint">Getting your photos ready…</span>}
+      {busy && <span className="hint">{t('gettingReady')}</span>}
     </>
   )
 }

@@ -1,7 +1,9 @@
 import '../forms.css'
 
 import { Paperclip } from 'lucide-react'
+import type { Metadata } from 'next'
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
@@ -14,15 +16,20 @@ import { PeoplePicker } from '../PeoplePicker'
 import { Shell } from '../shell/Shell'
 import { WhoseMemory } from '../WhoseMemory'
 
-export const metadata = { title: 'Share a memory' }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('forms.add')
+  return { title: t('metaTitle') }
+}
 
 /** Add a memory or news, for yourself or on behalf of someone (e.g. Paati via WhatsApp). */
 export default async function AddPage({ searchParams }: PageProps<'/add'>) {
   const query = await searchParams
+  const t = await getTranslations('forms.add')
+  const tc = await getTranslations('common')
   const viewer = await requireViewer(currentPath('/add', query))
   const [index, graph] = await Promise.all([loadPeopleIndex(viewer.payload), viewerGraph(viewer)])
   const people = [...index.values()]
-  const labels = shortLabels(viewer, graph, index.keys())
+  const labels = shortLabels(viewer, graph, index.keys(), await getTranslations('lib'))
   const pickerPeople = people.map((p) => ({ id: p.id, name: p.displayName, nicknames: p.nicknames, label: labels.get(p.id) }))
   const preselected = typeof query.person === 'string' ? query.person : undefined
   const about = preselected ? index.get(preselected) : undefined
@@ -46,15 +53,13 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
   return (
     <Shell viewer={viewer} path={currentPath('/add', query)} active="add">
       {about && (
-        <nav className="breadcrumbs" aria-label="Breadcrumb">
-          <Link href="/people">Everyone</Link> / <Link href={`/p/${about.slug}`}>{about.displayName}</Link> / Add
+        <nav className="breadcrumbs" aria-label={tc('breadcrumb')}>
+          <Link href="/people">{tc('everyone')}</Link> / <Link href={`/p/${about.slug}`}>{about.displayName}</Link> /{' '}
+          {t('breadcrumb')}
         </nav>
       )}
-      <h1 className="page-title">Add a memory or news</h1>
-      <p className="lede form-intro">
-        {about ? `About ${about.displayName}: a` : 'A'} story, a photo or a voice note. An admin looks at it before the
-        family sees it.
-      </p>
+      <h1 className="page-title">{t('heading')}</h1>
+      <p className="lede form-intro">{about ? t('introAbout', { name: about.displayName }) : t('intro')}</p>
       <Notice error={query.error} />
 
       <div className="form-layout">
@@ -63,31 +68,31 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
           <input type="hidden" name="person" value={preselected ?? ''} />
 
           <fieldset className="form-section">
-            <legend>What is it?</legend>
+            <legend>{t('whatIsIt')}</legend>
             <div className="choices">
               <label className="choice">
                 <input type="radio" name="type" value="memory" defaultChecked />
                 <span>
-                  <strong>A memory from the past</strong>
-                  <span className="hint">Something that happened. The date can be rough.</span>
+                  <strong>{t('memory')}</strong>
+                  <span className="hint">{t('memoryHint')}</span>
                 </span>
               </label>
               <label className="choice">
                 <input type="radio" name="type" value="news" />
                 <span>
-                  <strong>News about now</strong>
-                  <span className="hint">A new job, a wedding, a first day at school.</span>
+                  <strong>{t('news')}</strong>
+                  <span className="hint">{t('newsHint')}</span>
                 </span>
               </label>
             </div>
           </fieldset>
 
           <section className="form-section">
-            <h2>People</h2>
+            <h2>{t('people')}</h2>
             <PeoplePicker
               name="subjects"
-              legend="Who is it about?"
-              hint="Choose everyone it’s about. It will appear on each of their pages."
+              legend={t('whoIsItAbout')}
+              hint={t('whoIsItAboutHint')}
               people={pickerPeople}
               defaultSelected={about ? [about.id] : []}
               required
@@ -96,36 +101,36 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
           </section>
 
           <section className="form-section">
-            <h2>The story</h2>
+            <h2>{t('theStory')}</h2>
             <label>
               <span>
-                Title <span className="optional">(optional)</span>
+                {t('title')} <span className="optional">{tc('optional')}</span>
               </span>
               <input name="title" maxLength={200} />
             </label>
             <label>
-              What happened?
+              {t('whatHappened')}
               <textarea name="body" rows={7} defaultValue={sharedText} />
             </label>
             <div className="field-grid">
               <label>
                 <span>
-                  When did it happen? <span className="optional">(optional)</span>
+                  {t('whenDidItHappen')} <span className="optional">{tc('optional')}</span>
                 </span>
-                <input name="occurredOn" placeholder="1968, 1968-04, 1960s or c. 1968" />
+                <input name="occurredOn" placeholder={t('datePlaceholder')} />
               </label>
               <label className="inline" style={{ alignSelf: 'end', paddingBottom: 10 }}>
-                <input type="checkbox" name="circa" /> Roughly, we’re not sure of the date
+                <input type="checkbox" name="circa" /> {t('circa')}
               </label>
             </div>
           </section>
 
           <section className="form-section">
-            <h2>Photos and recordings</h2>
+            <h2>{t('photosAndRecordings')}</h2>
             {shared.length > 0 && (
               <div>
                 <p className="hint" style={{ margin: '0 0 8px' }}>
-                  Shared with this post
+                  {t('sharedWithThisPost')}
                 </p>
                 <ul className="shared-files">
                   {shared.map((m) => (
@@ -139,30 +144,27 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
               </div>
             )}
             <label>
-              {shared.length ? 'Add more files' : 'Photos, voice notes, videos or documents'}
-              <span className="hint">WhatsApp voice notes (.opus) work too.</span>
+              {shared.length ? t('addMoreFiles') : t('files')}
+              <span className="hint">{t('filesHint')}</span>
               <FileInput name="files" multiple accept="image/*,audio/*,video/*,application/pdf,.opus" />
             </label>
           </section>
 
           <div className="form-actions">
             <button type="submit" className="button">
-              Send for review
+              {tc('sendForReview')}
             </button>
-            <Link href={about ? `/p/${about.slug}` : '/'}>Cancel</Link>
+            <Link href={about ? `/p/${about.slug}` : '/'}>{tc('cancel')}</Link>
           </div>
         </form>
 
-        <aside className="form-aside" aria-label="Tips">
-          <h2>Sharing for someone else</h2>
-          <p>
-            Grandparents don’t need an account. When they send you a story or a voice note, add it here and choose
-            “Someone else’s” under “Whose memory is it?”. It will say it’s their memory, shared by you.
-          </p>
-          <h2>Not sure of the date?</h2>
-          <p>Write the decade, like 1960s, or tick “Roughly”. A rough date still puts it in the right place.</p>
-          <h2>Old documents</h2>
-          <p>Photos of letters and certificates are welcome. Once their text has been read, the family can search it.</p>
+        <aside className="form-aside" aria-label={tc('tips')}>
+          <h2>{t('tipSomeoneElseTitle')}</h2>
+          <p>{t('tipSomeoneElse')}</p>
+          <h2>{t('tipDateTitle')}</h2>
+          <p>{t('tipDate')}</p>
+          <h2>{t('tipDocumentsTitle')}</h2>
+          <p>{t('tipDocuments')}</p>
         </aside>
       </div>
     </Shell>

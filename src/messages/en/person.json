@@ -1,0 +1,82 @@
+{
+  "submitted": {
+    "entry": "Thanks! Your post will appear for everyone once an admin approves it.",
+    "article": "Thanks! Your edit will go live once an admin approves it.",
+    "details": "Thanks! Your changes will go live once an admin approves them.",
+    "person": "Thanks! The new relative will appear once an admin approves it."
+  },
+  "page": {
+    "contents": "Contents",
+    "noArticle": "Nobody has written about {name} yet. <link>Start their article</link>. Even a few lines help.",
+    "memories": "Memories",
+    "noMemories": "No memories yet. <link>Share one</link>, or a voice note someone sent you on WhatsApp.",
+    "news": "News",
+    "categories": "Categories",
+    "categoriesLabel": "Categories:",
+    "mentionedIn": "Mentioned in the articles about <people></people>.",
+    "listSeparator": ", ",
+    "listLastSeparator": " and "
+  },
+  "header": {
+    "breadcrumb": "Breadcrumb",
+    "everyone": "Everyone",
+    "knownAs": "Known as {names}",
+    "ageHintYou": "Older or younger than you? <link>Add {name}’s birth year</link> to show the right word.",
+    "ageHintOther": "Older or younger than {than}? <link>Add {name}’s birth year</link> to show the right word.",
+    "addMemoryOrNews": "Add a memory or news",
+    "addRelative": "Add a relative",
+    "tabsLabel": "Page",
+    "tabs": {
+      "article": "Article",
+      "talk": "Talk",
+      "history": "History",
+      "editArticle": "Edit article",
+      "editDetails": "Edit details",
+      "seeInTree": "See in the tree"
+    }
+  },
+  "infobox": {
+    "about": "About {name}",
+    "addPhoto": "Add a photo",
+    "noDetails": "No details yet. <link>Add some</link>.",
+    "facts": {
+      "born": "Born",
+      "died": "Died",
+      "nativePlace": "Native place",
+      "livesIn": "Lives in",
+      "occupation": "Occupation",
+      "education": "Education",
+      "nakshatram": "Nakshatram",
+      "rasi": "Rasi",
+      "phone": "Phone",
+      "email": "Email"
+    },
+    "groups": {
+      "parents": "Parents",
+      "partners": "Partners",
+      "siblings": "Siblings",
+      "children": "Children"
+    }
+  },
+  "sections": {
+    "transcript": "Transcript <muted>· machine-transcribed, may have mistakes</muted>",
+    "hiddenFromMembers": "(hidden from members)",
+    "reply": "Reply",
+    "comment": "Comment",
+    "addComment": "Add a comment",
+    "pending": "Waiting for an admin to approve. Only you can see this.",
+    "bylineSource": "<link>{source}</link>’s {kind, select, memory {memory} other {news}}, shared by {sharedBy}",
+    "byline": "Shared by {sharedBy}",
+    "undated": "Undated",
+    "noMessages": "No messages yet. Start the conversation.",
+    "writeToFamily": "Write to the family about them",
+    "writePlaceholder": "Say something about them",
+    "post": "Post"
+  },
+  "kinship": {
+    "self": "This is you",
+    "your": "Your <strong>{term}</strong>",
+    "also": "and your {terms}",
+    "termKey": "Term key: {key}"
+  }
+}

@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation.js'
+import { getTranslations } from 'next-intl/server'
 
 import { kinship, type KinshipResult } from '@/lib/family/kinship'
 import { loadPeopleIndex, type PersonSummary } from '@/lib/family/load'
@@ -20,7 +21,7 @@ export async function loadPersonPage(slug: string, query: Query, subpath = '') {
 
   const kinshipTo = (id: string): KinshipResult =>
     viewer.personId ? kinship(graph, viewer.personId, id, viewer.language, viewer.kinship) : { self: false, also: [] }
-  const labels = shortLabels(viewer, graph, index.keys())
+  const labels = shortLabels(viewer, graph, index.keys(), await getTranslations('lib'))
 
   const [talkCount] = await Promise.all([
     viewer.payload.count({ collection: 'discussion-messages', where: { person: { equals: person.id } } }),

@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 
 import { toFuzzyDate, type PersonSummary } from '@/lib/family/load'
 import type { FuzzyDate } from '@/lib/family/types'
+import type { LibTranslator } from '@/lib/translator'
 import { excerpt, type EditorState } from '@/lib/wikiLinks'
 import type { Entry, Media, Person, User } from '@/payload-types'
 
@@ -165,8 +166,8 @@ export interface Change {
   detail?: string
 }
 
-const name = (user: unknown) =>
-  user && typeof user === 'object' && (user as User).name ? (user as User).name! : 'Someone'
+const userName = (user: unknown) =>
+  user && typeof user === 'object' && (user as User).name ? (user as User).name! : undefined
 
 const parentId = (parent: unknown) =>
   String(parent && typeof parent === 'object' ? (parent as { id: number }).id : parent)
@@ -195,7 +196,8 @@ const BATCH_WINDOW = 10 * 60_000
  * What was published lately: people, articles, news and memories. Members
  * don't see relationship changes here (they could reveal hidden ones).
  */
-export async function recentChanges(payload: Payload, limit = 12): Promise<Change[]> {
+export async function recentChanges(payload: Payload, t: LibTranslator, limit = 12): Promise<Change[]> {
+  const name = (user: unknown) => userName(user) ?? t('changes.someone')
   const where = { 'version._status': { equals: 'published' } } as const
   // People are fetched generously so a big import collapses into one row
   // rather than crowding out everything else.
@@ -216,7 +218,7 @@ export async function recentChanges(payload: Payload, limit = 12): Promise<Chang
     const added = newPeople.has(String(v.id))
     return {
       id: `people-${v.id}`,
-      what: `${added ? 'Added' : 'Updated'} ${p.displayName}`,
+      what: t(added ? 'changes.addedPerson' : 'changes.updatedPerson', { name: p.displayName ?? '?' }),
       href: `/p/${p.slug}`,
       by: name(p.submittedBy),
       at: v.createdAt,
@@ -239,17 +241,24 @@ export async function recentChanges(payload: Payload, limit = 12): Promise<Chang
     while (j < personChanges.length && sameRun(personChanges[j])) j++
     const run = personChanges.slice(i, j)
     if (!head.added && run.length > 1) {
-      collapsed.push({ id: head.id, what: `${head.what} (${run.length} edits)`, href: head.href, by: head.by, at: head.at })
+      collapsed.push({
+        id: head.id,
+        what: t('changes.updatedPersonEdits', { name: head.person.displayName ?? '?', count: run.length }),
+        href: head.href,
+        by: head.by,
+        at: head.at,
+      })
     } else if (run.length >= 3) {
       // Oldest first reads like the order they were added in.
       const names = run.map((c) => c.person.displayName).reverse()
+      const shown = names.slice(0, 4).join(t('changes.nameSeparator'))
       collapsed.push({
         id: head.id,
-        what: `Added ${run.length} people`,
+        what: t('changes.addedPeople', { count: run.length }),
         href: '/people',
         by: head.by,
         at: head.at,
-        detail: `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}`,
+        detail: names.length > 4 ? t('changes.namesAndMore', { names: shown, more: names.length - 4 }) : shown,
       })
     } else {
       collapsed.push(...run.map(({ added: _added, person: _person, parent: _parent, ...change }) => change))
@@ -266,7 +275,9 @@ export async function recentChanges(payload: Payload, limit = 12): Promise<Chang
       return [
         {
           id: `articles-${v.id}`,
-          what: `${newArticles.has(String(v.id)) ? 'Started' : 'Edited'} the article about ${person.displayName}`,
+          what: t(newArticles.has(String(v.id)) ? 'changes.startedArticle' : 'changes.editedArticle', {
+            name: person.displayName ?? '?',
+          }),
           href: `/p/${person.slug}`,
           by: name(a.submittedBy),
           at: v.createdAt,
@@ -277,13 +288,14 @@ export async function recentChanges(payload: Payload, limit = 12): Promise<Chang
       const e = v.version as unknown as Entry
       const subject = (e.subjects ?? []).find((s): s is Person => typeof s === 'object')
       if (!subject) return []
-      const kind = newEntries.has(String(v.id))
-        ? `Shared ${e.type === 'memory' ? 'a memory' : 'news'}`
-        : `Edited ${e.type === 'memory' ? 'a memory' : 'news'}`
+      const memory = e.type === 'memory'
+      const key = newEntries.has(String(v.id))
+        ? memory ? 'changes.sharedMemory' : 'changes.sharedNews'
+        : memory ? 'changes.editedMemory' : 'changes.editedNews'
       return [
         {
           id: `entries-${v.id}`,
-          what: `${kind} about ${subject.displayName}${e.title ? `: ${e.title}` : ''}`,
+          what: t(key, { name: subject.displayName ?? '?', hasTitle: e.title ? 'yes' : 'no', title: e.title ?? '' }),
           href: `/p/${subject.slug}#entry-${parentId(v.parent)}`,
           by: name(e.submittedBy),
           at: v.createdAt,

@@ -1,5 +1,6 @@
 import { headers } from 'next/headers.js'
 import { NextResponse } from 'next/server.js'
+import { getTranslations } from 'next-intl/server'
 import { getPayload } from 'payload'
 
 import { isActive } from '@/access'
@@ -34,13 +35,14 @@ export async function GET() {
     kinship: { overrides: await loadKinshipOverrides(payload) },
   }
   const [index, graph] = await Promise.all([loadPeopleIndex(payload), viewerGraph(viewer)])
-  const labels = shortLabels(viewer, graph, index.keys())
+  const tLib = await getTranslations('lib')
+  const labels = shortLabels(viewer, graph, index.keys(), tLib)
 
   const people: DirectoryPerson[] = [...index.values()].map((p) => ({
     slug: p.slug,
     name: p.displayName,
     nicknames: p.nicknames,
-    lifespan: formatLifespan(p.birth, p.death, p.isLiving),
+    lifespan: formatLifespan(p.birth, p.death, p.isLiving, tLib),
     label: labels.get(p.id),
   }))
   return NextResponse.json({ people }, { headers: { 'Cache-Control': 'private, max-age=60' } })

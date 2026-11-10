@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import type { LibTranslator } from '@/lib/translator'
 import type { User } from '@/payload-types'
 
 /** Browsers often send an empty type for WhatsApp voice notes and some phone files. */
@@ -70,10 +71,10 @@ async function removeOrphans(payload: Payload, user: User) {
  * every file is checked before any is stored, and if storing fails part-way
  * the files already stored are removed.
  */
-export async function saveUploads(payload: Payload, user: User, files: File[]) {
+export async function saveUploads(payload: Payload, user: User, files: File[], t: LibTranslator) {
   for (const file of files) {
     if (!ACCEPTED.test(mimeTypeOf(file))) {
-      throw new Error(`${file.name}: only photos, audio, video and PDFs can be added.`)
+      throw new Error(t('uploads.notAccepted', { file: file.name }))
     }
   }
 

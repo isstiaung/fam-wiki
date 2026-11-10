@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { categoriesFor } from '@/lib/categories'
@@ -12,12 +13,10 @@ import { Infobox } from './Infobox'
 import { PersonHeader } from './PersonHeader'
 import { Timeline } from './sections'
 
-const SUBMITTED: Record<string, string> = {
-  entry: 'Thanks! Your post will appear for everyone once an admin approves it.',
-  article: 'Thanks! Your edit will go live once an admin approves it.',
-  details: 'Thanks! Your changes will go live once an admin approves them.',
-  person: 'Thanks! The new relative will appear once an admin approves it.',
-}
+/** `?submitted=` values, each with a thank-you message in person.submitted. */
+const SUBMITTED = ['entry', 'article', 'details', 'person'] as const
+const isSubmitted = (value: unknown): value is (typeof SUBMITTED)[number] =>
+  SUBMITTED.includes(value as (typeof SUBMITTED)[number])
 
 export async function generateMetadata({ params }: PageProps<'/p/[slug]'>) {
   const { slug } = await params
@@ -29,6 +28,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
   const { slug } = await params
   const query = await searchParams
   const data = await loadPersonPage(slug, query)
+  const t = await getTranslations('person')
   const { viewer, person, index, base, here } = data
 
   const resolve = makeResolver([...index.values()])
@@ -47,15 +47,18 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
   const article = content.article ? resolveWikiLinks(content.article as unknown as EditorState, resolve) : null
   const contents = [
     ...headings(article).filter((h) => h.level <= 2),
-    ...(content.memories.length ? [{ id: 'memories', text: 'Memories', level: 2 }] : []),
-    ...(content.news.length ? [{ id: 'news', text: 'News', level: 2 }] : []),
+    ...(content.memories.length ? [{ id: 'memories', text: t('page.memories'), level: 2 }] : []),
+    ...(content.news.length ? [{ id: 'news', text: t('page.news'), level: 2 }] : []),
   ]
   const linksHere = articles.docs
     .filter((a) => String(a.person) !== person.id && linkedSlugs(a.body as EditorState, resolve).has(person.slug))
     .map((a) => index.get(String(a.person)))
     .filter((p) => p !== undefined)
-  const categories = categoriesFor({ nativePlace: details.nativePlace, birth: person.birth, isLiving: person.isLiving })
-  const submitted = typeof query.submitted === 'string' ? SUBMITTED[query.submitted] : undefined
+  const categories = categoriesFor(
+    { nativePlace: details.nativePlace, birth: person.birth, isLiving: person.isLiving },
+    await getTranslations('lib'),
+  )
+  const submitted = isSubmitted(query.submitted) ? t(`submitted.${query.submitted}`) : undefined
 
   return (
     <Shell viewer={viewer} path={here}>
@@ -65,8 +68,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
       <div className="article-layout">
         <div>
           {contents.length > 1 && (
-            <nav className="toc" aria-label="Contents">
-              <div className="toc-title">Contents</div>
+            <nav className="toc" aria-label={t('page.contents')}>
+              <div className="toc-title">{t('page.contents')}</div>
               <ol>
                 {contents.map((h) => (
                   <li key={h.id}>
@@ -81,21 +84,24 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
             <ArticleBody state={article} />
           ) : (
             <p className="empty">
-              Nobody has written about {person.displayName} yet.{' '}
-              <Link href={`${base}/edit`}>Start their article</Link>. Even a few lines help.
+              {t.rich('page.noArticle', {
+                name: person.displayName,
+                link: (chunks) => <Link href={`${base}/edit`}>{chunks}</Link>,
+              })}
             </p>
           )}
 
           <section>
             <h2 className="section-title" id="memories">
-              Memories
+              {t('page.memories')}
             </h2>
             {content.memories.length ? (
               <Timeline entries={content.memories} back={base} />
             ) : (
               <p className="empty">
-                No memories yet. <Link href={`/add?person=${person.id}`}>Share one</Link>, or a voice note
-                someone sent you on WhatsApp.
+                {t.rich('page.noMemories', {
+                  link: (chunks) => <Link href={`/add?person=${person.id}`}>{chunks}</Link>,
+                })}
               </p>
             )}
           </section>
@@ -103,14 +109,14 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
           {content.news.length > 0 && (
             <section>
               <h2 className="section-title" id="news">
-                News
+                {t('page.news')}
               </h2>
               <Timeline entries={content.news} back={base} />
             </section>
           )}
 
-          <footer className="categories" aria-label="Categories">
-            <span className="muted">Categories:</span>
+          <footer className="categories" aria-label={t('page.categories')}>
+            <span className="muted">{t('page.categoriesLabel')}</span>
             {categories.map((c) => (
               <Link key={c.slug} href={`/category/${c.slug}`}>
                 {c.title}
@@ -119,14 +125,15 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
           </footer>
           {linksHere.length > 0 && (
             <p className="small muted" style={{ marginTop: 10 }}>
-              Mentioned in the articles about{' '}
-              {linksHere.map((p, i) => (
-                <React.Fragment key={p.id}>
-                  {i > 0 && (i === linksHere.length - 1 ? ' and ' : ', ')}
-                  <Link href={`/p/${p.slug}`}>{p.displayName}</Link>
-                </React.Fragment>
-              ))}
-              .
+              {t.rich('page.mentionedIn', {
+                people: () =>
+                  linksHere.map((p, i) => (
+                    <React.Fragment key={p.id}>
+                      {i > 0 && (i === linksHere.length - 1 ? t('page.listLastSeparator') : t('page.listSeparator'))}
+                      <Link href={`/p/${p.slug}`}>{p.displayName}</Link>
+                    </React.Fragment>
+                  )),
+              })}
             </p>
           )}
         </div>

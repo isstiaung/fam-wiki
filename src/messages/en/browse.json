@@ -1,0 +1,35 @@
+{
+  "everyone": {
+    "title": "Everyone",
+    "lede": "{count, plural, one {# person in the family tree, from A to Z.} other {# people in the family tree, from A to Z.}}",
+    "empty": "Nobody is in the tree yet. <link>Add the first person</link>.",
+    "jumpToLetter": "Jump to letter"
+  },
+  "recent": {
+    "title": "Recent changes",
+    "lede": "New people, articles, memories and news, as they’re published.",
+    "empty": "Nothing has been published yet. <link>Share a memory</link> to get things started.",
+    "byline": "{by}, {time}"
+  },
+  "category": {
+    "living": "Family members who are still with us.",
+    "inMemory": "Family members who have passed away, remembered here.",
+    "bornIn": "Everyone born in the {decade}s, where we know the year.",
+    "from": "Everyone whose native place is {place}.",
+    "count": "{count, plural, one {# person.} other {# people.}}"
+  },
+  "search": {
+    "title": "Search",
+    "lede": "Names and nicknames, stories, articles, and text read from photos and documents.",
+    "placeholder": "A name, nickname, place or story",
+    "label": "Search the family",
+    "submit": "Search",
+    "tooShort": "Type at least two letters.",
+    "people": "People ({count})",
+    "nobody": "Nobody by that name.",
+    "born": "born {date}",
+    "stories": "Stories and files ({count})",
+    "noStories": "No stories mention that.",
+    "hitSource": "{kind, select, memory {Memory} news {News} article {Article} file {In a file} other {}}: {title}"
+  }
+}

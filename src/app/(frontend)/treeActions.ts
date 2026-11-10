@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { redirect } from 'next/navigation.js'
+import { getTranslations } from 'next-intl/server'
 
 import { safeReturnTo } from '@/auth/returnTo'
 import { NAKSHATRA_OPTIONS, RASI_OPTIONS } from '@/lib/family/traditional'
@@ -33,15 +34,16 @@ const EMPTY_DATE: { value: string | null; precision: null; circa: null } = {
  * The person fields a member may set. Empty text clears a field (null) so an
  * edit can remove something; the review diff shows exactly what changed.
  */
-function personFields(formData: FormData, back: string) {
+async function personFields(formData: FormData, back: string) {
+  const t = await getTranslations('actions')
   const isPlaceholder = formData.get('isPlaceholder') === 'on'
   const givenName = text(formData, 'givenName', 100)
-  if (!givenName && !isPlaceholder) fail(back, 'Add their name, or tick “we don’t know their name”.')
+  if (!givenName && !isPlaceholder) fail(back, t('addNameOrPlaceholder'))
 
   const birth = parseFuzzyDateInput(text(formData, 'birth', 40))
   const death = parseFuzzyDateInput(text(formData, 'death', 40))
   if (birth === 'invalid' || death === 'invalid') {
-    fail(back, 'Write dates like 1968, 1968-04, 1960s or c. 1968.')
+    fail(back, t('datesFormat'))
   }
   const birthOrder = Number(text(formData, 'birthOrder', 3))
   const optional = (name: string, max?: number) => text(formData, name, max) || null
@@ -82,22 +84,23 @@ function personFields(formData: FormData, back: string) {
  */
 export async function proposeRelative(formData: FormData) {
   const viewer = await requireViewer('/people/new')
+  const t = await getTranslations('actions')
   const back = safeReturnTo(text(formData, 'back'))
 
   const relative = await publishedPerson(viewer, firstId(formData, 'relative'))
-  if (!relative) fail(back, 'Choose who they are related to.')
+  if (!relative) fail(back, t('chooseRelative'))
   const relation = oneOf(text(formData, 'relation'), RELATIONS, 'child')
   const kind = oneOf(text(formData, 'kind'), KINDS, 'biological')
   const existing = await publishedPerson(viewer, firstId(formData, 'existing'))
   if (existing && String(existing.id) === String(relative.id)) {
-    fail(back, 'Someone can’t be their own relative.')
+    fail(back, t('notOwnRelative'))
   }
 
   const changeSet = randomUUID()
   const save = async (collection: ModeratedSlug, data: Record<string, unknown>) =>
     (await saveDraft(viewer.payload, collection, viewer.user, data, undefined, changeSet)).id as number
 
-  const personId = existing?.id ?? (await save('people', personFields(formData, back)))
+  const personId = existing?.id ?? (await save('people', await personFields(formData, back)))
 
   switch (relation) {
     case 'child': {
@@ -147,19 +150,20 @@ export async function proposeRelative(formData: FormData) {
 /** Propose changes to someone's details. */
 export async function proposePersonEdit(formData: FormData) {
   const viewer = await requireViewer('/')
+  const t = await getTranslations('actions')
   const person = await publishedPerson(viewer, firstId(formData, 'person'))
-  if (!person) fail('/', 'That person isn’t in the tree yet.')
+  if (!person) fail('/', t('personNotInTree'))
   const back = `/p/${person.slug}/details`
-  const data: Record<string, unknown> = personFields(formData, back)
+  const data: Record<string, unknown> = await personFields(formData, back)
 
   // A new photo replaces the current one; leaving the input empty keeps it.
   const photo = formData.get('photo')
   if (photo instanceof File && photo.size > 0) {
-    if (!mimeTypeOf(photo).startsWith('image/')) fail(back, 'The photo needs to be an image.')
+    if (!mimeTypeOf(photo).startsWith('image/')) fail(back, t('photoMustBeImage'))
     try {
-      data.photo = (await saveUploads(viewer.payload, viewer.user, [photo]))[0]
+      data.photo = (await saveUploads(viewer.payload, viewer.user, [photo], await getTranslations('lib')))[0]
     } catch (e) {
-      fail(back, e instanceof Error ? e.message : 'Upload failed.')
+      fail(back, e instanceof Error ? e.message : t('uploadFailed'))
     }
   }
 
@@ -170,15 +174,16 @@ export async function proposePersonEdit(formData: FormData) {
 /** "This is me": ask an admin to link this account to a person in the tree. */
 export async function claimPerson(formData: FormData) {
   const viewer = await requireViewer('/me')
-  if (viewer.personId) fail('/me', 'Your account is already linked to someone in the tree.')
+  const t = await getTranslations('actions')
+  if (viewer.personId) fail('/me', t('alreadyLinked'))
   const person = await publishedPerson(viewer, firstId(formData, 'person'))
-  if (!person) fail('/me', 'Choose who you are.')
+  if (!person) fail('/me', t('chooseWhoYouAre'))
 
   const taken = await viewer.payload.count({
     collection: 'users',
     where: { person: { equals: person.id } },
   })
-  if (taken.totalDocs) fail('/me', `${person.displayName} already has an account. Ask an admin if that’s wrong.`)
+  if (taken.totalDocs) fail('/me', t('personTaken', { name: person.displayName ?? '' }))
 
   // Users may update their own account; `person` itself stays admin-only.
   await viewer.payload.update({

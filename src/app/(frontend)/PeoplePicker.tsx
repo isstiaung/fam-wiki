@@ -1,6 +1,7 @@
 'use client'
 
 import { Search, X } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import React, { useEffect, useRef, useState } from 'react'
 
 export interface PickerPerson {
@@ -24,7 +25,7 @@ export function PeoplePicker({
   defaultSelected = [],
   required = false,
   multiple = true,
-  requiredMessage = 'Choose who this is about.',
+  requiredMessage,
 }: {
   name: string
   people: PickerPerson[]
@@ -35,6 +36,8 @@ export function PeoplePicker({
   multiple?: boolean
   requiredMessage?: string
 }) {
+  const t = useTranslations('forms.peoplePicker')
+  const missing = requiredMessage ?? t('required')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(defaultSelected)
   const search = useRef<HTMLInputElement>(null)
@@ -50,8 +53,8 @@ export function PeoplePicker({
 
   // Checkboxes can't require "at least one", so the search box carries the message.
   useEffect(() => {
-    search.current?.setCustomValidity(required && !selected.length ? requiredMessage : '')
-  }, [required, requiredMessage, selected])
+    search.current?.setCustomValidity(required && !selected.length ? missing : '')
+  }, [required, missing, selected])
 
   return (
     <fieldset className="people-picker">
@@ -59,11 +62,11 @@ export function PeoplePicker({
       {hint && <span className="hint">{hint}</span>}
 
       {selected.length > 0 && (
-        <ul className="picked" aria-label={`Chosen: ${legend}`}>
+        <ul className="picked" aria-label={t('chosen', { legend })}>
           {selected.map((id) => (
             <li key={id}>
               {byId.get(id)?.name}
-              <button type="button" onClick={() => toggle(id, false)} aria-label={`Remove ${byId.get(id)?.name}`}>
+              <button type="button" onClick={() => toggle(id, false)} aria-label={t('remove', { name: byId.get(id)?.name ?? '' })}>
                 <X size={14} aria-hidden="true" />
               </button>
             </li>
@@ -87,8 +90,8 @@ export function PeoplePicker({
               setQuery('')
             }
           }}
-          placeholder="Type a name or nickname"
-          aria-label={`Search: ${legend}`}
+          placeholder={t('searchPlaceholder')}
+          aria-label={t('search', { legend })}
         />
       </div>
 
@@ -113,8 +116,10 @@ export function PeoplePicker({
         ))}
         {shown.length === 0 && (
           <li className="picker-empty">
-            Nobody called “{query.trim()}” yet.{' '}
-            <a href={`/people/new?name=${encodeURIComponent(query.trim())}`}>Add them</a>
+            {t.rich('nobodyCalled', {
+              query: query.trim(),
+              link: (chunks) => <a href={`/people/new?name=${encodeURIComponent(query.trim())}`}>{chunks}</a>,
+            })}
           </li>
         )}
       </ul>

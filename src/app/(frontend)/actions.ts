@@ -3,6 +3,7 @@
 import { convertMarkdownToLexical, editorConfigFactory } from '@payloadcms/richtext-lexical'
 import { revalidatePath } from 'next/cache.js'
 import { redirect } from 'next/navigation.js'
+import { getTranslations } from 'next-intl/server'
 
 import { safeReturnTo } from '@/auth/returnTo'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
@@ -39,6 +40,7 @@ async function claimSharedMedia(viewer: Viewer, mediaIds: string[]) {
 
 export async function submitEntry(formData: FormData) {
   const viewer = await requireViewer('/add')
+  const t = await getTranslations('actions')
   const back = safeReturnTo(text(formData, 'back'))
 
   const type = text(formData, 'type') === 'news' ? 'news' : 'memory'
@@ -52,20 +54,20 @@ export async function submitEntry(formData: FormData) {
 
   const shared = await claimSharedMedia(viewer, ids(formData, 'sharedMedia'))
 
-  if (!subjects.length) fail(back, 'Choose who this is about.')
-  if (!body && !files.length && !shared.length) fail(back, 'Add some words or a file.')
+  if (!subjects.length) fail(back, t('chooseSubjects'))
+  if (!body && !files.length && !shared.length) fail(back, t('addWordsOrFile'))
 
   const occurredOn =
     type === 'memory'
       ? parseFuzzyDateInput(text(formData, 'occurredOn', 40), formData.get('circa') === 'on')
       : null
-  if (occurredOn === 'invalid') fail(back, 'Write the date like 1968, 1968-04, 1960s or c. 1968.')
+  if (occurredOn === 'invalid') fail(back, t('memoryDateFormat'))
 
   let media: number[]
   try {
-    media = await saveUploads(viewer.payload, viewer.user, files)
+    media = await saveUploads(viewer.payload, viewer.user, files, await getTranslations('lib'))
   } catch (e) {
-    fail(back, e instanceof Error ? e.message : 'Upload failed.')
+    fail(back, e instanceof Error ? e.message : t('uploadFailed'))
   }
 
   await saveDraft(viewer.payload, 'entries', viewer.user, {
@@ -86,8 +88,9 @@ export async function submitEntry(formData: FormData) {
 
 export async function saveArticle(formData: FormData) {
   const viewer = await requireViewer('/')
+  const t = await getTranslations('actions')
   const [person] = await publishedPeople(viewer, ids(formData, 'person').slice(0, 1))
-  if (!person) fail('/', 'That person isn’t in the tree yet.')
+  if (!person) fail('/', t('personNotInTree'))
 
   const markdown = text(formData, 'markdown', 100_000)
   const editorConfig = await editorConfigFactory.default({ config: await config })
@@ -116,11 +119,12 @@ export async function saveArticle(formData: FormData) {
 
 export async function addComment(formData: FormData) {
   const viewer = await requireViewer('/')
+  const t = await getTranslations('actions')
   const back = safeReturnTo(text(formData, 'back'))
   const body = text(formData, 'body', 5_000)
   const [entryId] = ids(formData, 'entry')
   const [parentId] = ids(formData, 'parent')
-  if (!body || !entryId) fail(back, 'Write something first.')
+  if (!body || !entryId) fail(back, t('writeSomething'))
 
   const entry = await viewer.payload.find({
     collection: 'entries',
@@ -128,7 +132,7 @@ export async function addComment(formData: FormData) {
     limit: 1,
     depth: 0,
   })
-  if (!entry.docs.length) fail(back, 'You can only comment on published posts.')
+  if (!entry.docs.length) fail(back, t('commentOnPublishedOnly'))
 
   if (parentId) {
     const parent = await viewer.payload.findByID({
@@ -140,7 +144,7 @@ export async function addComment(formData: FormData) {
     // One level of replies, and only within the same entry.
     const parentEntry = typeof parent?.entry === 'object' ? parent.entry.id : parent?.entry
     if (!parent || String(parentEntry) !== entryId || parent.parent) {
-      fail(back, 'You can only reply to a comment on this post.')
+      fail(back, t('replyOnThisPostOnly'))
     }
   }
 
@@ -163,11 +167,12 @@ export async function addComment(formData: FormData) {
 
 export async function postDiscussion(formData: FormData) {
   const viewer = await requireViewer('/')
+  const t = await getTranslations('actions')
   const [person] = await publishedPeople(viewer, ids(formData, 'person').slice(0, 1))
   const body = text(formData, 'body', 5_000)
-  if (!person) fail('/', 'That person isn’t in the tree yet.')
+  if (!person) fail('/', t('personNotInTree'))
   const talk = `/p/${person.slug}/talk`
-  if (!body) fail(talk, 'Write something first.')
+  if (!body) fail(talk, t('writeSomething'))
 
   await viewer.payload.create({
     collection: 'discussion-messages',

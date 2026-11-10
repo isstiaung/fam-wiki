@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTs from 'eslint-config-next/typescript'
+import i18next from 'eslint-plugin-i18next'
 
 export default defineConfig([
   ...nextVitals,
@@ -20,6 +21,44 @@ export default defineConfig([
           varsIgnorePattern: '^_',
           destructuredArrayIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^(_|ignore)',
+        },
+      ],
+    },
+  },
+  {
+    // Interface text goes through next-intl (src/messages), so it can be
+    // translated later. Flags words written straight into JSX, and in the
+    // props people read: alt text, labels, titles and placeholders.
+    files: ['src/app/(frontend)/**/*.tsx', 'src/components/admin/**/*.tsx'],
+    plugins: { i18next },
+    rules: {
+      'i18next/no-literal-string': [
+        'error',
+        {
+          mode: 'jsx-only',
+          'jsx-attributes': {
+            include: ['alt', 'aria-label', 'title', 'placeholder', 'label', 'legend', 'hint', 'message', 'requiredMessage'],
+          },
+          // Keys passed to any translator (t, tc, tLib…) and its t.rich-style
+          // helpers aren't text. Setting this replaces the defaults, so they're repeated.
+          callees: {
+            exclude: [
+              'i18n(ext)?',
+              't\\w*',
+              't\\w*\\.(rich|markup|raw|has)',
+              'require',
+              'addEventListener',
+              'removeEventListener',
+              'postMessage',
+              'getElementById',
+              'dispatch',
+              'commit',
+              'includes',
+              'indexOf',
+              'endsWith',
+              'startsWith',
+            ],
+          },
         },
       ],
     },

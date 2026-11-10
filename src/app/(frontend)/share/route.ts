@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server.js'
+import { getTranslations } from 'next-intl/server'
 import { getPayload } from 'payload'
 
 import { saveUploads } from '@/lib/uploads'
@@ -27,9 +28,9 @@ export async function POST(request: NextRequest) {
 
   let ids: number[] = []
   try {
-    ids = await saveUploads(payload, user, files)
+    ids = await saveUploads(payload, user, files, await getTranslations('lib'))
   } catch (e) {
-    const message = e instanceof Error ? e.message : 'Upload failed.'
+    const message = e instanceof Error ? e.message : (await getTranslations('actions'))('uploadFailed')
     return to(`/add?error=${encodeURIComponent(message)}`)
   }
 

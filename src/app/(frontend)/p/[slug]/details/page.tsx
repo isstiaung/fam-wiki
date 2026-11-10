@@ -1,7 +1,9 @@
 import '../../../forms.css'
 
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation.js'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
@@ -12,12 +14,17 @@ import { PersonFields } from '../../../PersonFields'
 import { Shell } from '../../../shell/Shell'
 import { proposePersonEdit } from '../../../treeActions'
 
-export const metadata = { title: 'Edit details' }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('forms.details')
+  return { title: t('metaTitle') }
+}
 
 /** Propose changes to someone's details. */
 export default async function PersonDetailsPage({ params, searchParams }: PageProps<'/p/[slug]/details'>) {
   const { slug } = await params
   const query = await searchParams
+  const t = await getTranslations('forms.details')
+  const tc = await getTranslations('common')
   const path = `/p/${slug}/details`
   const viewer = await requireViewer(currentPath(path, query))
 
@@ -37,31 +44,28 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
 
   return (
     <Shell viewer={viewer} path={currentPath(path, query)}>
-      <nav className="breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/people">Everyone</Link> / <Link href={`/p/${slug}`}>{summary.displayName}</Link> / Edit details
+      <nav className="breadcrumbs" aria-label={tc('breadcrumb')}>
+        <Link href="/people">{tc('everyone')}</Link> / <Link href={`/p/${slug}`}>{summary.displayName}</Link> /{' '}
+        {t('breadcrumb')}
       </nav>
-      <h1 className="page-title">{person.displayName}’s details</h1>
-      <p className="lede form-intro">Change anything that’s wrong or missing. An admin checks it before it goes live.</p>
+      <h1 className="page-title">{t('heading', { name: person.displayName })}</h1>
+      <p className="lede form-intro">{t('intro')}</p>
       <Notice error={query.error} />
-      {person._status !== 'published' && (
-        <p className="notice pending">There’s an edit waiting for review. You’re editing on top of it.</p>
-      )}
+      {person._status !== 'published' && <p className="notice pending">{t('pendingEdit')}</p>}
 
       <div className="form-layout">
         <form action={proposePersonEdit} className="form" encType="multipart/form-data">
           <input type="hidden" name="person" value={person.id} />
 
           <section className="form-section">
-            <h2>Photo</h2>
+            <h2>{t('photoSection')}</h2>
             <div className="photo-field">
               <Avatar name={summary.displayName} photoUrl={summary.photoUrl} />
               <label>
                 <span>
-                  Photo <span className="optional">(optional)</span>
+                  {t('photo')} <span className="optional">{tc('optional')}</span>
                 </span>
-                <span className="hint">
-                  {summary.photoUrl ? 'Choose a new one to replace it.' : 'A clear photo of their face works best.'}
-                </span>
+                <span className="hint">{summary.photoUrl ? t('replacePhoto') : t('newPhoto')}</span>
                 <FileInput name="photo" accept="image/*" />
               </label>
             </div>
@@ -71,19 +75,21 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
 
           <div className="form-actions">
             <button type="submit" className="button">
-              Send for review
+              {tc('sendForReview')}
             </button>
-            <Link href={`/p/${slug}`}>Cancel</Link>
+            <Link href={`/p/${slug}`}>{tc('cancel')}</Link>
           </div>
         </form>
 
-        <aside className="form-aside" aria-label="Tips">
-          <h2>Who sees this</h2>
-          <p>Only the family can see this. Phone and email show on their page while they’re living.</p>
-          <h2>Their story</h2>
+        <aside className="form-aside" aria-label={tc('tips')}>
+          <h2>{t('tipWhoSeesTitle')}</h2>
+          <p>{t('tipWhoSees')}</p>
+          <h2>{t('tipStoryTitle')}</h2>
           <p>
-            For anything longer than a fact, <Link href={`/p/${slug}/edit`}>edit their article</Link> or{' '}
-            <Link href={`/add?person=${person.id}`}>share a memory</Link>.
+            {t.rich('tipStory', {
+              article: (chunks) => <Link href={`/p/${slug}/edit`}>{chunks}</Link>,
+              memory: (chunks) => <Link href={`/add?person=${person.id}`}>{chunks}</Link>,
+            })}
           </p>
         </aside>
       </div>

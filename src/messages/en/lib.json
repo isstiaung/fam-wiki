@@ -1,0 +1,92 @@
+{
+  "date": {
+    "months": {
+      "jan": "Jan",
+      "feb": "Feb",
+      "mar": "Mar",
+      "apr": "Apr",
+      "may": "May",
+      "jun": "Jun",
+      "jul": "Jul",
+      "aug": "Aug",
+      "sep": "Sep",
+      "oct": "Oct",
+      "nov": "Nov",
+      "dec": "Dec"
+    },
+    "day": "{day} {month} {year}",
+    "month": "{month} {year}",
+    "decade": "{decade}s",
+    "circa": "c. {date}",
+    "lifespan": "{born} – {died}",
+    "lifespanUnknownBirth": "? – {died}",
+    "lifespanUnknownDeath": "{born} –",
+    "born": "b. {born}"
+  },
+  "categories": {
+    "from": "People from {place}",
+    "bornIn": "Born in the {decade}s",
+    "living": "Living",
+    "inMemory": "In memory"
+  },
+  "changes": {
+    "someone": "Someone",
+    "addedPerson": "Added {name}",
+    "updatedPerson": "Updated {name}",
+    "updatedPersonEdits": "Updated {name} ({count, plural, one {# edit} other {# edits}})",
+    "addedPeople": "Added {count, plural, one {# person} other {# people}}",
+    "nameSeparator": ", ",
+    "namesAndMore": "{names} and {more} more",
+    "startedArticle": "Started the article about {name}",
+    "editedArticle": "Edited the article about {name}",
+    "sharedMemory": "{hasTitle, select, yes {Shared a memory about {name}: {title}} other {Shared a memory about {name}}}",
+    "sharedNews": "{hasTitle, select, yes {Shared news about {name}: {title}} other {Shared news about {name}}}",
+    "editedMemory": "{hasTitle, select, yes {Edited a memory about {name}: {title}} other {Edited a memory about {name}}}",
+    "editedNews": "{hasTitle, select, yes {Edited news about {name}: {title}} other {Edited news about {name}}}"
+  },
+  "moderation": {
+    "collection": {
+      "person": "Person",
+      "parentLink": "Parent link",
+      "partnership": "Partnership",
+      "article": "Article",
+      "entry": "News / memory"
+    },
+    "untitled": "Untitled",
+    "accountAlreadyLinked": "Another account is already linked to that person."
+  },
+  "uploads": {
+    "notAccepted": "{file}: only photos, audio, video and PDFs can be added."
+  },
+  "import": {
+    "where": "{sheet, select, people {People row {row}} other {Partnerships row {row}}}",
+    "sheet": "{sheet, select, people {People} other {Partnerships}}",
+    "parseError": "{where}: {message}",
+    "unknownColumns": "{sheet}: ignoring unknown columns {columns}.",
+    "noPeople": "People: no rows found.",
+    "badDate": "{where}: “{value}” isn’t a date (use 1968, 1968-04, 1960s or c. 1968).",
+    "unknownOption": "{where}: “{value}” isn’t a {column} we know.",
+    "missingKey": "{where}: missing key.",
+    "duplicateKey": "{where}: duplicate key “{key}”.",
+    "missingGivenName": "{where}: missing given_name.",
+    "badGender": "{where}: gender must be M, F or empty.",
+    "badBirthOrder": "{where}: birth_order must be 1, 2, 3…",
+    "badIsLiving": "{where}: is_living must be yes or no.",
+    "badParentKind": "{where}: parent_kind must be {kinds}.",
+    "sameParents": "{where}: father_key and mother_key are the same person.",
+    "unknownParent": "{where}: parent key “{key}” isn’t in the sheet.",
+    "ownParent": "{where}: someone can’t be their own parent.",
+    "unknownPerson": "{where}: person_key “{key}” isn’t in the People sheet.",
+    "unknownPartner": "{where}: partner_key “{key}” isn’t in the People sheet.",
+    "selfPartner": "{where}: someone can’t partner themselves.",
+    "alreadyPartners": "{where}: {a} and {b} are already partners in this sheet.",
+    "badEndReason": "{where}: end_reason must be {reasons} or empty.",
+    "ownAncestor": "{where}: “{key}” would be their own ancestor.",
+    "fixErrorsFirst": "Fix the errors in the sheet first.",
+    "notAnImport": "That isn’t an import.",
+    "couldNotRemove": "Some people couldn’t be removed because other records now refer to them: {errors}"
+  },
+  "labels": {
+    "you": "you"
+  }
+}
