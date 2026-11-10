@@ -17,7 +17,7 @@ const needsShrinking = (file: File) => DRAWABLE.includes(file.type) && file.size
  * image library to do this on the server, and Claude only reads images up to
  * 5 MB. Anything the browser can't draw (HEIC in Chrome, say) goes up as is.
  */
-async function shrink(file: File): Promise<File> {
+export async function shrink(file: File): Promise<File> {
   if (!needsShrinking(file)) return file
   try {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })

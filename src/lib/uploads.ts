@@ -83,9 +83,16 @@ export async function removeOrphans(payload: Payload, uploader?: User): Promise<
 /**
  * Store uploaded files as Media, attributed to the uploader. All or nothing:
  * every file is checked before any is stored, and if storing fails part-way
- * the files already stored are removed.
+ * the files already stored are removed. `tidy: false` skips removing old
+ * unattached files (the bulk photo uploader calls this once per photo).
  */
-export async function saveUploads(payload: Payload, user: User, files: File[], t: LibTranslator) {
+export async function saveUploads(
+  payload: Payload,
+  user: User,
+  files: File[],
+  t: LibTranslator,
+  { tidy = true }: { tidy?: boolean } = {},
+) {
   for (const file of files) {
     if (!ACCEPTED.test(mimeTypeOf(file))) {
       throw new Error(t('uploads.notAccepted', { file: file.name }))
@@ -114,8 +121,10 @@ export async function saveUploads(payload: Payload, user: User, files: File[], t
     throw error
   }
 
-  await removeOrphans(payload, user).catch((error) =>
-    payload.logger.error({ err: error }, 'Could not tidy unattached uploads'),
-  )
+  if (tidy) {
+    await removeOrphans(payload, user).catch((error) =>
+      payload.logger.error({ err: error }, 'Could not tidy unattached uploads'),
+    )
+  }
   return ids
 }

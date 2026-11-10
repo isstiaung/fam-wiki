@@ -54,6 +54,7 @@
     "payload-oauth2": "1.0.21",
     "react": "19.2.6",
     "react-dom": "19.2.6",
+    "yet-another-react-lightbox": "3.32.2",
     "zod": "4"
   },
   "devDependencies": {

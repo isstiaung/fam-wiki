@@ -57,7 +57,8 @@ export async function loadPeopleIndex(payload: Payload): Promise<Map<string, Per
         id: String(p.id),
         slug: p.slug ?? String(p.id),
         displayName: p.displayName ?? 'Unnamed',
-        photoUrl: (typeof p.photo === 'object' && p.photo?.url) || undefined,
+        // The small copy when there is one: avatars are everywhere (the Everyone list shows them all).
+        photoUrl: (typeof p.photo === 'object' && (p.photo?.sizes?.thumbnail?.url || p.photo?.url)) || undefined,
         nicknames: (p.nicknames ?? []).map((n) => n.name),
         birth: toFuzzyDate(p.birth),
         death: toFuzzyDate(p.death),

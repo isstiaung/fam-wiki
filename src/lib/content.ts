@@ -126,6 +126,8 @@ export async function loadPersonContent(viewer: Viewer, personId: string) {
       where: {
         and: [
           { subjects: { in: [personId] } },
+          // Photos have their own gallery (src/lib/photos.ts).
+          { type: { not_equals: 'photo' } },
           {
             or: [
               { _status: { equals: 'published' } },
@@ -166,7 +168,7 @@ export async function loadPersonContent(viewer: Viewer, personId: string) {
     const source = typeof e.sourcePerson === 'object' ? (e.sourcePerson as Person) : undefined
     return {
       id: e.id,
-      type: e.type,
+      type: e.type as EntryView['type'], // photos are left out above
       title: e.title,
       body: e.body,
       occurredOn: toFuzzyDate(e.occurredOn),

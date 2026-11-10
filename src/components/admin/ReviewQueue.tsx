@@ -76,6 +76,11 @@ function ChangeRow({ change, grouped }: { change: PendingChange; grouped: boolea
       <td>
         <div className="fw-kind">{collectionLabel(change.collection, tLib)}</div>
         <Link href={`/admin/collections/${change.collection}/${change.id}`}>{changeTitle(change, tLib)}</Link>
+        {change.photo && !grouped && (
+          <div>
+            <Link href={`/photos/tag?photo=${change.id}`}>{t('lookAtPhoto')}</Link>
+          </div>
+        )}
       </td>
       <td>
         {change.isNew ? (
@@ -187,6 +192,14 @@ export async function ReviewQueue({ initPageResult, params, searchParams, user }
                   <tr>
                     <td className="fw-set-title" colSpan={4}>
                       {t('submittedTogether', { count: group.length })}
+                      {group.every((c) => c.photo) && (
+                        <>
+                          {' · '}
+                          <Link href={`/photos/tag?set=${encodeURIComponent(changeSet)}`}>
+                            {t('lookAtPhotos', { count: group.length })}
+                          </Link>
+                        </>
+                      )}
                     </td>
                     <td className="fw-actions">
                       <Decide publish={publishSet} reject={rejectSet} fields={{ changeSet, seen: changeSetStamp(group) }} all />

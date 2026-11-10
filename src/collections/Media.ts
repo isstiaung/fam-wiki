@@ -93,7 +93,8 @@ const readMedia: Access = async ({ id, data, req: { user, payload } }) => {
         ? (
             await payload.find({
               collection: 'media',
-              where: { filename: { equals: filename } },
+              // A thumbnail is served under its own name but shares the photo's access.
+              where: { or: [{ filename: { equals: filename } }, { 'sizes.thumbnail.filename': { equals: filename } }] },
               limit: 5,
               depth: 0,
               select: { filename: true },
@@ -177,6 +178,12 @@ export const Media: CollectionConfig = {
     // Direct uploads are already in R2 when their item is created; the
     // beforeChange hook above still requires a file from everyone else.
     filesRequiredOnCreate: false,
+    // Never generated here (no `sharp` on Workers): the photo uploader makes
+    // a small JPEG in the browser and src/lib/photos.ts stores it as this
+    // size, so Payload serves it under the same access rules as the original
+    // and deletes it along with it.
+    imageSizes: [{ name: 'thumbnail', width: 480 }],
+    adminThumbnail: 'thumbnail',
     mimeTypes: ['image/*', 'audio/*', 'video/*', 'application/pdf'],
   },
 }

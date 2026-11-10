@@ -4,9 +4,14 @@ import { getTranslations } from 'next-intl/server'
 import { kinship, type KinshipResult } from '@/lib/family/kinship'
 import { loadPeopleIndex, type PersonSummary } from '@/lib/family/load'
 import { shortLabels, viewerGraph } from '@/lib/labels'
+import { visiblePhotos } from '@/lib/photos'
 import { currentPath, requireViewer } from '@/lib/viewer'
 
 type Query = Record<string, string | string[] | undefined>
+
+const visiblePhotosOf = (viewer: Parameters<typeof visiblePhotos>[0], personId: string) => ({
+  and: [visiblePhotos(viewer), { subjects: { in: [personId] } }],
+})
 
 /** What every tab of a person's page needs: the viewer, the person and their graph. */
 export async function loadPersonPage(slug: string, query: Query, subpath = '') {
@@ -23,8 +28,9 @@ export async function loadPersonPage(slug: string, query: Query, subpath = '') {
     viewer.personId ? kinship(graph, viewer.personId, id, viewer.language, viewer.kinship) : { self: false, also: [] }
   const labels = shortLabels(viewer, graph, index.keys(), await getTranslations('lib'))
 
-  const [talkCount] = await Promise.all([
+  const [talkCount, photoCount] = await Promise.all([
     viewer.payload.count({ collection: 'discussion-messages', where: { person: { equals: person.id } } }),
+    viewer.payload.count({ collection: 'entries', where: visiblePhotosOf(viewer, person.id) }),
   ])
 
   return {
@@ -35,6 +41,7 @@ export async function loadPersonPage(slug: string, query: Query, subpath = '') {
     kinshipTo,
     labels,
     talkCount: talkCount.totalDocs,
+    photoCount: photoCount.totalDocs,
     base: `/p/${slug}`,
     here: currentPath(path, query),
   }

@@ -5,7 +5,12 @@ import { fuzzyDateField } from '@/fields/fuzzyDate'
 import { moderationFields } from '@/fields/submittedBy'
 import { referencedMedia } from '@/lib/uploads'
 
-/** News (current, dated when posted) and memories (the past, dated when it happened). */
+/**
+ * News (current, dated when posted), memories (the past, dated when it
+ * happened) and photos (one picture each, with who's in it, roughly when and
+ * where; see src/lib/photos.ts). Photos are entries so they share drafts, the
+ * review queue and the rule that files stay private until published.
+ */
 export const Entries: CollectionConfig = {
   slug: 'entries',
   labels: { singular: 'Entry', plural: 'News & memories' },
@@ -56,9 +61,11 @@ export const Entries: CollectionConfig = {
       type: 'select',
       required: true,
       defaultValue: 'memory',
+      index: true,
       options: [
         { label: 'Memory', value: 'memory' },
         { label: 'News', value: 'news' },
+        { label: 'Photo', value: 'photo' },
       ],
     },
     { name: 'title', type: 'text' },
@@ -75,13 +82,22 @@ export const Entries: CollectionConfig = {
       type: 'relationship',
       relationTo: 'people',
       hasMany: true,
-      required: true,
       index: true,
-      admin: { description: 'Who this is about. It appears on each of their pages.' },
+      // A photo may not have anyone tagged yet; a post is always about someone.
+      validate: (value: unknown, { siblingData }: { siblingData: unknown }) =>
+        (siblingData as { type?: string }).type === 'photo' ||
+        (Array.isArray(value) && value.length > 0) ||
+        'Choose who this is about.',
+      admin: { description: 'Who this is about (for a photo: who is in it). It appears on each of their pages.' },
     },
     fuzzyDateField('occurredOn', 'When it happened', {
-      condition: (data) => data?.type === 'memory',
+      condition: (data) => data?.type === 'memory' || data?.type === 'photo',
     }),
+    {
+      name: 'place',
+      type: 'text',
+      admin: { description: 'Where the photo was taken.', condition: (data) => data?.type === 'photo' },
+    },
     {
       name: 'sourcePerson',
       type: 'relationship',

@@ -3,6 +3,8 @@ import {
   History,
   ListTodo,
   Home,
+  ImagePlus,
+  Images,
   LogOut,
   Network,
   PenLine,
@@ -22,7 +24,18 @@ import type { Viewer } from '@/lib/viewer'
 import { signOut } from '../login/actions'
 import { AppFrame } from './AppFrame'
 
-export type NavKey = 'home' | 'people' | 'tree' | 'recent' | 'add' | 'new-person' | 'me' | 'search' | 'missing' | 'tell'
+export type NavKey =
+  | 'home'
+  | 'people'
+  | 'photos'
+  | 'tree'
+  | 'recent'
+  | 'add'
+  | 'new-person'
+  | 'me'
+  | 'search'
+  | 'missing'
+  | 'tell'
 
 /** The same page in another kinship language, keeping the rest of the URL. */
 function withLanguage(path: string, lang: Language) {
@@ -64,6 +77,7 @@ export function Shell({
       <nav className="nav" aria-label={t('browse')}>
         <NavLink href="/" icon={<Home />} label={t('mainPage')} current={active === 'home'} />
         <NavLink href="/people" icon={<Users />} label={t('everyone')} current={active === 'people'} />
+        <NavLink href="/photos" icon={<Images />} label={t('photos')} current={active === 'photos'} />
         <NavLink href="/tree" icon={<Network />} label={t('familyTree')} current={active === 'tree'} />
         <NavLink href="/recent" icon={<History />} label={t('recentChanges')} current={active === 'recent'} />
         <NavLink href="/random" icon={<Shuffle />} label={t('randomPerson')} />
@@ -71,6 +85,7 @@ export function Shell({
       <nav className="nav" aria-label={t('contribute')}>
         <div className="nav-title">{t('contribute')}</div>
         <NavLink href="/add" icon={<PenLine />} label={t('shareMemory')} current={active === 'add'} />
+        <NavLink href="/photos/new" icon={<ImagePlus />} label={t('uploadPhotos')} />
         <NavLink href="/people/new" icon={<UserPlus />} label={t('addSomeone')} current={active === 'new-person'} />
         {/* Members get the gentle version: gaps in their own close family. */}
         {viewer.role !== 'admin' && (

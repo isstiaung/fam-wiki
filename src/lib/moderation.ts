@@ -36,6 +36,8 @@ export interface PendingChange {
   submittedBy?: { id: string; name: string }
   /** Drafts submitted together share a change set and are reviewed together. */
   changeSet?: string
+  /** A photo (an entry of type photo), which reviewers look at on the tagging screen. */
+  photo?: boolean
   updatedAt: string
 }
 
@@ -161,6 +163,7 @@ export async function pendingChanges(
               ? { id: String(author.id), name: author.name || author.email }
               : undefined,
           changeSet: (version.changeSet as string | null | undefined) ?? undefined,
+          photo: collection === 'entries' && version.type === 'photo',
           updatedAt: String(v.updatedAt),
         }
       })

@@ -42,7 +42,8 @@
     "sharedMemory": "{hasTitle, select, yes {Shared a memory about {name}: {title}} other {Shared a memory about {name}}}",
     "sharedNews": "{hasTitle, select, yes {Shared news about {name}: {title}} other {Shared news about {name}}}",
     "editedMemory": "{hasTitle, select, yes {Edited a memory about {name}: {title}} other {Edited a memory about {name}}}",
-    "editedNews": "{hasTitle, select, yes {Edited news about {name}: {title}} other {Edited news about {name}}}"
+    "editedNews": "{hasTitle, select, yes {Edited news about {name}: {title}} other {Edited news about {name}}}",
+    "photos": "{count, plural, one {Added or tagged a photo} other {Added or tagged # photos}}"
   },
   "moderation": {
     "collection": {
@@ -50,7 +51,7 @@
       "parentLink": "Parent link",
       "partnership": "Partnership",
       "article": "Article",
-      "entry": "News / memory"
+      "entry": "News / memory / photo"
     },
     "untitled": "Untitled",
     "accountAlreadyLinked": "Another account is already linked to that person."

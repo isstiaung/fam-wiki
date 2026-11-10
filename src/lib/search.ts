@@ -13,12 +13,14 @@ export interface PersonHit {
 }
 
 export interface TextHit {
-  kind: 'memory' | 'news' | 'article' | 'file'
+  kind: 'memory' | 'news' | 'photo' | 'article' | 'file'
   title: string
   snippet: string
   /** Pages it appears on. */
   people: { name: string; slug: string }[]
   anchor?: string
+  /** Its own page, for a photo (which may not have anyone tagged). */
+  href?: string
 }
 
 const published: Where = { _status: { equals: 'published' } }
@@ -39,6 +41,9 @@ const subjectsOf = (subjects: (number | Person)[] | null | undefined) =>
       ? [{ name: s.displayName ?? '?', slug: s.slug ?? '' }]
       : [],
   )
+
+/** Photos have their own page; posts are found on their people's pages. */
+const photoLink = (e: Entry) => (e.type === 'photo' ? { href: `/photos/${e.id}` } : { anchor: `entry-${e.id}` })
 
 /**
  * Search names and nicknames, memories and news, articles, and text read
@@ -108,10 +113,10 @@ export async function search(payload: Payload, raw: string) {
   const text: TextHit[] = [
     ...entries.docs.map((e) => ({
       kind: e.type,
-      title: e.title || (e.type === 'memory' ? 'A memory' : 'News'),
+      title: e.title || (e.type === 'memory' ? 'A memory' : e.type === 'photo' ? 'A photo' : 'News'),
       snippet: snippet([e.title, e.body].filter(Boolean).join(' — '), q),
       people: subjectsOf(e.subjects as (number | Person)[]),
-      anchor: `entry-${e.id}`,
+      ...photoLink(e),
     })),
     ...articles.docs.flatMap((a) => {
       const person = typeof a.person === 'object' ? a.person : undefined
@@ -128,11 +133,11 @@ export async function search(payload: Payload, raw: string) {
       const ids = (e.media ?? []).map((m) => (typeof m === 'object' ? m.id : m))
       const found = ids.map((id) => mediaText.get(id)).find(Boolean) ?? ''
       return {
-        kind: 'file' as const,
-        title: e.title || 'A file',
+        kind: e.type === 'photo' ? ('photo' as const) : ('file' as const),
+        title: e.title || (e.type === 'photo' ? 'A photo' : 'A file'),
         snippet: snippet(found, q),
         people: subjectsOf(e.subjects as (number | Person)[]),
-        anchor: `entry-${e.id}`,
+        ...photoLink(e),
       }
     }),
   ]

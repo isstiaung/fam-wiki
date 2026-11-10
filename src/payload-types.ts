@@ -298,6 +298,18 @@ export interface Media {
   filesize?: number | null;
   width?: number | null;
   height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  sizes?: {
+    thumbnail?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+  };
 }
 /**
  * To invite someone, add a user with their Google email. People who sign in uninvited appear here as pending.
@@ -451,18 +463,22 @@ export interface Article {
 export interface Entry {
   id: number;
   label?: string | null;
-  type: 'memory' | 'news';
+  type: 'memory' | 'news' | 'photo';
   title?: string | null;
   body?: string | null;
   /**
-   * Who this is about. It appears on each of their pages.
+   * Who this is about (for a photo: who is in it). It appears on each of their pages.
    */
-  subjects: (number | Person)[];
+  subjects?: (number | Person)[] | null;
   occurredOn?: {
     value?: string | null;
     precision?: ('day' | 'month' | 'year' | 'decade') | null;
     circa?: boolean | null;
   };
+  /**
+   * Where the photo was taken.
+   */
+  place?: string | null;
   /**
    * Whose memory or words this is, when someone else filed it for them (e.g. Paati, via WhatsApp).
    */
@@ -802,6 +818,7 @@ export interface EntriesSelect<T extends boolean = true> {
         precision?: T;
         circa?: T;
       };
+  place?: T;
   sourcePerson?: T;
   media?: T;
   submittedBy?: T;
@@ -858,6 +875,22 @@ export interface MediaSelect<T extends boolean = true> {
   filesize?: T;
   width?: T;
   height?: T;
+  focalX?: T;
+  focalY?: T;
+  sizes?:
+    | T
+    | {
+        thumbnail?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

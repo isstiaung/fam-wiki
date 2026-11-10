@@ -30,6 +30,7 @@
     "born": "born {date}",
     "stories": "Stories and files ({count})",
     "noStories": "No stories mention that.",
-    "hitSource": "{kind, select, memory {Memory} news {News} article {Article} file {In a file} other {}}: {title}"
+    "hitSource": "{kind, select, memory {Memory} news {News} photo {Photo} article {Article} file {In a file} other {}}: {title}",
+    "openPhoto": "See the photo"
   }
 }

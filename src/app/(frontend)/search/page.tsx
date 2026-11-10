@@ -76,6 +76,12 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
                   <p className="muted small">{t('hitSource', { kind: hit.kind, title: hit.title })}</p>
                   <p>{hit.snippet}</p>
                   <p className="small">
+                    {hit.href && (
+                      <>
+                        <Link href={hit.href}>{t('openPhoto')}</Link>
+                        {hit.people.length > 0 && ' · '}
+                      </>
+                    )}
                     {hit.people.map((p, j) => (
                       <React.Fragment key={p.slug}>
                         {j > 0 && ', '}

@@ -2,16 +2,24 @@ import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
+import '../../photos/photos.css'
+
 import { categoriesFor } from '@/lib/categories'
 import { loadPersonContent } from '@/lib/content'
+import { findPhotos } from '@/lib/photos'
 import { headings, linkedSlugs, makeResolver, resolveWikiLinks, type EditorState } from '@/lib/wikiLinks'
 import { Notice } from '../../components'
+import { PhotoGallery } from '../../photos/PhotoGallery'
+import { galleryPhotos } from '../../photos/PhotoPage'
 import { Shell } from '../../shell/Shell'
 import { ArticleBody } from './ArticleBody'
 import { loadPersonPage } from './data'
 import { Infobox } from './Infobox'
 import { PersonHeader } from './PersonHeader'
 import { Timeline } from './sections'
+
+/** Photos shown on the article; the rest are on the Photos tab. */
+const PHOTO_PREVIEW = 8
 
 /** `?submitted=` values, each with a thank-you message in person.submitted. */
 const SUBMITTED = ['entry', 'article', 'details', 'person'] as const
@@ -29,10 +37,10 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
   const query = await searchParams
   const data = await loadPersonPage(slug, query)
   const t = await getTranslations('person')
-  const { viewer, person, index, base, here } = data
+  const { viewer, person, index, base, here, photoCount } = data
 
   const resolve = makeResolver([...index.values()])
-  const [content, details, articles] = await Promise.all([
+  const [content, details, articles, photoPage] = await Promise.all([
     loadPersonContent(viewer, person.id),
     viewer.payload.findByID({ collection: 'people', id: person.id, depth: 0 }),
     viewer.payload.find({
@@ -42,11 +50,14 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
       depth: 0,
       select: { person: true, body: true },
     }),
+    photoCount ? findPhotos(viewer.payload, viewer, { personId: person.id, limit: PHOTO_PREVIEW }) : null,
   ])
+  const photos = photoPage ? galleryPhotos(photoPage.docs, index, await getTranslations('lib')) : []
 
   const article = content.article ? resolveWikiLinks(content.article as unknown as EditorState, resolve) : null
   const contents = [
     ...headings(article).filter((h) => h.level <= 2),
+    ...(photos.length ? [{ id: 'photos', text: t('page.photos'), level: 2 }] : []),
     ...(content.memories.length ? [{ id: 'memories', text: t('page.memories'), level: 2 }] : []),
     ...(content.news.length ? [{ id: 'news', text: t('page.news'), level: 2 }] : []),
   ]
@@ -58,7 +69,14 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
     { nativePlace: details.nativePlace, birth: person.birth, isLiving: person.isLiving },
     await getTranslations('lib'),
   )
-  const submitted = isSubmitted(query.submitted) ? t(`submitted.${query.submitted}`) : undefined
+  const tPhotos = await getTranslations('photos.gallery')
+  const submitted = isSubmitted(query.submitted)
+    ? t(`submitted.${query.submitted}`)
+    : query.profile === 'published'
+      ? tPhotos('profileSet')
+      : query.profile === 'pending'
+        ? tPhotos('profileProposed')
+        : undefined
 
   return (
     <Shell viewer={viewer} path={here}>
@@ -89,6 +107,20 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
                 link: (chunks) => <Link href={`${base}/edit`}>{chunks}</Link>,
               })}
             </p>
+          )}
+
+          {photos.length > 0 && (
+            <section>
+              <h2 className="section-title" id="photos">
+                {t('page.photos')}
+              </h2>
+              <PhotoGallery photos={photos} profileFor={{ id: person.id, name: person.displayName }} back={base} />
+              {photoCount > photos.length && (
+                <p className="small">
+                  <Link href={`${base}/photos`}>{t('page.allPhotos', { count: photoCount })}</Link>
+                </p>
+              )}
+            </section>
           )}
 
           <section>

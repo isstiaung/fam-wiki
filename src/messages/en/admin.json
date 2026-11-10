@@ -29,7 +29,9 @@
     "reject": "Reject",
     "publishAll": "Publish all",
     "rejectAll": "Reject all",
-    "changedSinceReview": "Someone changed this after you opened the queue, so nothing was published. Look at it again below."
+    "changedSinceReview": "Someone changed this after you opened the queue, so nothing was published. Look at it again below.",
+    "lookAtPhoto": "Look at the photo",
+    "lookAtPhotos": "Look at {count, plural, one {the photo} other {the # photos}}, fix tags and publish"
   },
   "import": {
     "onlyAdmins": "Only admins can import.",
