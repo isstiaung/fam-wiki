@@ -102,6 +102,54 @@
     },
     "assumedNotLiving": "{where}: {name} would be over 105 with no death date, so they’re marked as not living. Put “yes” in is_living if that’s wrong."
   },
+  "tell": {
+    "field": {
+      "birth": "birth date",
+      "death": "death date",
+      "isLiving": "living",
+      "birthOrder": "birth order",
+      "nickname": "nickname",
+      "nativePlace": "native place",
+      "currentLocation": "current city",
+      "occupation": "occupation",
+      "education": "education",
+      "nakshatram": "nakshatram",
+      "rasi": "rasi"
+    },
+    "wrongShape": "The review form doesn’t match this proposal any more. Reload the page and try again.",
+    "unknownPerson": "{name}: #{id} isn’t in the family tree (any more).",
+    "needsName": "Person {ref}: someone new needs a given name.",
+    "badValue": "{name}: “{value}” isn’t a valid {field}.",
+    "twoValues": "{name}: two different values for {field}. Untick one.",
+    "replaces": "{name}: replaces {field} “{from}” with “{to}”.",
+    "diedBeforeBorn": "{name}: the death date is before the birth date.",
+    "pendingPerson": "{name} has a change waiting for review. Publish or reject it first.",
+    "pendingArticle": "{name}’s article has an edit waiting for review. Publish or reject it first.",
+    "ownParent": "{name} can’t be their own parent.",
+    "ownAncestor": "This would make {name} their own ancestor.",
+    "tooManyParents": "{name} would have more than two birth parents.",
+    "parentYounger": "{parent} was born after {child}.",
+    "alreadyParent": "{parent} is already {child}’s parent; skipped.",
+    "selfPartner": "{name} can’t partner themselves.",
+    "alreadyPartners": "{a} and {b} are already partners; skipped.",
+    "badOrder": "Marriage order must be 1, 2, 3…",
+    "badDate": "“{value}” isn’t a date (use 1968, 1968-04, 1968-04-12, 1960s or c. 1968).",
+    "emptyStory": "A story needs some words.",
+    "noSubjects": "A memory needs someone it’s about.",
+    "skippedNeedsPerson": "Skipped {count, plural, one {# item} other {# items}} about someone who isn’t ticked.",
+    "nothingChosen": "Nothing is ticked.",
+    "tooMany": "That’s {count} changes at once; the wiki can apply up to {max} in one go. Untick some, or tell the wiki in smaller parts.",
+    "notApplied": "This submission hasn’t been applied.",
+    "outsideReferences": "Can’t undo: {names} now {count, plural, one {has} other {have}} memories, relatives or an account added since. Remove those first.",
+    "unknownChangeSet": "That isn’t a Tell the wiki change.",
+    "read": {
+      "refused": "Claude declined to read this. Try rewording it, or splitting it up.",
+      "tooLong": "This was too much to read in one go. Split it into smaller parts (a few pages each) and tell the wiki one part at a time.",
+      "unreadable": "Claude’s answer couldn’t be read. Try again.",
+      "failed": "Reading failed ({message}). Try again in a minute.",
+      "fileGone": "The original file couldn’t be found to read again."
+    }
+  },
   "labels": {
     "you": "you"
   }

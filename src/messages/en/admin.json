@@ -1,7 +1,8 @@
 {
   "nav": {
     "reviewQueue": "Review queue",
-    "importSpreadsheet": "Import spreadsheet"
+    "importSpreadsheet": "Import spreadsheet",
+    "tellTheWiki": "Tell the wiki"
   },
   "somethingWentWrong": "Something went wrong.",
   "review": {

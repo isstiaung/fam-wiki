@@ -40,7 +40,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'pnpm dev',
-    env: { PORT: new URL(BASE).port || '3000' },
+    // TELL_WIKI_FIXTURE: Tell the wiki answers with a sample instead of calling Claude (dev only).
+    env: { PORT: new URL(BASE).port || '3000', TELL_WIKI_FIXTURE: '1' },
     reuseExistingServer: true,
     url: BASE,
   },
