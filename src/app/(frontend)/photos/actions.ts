@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache.js'
 import { redirect } from 'next/navigation.js'
 import { getTranslations } from 'next-intl/server'
 
+import { pendingEditByOther } from '@/lib/moderation'
 import { safeReturnTo } from '@/auth/returnTo'
 import { loadPeopleIndex } from '@/lib/family/load'
 import {
@@ -47,6 +48,13 @@ export async function savePhotoTags(input: {
   // Only people in the published tree can be tagged.
   tags.people = (await publishedPeople(viewer, tags.people)).map((p) => String(p.id))
 
+  // Two members re-tagging a live photo: the second would silently replace
+  // the first's pending change, so wait until it's reviewed.
+  const blocked = await pendingEditByOther(viewer.payload, 'entries', doc.id, viewer.user)
+  if (blocked) {
+    const ta = await getTranslations('actions')
+    return { error: ta('pendingByOther', { who: blocked.name || ta('someone') }) }
+  }
   await savePhoto(viewer.payload, viewer, doc, tags)
   const [saved, index] = await Promise.all([
     photoForViewer(viewer.payload, viewer, doc.id),
@@ -123,6 +131,14 @@ export async function setProfilePhoto(formData: FormData) {
   const media = doc?.media?.[0]
   const tagged = (doc?.subjects ?? []).some((s) => String(typeof s === 'object' ? s.id : s) === String(person.id))
   if (!canSeePhoto(viewer, doc) || !media || !tagged) fail(back, t('failed'))
+
+  // As on Edit details: a member mustn't build a draft on top of someone
+  // else's pending edit to this person (it would carry it under their name).
+  const blocked = await pendingEditByOther(viewer.payload, 'people', person.id, viewer.user)
+  if (blocked) {
+    const ta = await getTranslations('actions')
+    fail(back, ta('pendingByOther', { who: blocked.name || ta('someone') }))
+  }
 
   const result = await setPersonPhoto(
     viewer.payload,

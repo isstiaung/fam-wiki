@@ -33,6 +33,8 @@ export const TellSubmissions: CollectionConfig = {
       options: [
         { label: 'Reading', value: 'reading' },
         { label: 'Ready for review', value: 'ready' },
+        // Briefly, while an apply runs: stops a second click applying it twice.
+        { label: 'Applying', value: 'applying' },
         { label: 'Failed', value: 'failed' },
         { label: 'Applied', value: 'applied' },
         { label: 'Undone', value: 'undone' },

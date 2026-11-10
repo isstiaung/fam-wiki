@@ -121,6 +121,14 @@ export async function applyReview(_prev: ApplyState, formData: FormData): Promis
 
   const plan = planTelling(proposal.data, decisions.data, await loadSnapshot(viewer.payload), tLib)
   if (plan.errors.length) return { errors: plan.errors, warnings: plan.warnings }
+  // Claim the submission first, so a double click or a second tab can't apply it twice.
+  const claimed = await viewer.payload.update({
+    collection: 'tell-submissions',
+    where: { and: [{ id: { equals: id } }, { status: { equals: 'ready' } }] },
+    data: { status: 'applying' },
+    overrideAccess: true,
+  })
+  if (!claimed.docs.length) redirect(`/tell/${id}`)
   try {
     const applied = await applyTelling(viewer.payload, plan, viewer.user, tLib, {
       source: typeof submission.source === 'number' ? submission.source : null,
@@ -132,6 +140,8 @@ export async function applyReview(_prev: ApplyState, formData: FormData): Promis
       overrideAccess: true,
     })
   } catch (e) {
+    // applyTelling has already rolled back what it wrote; let the admin try again.
+    await viewer.payload.update({ collection: 'tell-submissions', id, data: { status: 'ready' }, overrideAccess: true })
     return { errors: [e instanceof Error ? e.message : String(e)], warnings: plan.warnings }
   }
   redirect(`/tell/${id}`)

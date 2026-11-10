@@ -19,6 +19,7 @@ import {
   partLength,
   planParts,
   splitForForm,
+  uploadName,
 } from '@/lib/uploadRules'
 import type { User } from '@/payload-types'
 import { t } from './translator'
@@ -125,6 +126,18 @@ const ticket: Ticket = {
   size: 25 * MB,
   expires: Date.now() + 60_000,
 }
+
+describe('thumbnail-shaped names', () => {
+  it('renames an upload that would take a thumbnail’s name', () => {
+    expect(uploadName('wedding-thumb-1a2b3c4d.jpg')).toBe('wedding-photo-1a2b3c4d.jpg')
+    expect(uploadName('WEDDING-THUMB-1A2B3C4D.JPEG')).toBe('WEDDING-photo-1A2B3C4D.JPEG')
+  })
+
+  it('leaves ordinary names alone', () => {
+    expect(uploadName('wedding-thumb.jpg')).toBe('wedding-thumb.jpg')
+    expect(uploadName('thumbs-up-12345678.png')).toBe('thumbs-up-12345678.png')
+  })
+})
 
 describe('tickets', () => {
   it('round-trips for the member who started the upload', () => {

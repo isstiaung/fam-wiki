@@ -28,6 +28,14 @@ export function mimeTypeOf(file: { name: string; type: string }): string {
   return BY_EXTENSION[ext] ?? 'application/octet-stream'
 }
 
+/**
+ * Photo thumbnails are stored as `<photo>-thumb-<8 hex>.jpg` (photos.ts) in
+ * the same R2 folder and files URL space as uploads, and Payload only checks
+ * new names against originals. An upload may not take a thumbnail-shaped
+ * name, or it could overwrite (and later delete) a published thumbnail.
+ */
+export const uploadName = (name: string) => name.replace(/-thumb-([0-9a-f]{8})(\.jpe?g)$/i, '-photo-$1$2')
+
 export const ACCEPTED = /^(image|audio|video)\/|^application\/pdf$/
 
 /** The type without parameters, lower-case ("video/mp4"), as a direct upload stores it. */

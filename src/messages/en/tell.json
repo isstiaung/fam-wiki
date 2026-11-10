@@ -42,7 +42,8 @@
     "ready": "Ready for review",
     "failed": "Failed",
     "applied": "Applied",
-    "undone": "Undone"
+    "undone": "Undone",
+    "applying": "Applying…"
   },
   "submission": {
     "metaTitle": "Review · Tell the wiki",

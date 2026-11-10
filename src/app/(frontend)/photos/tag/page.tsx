@@ -77,7 +77,19 @@ export default async function TagPage({ searchParams }: PageProps<'/photos/tag'>
     viewerGraph(viewer),
     payload.find({
       collection: 'entries',
-      where: { and: [{ type: { equals: 'photo' } }, { place: { exists: true } }] },
+      // Published places, plus the viewer's own drafts: never another member's unreviewed text.
+      where: {
+        and: [
+          { type: { equals: 'photo' } },
+          { place: { exists: true } },
+          {
+            or: [
+              { _status: { equals: 'published' } },
+              ...(viewer.role === 'admin' ? [{ _status: { equals: 'draft' } }] : [{ submittedBy: { equals: viewer.user.id } }]),
+            ],
+          },
+        ],
+      },
       limit: 1000,
       depth: 0,
       select: { place: true },
