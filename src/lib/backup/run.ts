@@ -1,5 +1,6 @@
+import { chunks } from '@/lib/chunks'
 import { recordBatches, type BackupArchive, type RecordItem } from './archive'
-import { chunks, RESTORE_ORDER, type Doc, type MediaFile } from './format'
+import { RESTORE_ORDER, type Doc, type MediaFile } from './format'
 import type { RestoreState } from './restore'
 
 /**

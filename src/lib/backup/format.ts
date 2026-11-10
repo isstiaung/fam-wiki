@@ -5,6 +5,7 @@
 //   versions/<collection>.jsonl   every version of the moderated collections (history and pending drafts)
 //   globals/kinship-terms.json    the family's kinship term overrides
 //   media/<id>/<filename>         each media item's original file from R2
+//   media/<id>/thumbnail/<name>   its thumbnail, when the photo uploader made one
 //
 // Ids are the source site's; a restore creates new records and maps old ids
 // to new ones (see remap.ts). JSON Lines so a large collection can be written
@@ -24,6 +25,7 @@ export const RESTORE_ORDER = [
   'entries',
   'comments',
   'discussion-messages',
+  'tell-submissions',
 ] as const
 export type BackupSlug = (typeof RESTORE_ORDER)[number]
 
@@ -47,7 +49,7 @@ export interface Ref {
   to: BackupSlug
   many?: boolean
   /** The record can't exist without it: skip the record if it can't be mapped. */
-  required?: boolean
+  required?: boolean | ((doc: Record<string, unknown>) => boolean)
 }
 
 /**
@@ -79,7 +81,8 @@ export const REFS: Record<BackupSlug, Ref[]> = {
     { field: 'submittedBy', to: 'users' },
   ],
   entries: [
-    { field: 'subjects', to: 'people', many: true, required: true },
+    // A photo may have nobody tagged yet; a post is always about someone.
+    { field: 'subjects', to: 'people', many: true, required: (doc) => doc.type !== 'photo' },
     { field: 'sourcePerson', to: 'people' },
     { field: 'media', to: 'media', many: true },
     { field: 'submittedBy', to: 'users' },
@@ -92,6 +95,13 @@ export const REFS: Record<BackupSlug, Ref[]> = {
   'discussion-messages': [
     { field: 'person', to: 'people', required: true },
     { field: 'author', to: 'users', required: true },
+  ],
+  // Ids inside `applied` and `proposal` are remapped separately (remapTellSubmission).
+  'tell-submissions': [
+    { field: 'source', to: 'media' },
+    { field: 'about', to: 'people', many: true },
+    { field: 'toldBy', to: 'people' },
+    { field: 'createdBy', to: 'users' },
   ],
 }
 
@@ -114,6 +124,8 @@ export interface MediaFile {
   filename: string
   mimeType: string
   size: number
+  /** The photo's `thumbnail` size (a second R2 object), when it has one. Backups made before thumbnails lack it. */
+  thumbnail?: { path: string; filename: string; size: number }
 }
 
 export interface Manifest {
@@ -133,16 +145,13 @@ export const objectKeyOf = (doc: { prefix?: unknown; _objectKey?: unknown; filen
   [doc.prefix, doc._objectKey, doc.filename].filter((part) => typeof part === 'string' && part).join('/')
 
 export const mediaPath = (id: number | string, filename: string) => `media/${id}/${filename}`
+export const thumbnailPath = (id: number | string, filename: string) => `media/${id}/thumbnail/${filename}`
 
-/**
- * D1 allows at most 100 bound parameters a query, so lists of ids go to
- * `in` queries a slice at a time. Well under 100: Payload binds a
- * relationship's ids twice, and a query has other parameters too.
- */
-export const IN_LIMIT = 40
+/** A thumbnail is written from the browser at upload time; anything this big isn't one. */
+export const MAX_THUMBNAIL_BYTES = 1024 * 1024
 
-export function chunks<T>(items: T[], size = IN_LIMIT): T[][] {
-  const out: T[][] = []
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
-  return out
+/** The thumbnail's name, if it's safe to use as the last part of an R2 key. */
+export function thumbnailFilename(doc: Record<string, unknown>): string | undefined {
+  const name = (doc.sizes as { thumbnail?: { filename?: unknown } } | null | undefined)?.thumbnail?.filename
+  return typeof name === 'string' && name && !name.includes('/') && name !== '..' ? name : undefined
 }

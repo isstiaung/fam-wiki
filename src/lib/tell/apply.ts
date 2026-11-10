@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type { CollectionSlug, Payload, Where } from 'payload'
 
-import { chunks as sharedChunks } from '@/lib/chunks'
+import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId, toFuzzyDate } from '@/lib/family/load'
 import { createAll, removeChangeSet } from '@/lib/import/apply'
 import { pendingChanges } from '@/lib/moderation'
@@ -12,11 +12,6 @@ import { appendParagraphs, type FamilySnapshot, type TellPlan } from './review'
 
 /** Change sets of applied submissions; never `import-`, so the spreadsheet undo leaves them alone. */
 export const TELL_PREFIX = 'tell-'
-
-/** D1 binds at most 100 parameters per query; keep `in` lists under that. */
-const CHUNK = 90
-const chunks = <T>(items: T[]) =>
-  Array.from({ length: Math.ceil(items.length / CHUNK) }, (_, i) => items.slice(i * CHUNK, (i + 1) * CHUNK))
 
 /** Ids of media the feature keeps: submissions' sources. For the orphan cleanup. */
 export async function tellMediaIds(payload: Payload): Promise<number[]> {
@@ -238,7 +233,8 @@ async function outsideReferences(payload: Payload, changeSet: string): Promise<s
     fields: string[],
     ours: (doc: Doc) => boolean = (doc) => doc.changeSet === changeSet,
   ) => {
-    for (const ids of chunks([...names.keys()])) {
+    // Most checks list the chunk twice (parent or child…), so half of D1's budget.
+    for (const ids of chunks([...names.keys()], MAX_IN / 2)) {
       const { docs } = await payload.find({ collection, where: where(ids), pagination: false, depth: 0, overrideAccess: true })
       for (const doc of docs as unknown as Doc[]) {
         if (ours(doc)) continue
@@ -313,7 +309,7 @@ export async function undoTelling(payload: Payload, submission: Pick<TellSubmiss
     overrideAccess: true,
   })
   let comments = 0
-  for (const part of sharedChunks(entries.docs.map((e) => e.id))) {
+  for (const part of chunks(entries.docs.map((e) => e.id))) {
     comments += (await payload.count({ collection: 'comments', where: { entry: { in: part } }, overrideAccess: true })).totalDocs
   }
   if (comments) throw new Error(t('tell.hasComments', { count: comments }))

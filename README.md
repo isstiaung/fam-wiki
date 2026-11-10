@@ -57,7 +57,7 @@ Usage counts against Workers AI's free 10,000 neurons a day (about 200 minutes o
 
 ## Backup and restore
 
-A backup is one zip: every record as JSON (accounts without passwords or sessions), the version history (which includes changes waiting for review), the kinship terms and every file from R2. Restoring recreates all of it in an **empty** site (accounts may exist) with new ids, keeping slugs, dates and pending drafts; it refuses a site that already has people, posts or files, and if anything fails it removes what it added. See docs/spec.md §7a.
+A backup is one zip: every record as JSON (accounts without passwords or sessions, Tell the wiki submissions included), the version history (which includes changes waiting for review), the kinship terms and every file from R2 with its photo thumbnail. Restoring recreates all of it in an **empty** site (accounts may exist) with new ids, keeping slugs, dates and pending drafts (a restored Tell the wiki submission can still be undone); it refuses a site that already has people, posts or files, and if anything fails it removes what it added. See docs/spec.md §7a.
 
 - **From the admin panel**: Admin → Backup & restore. Restoring from there sends the zip in small batches from your browser; keep the tab open.
 - **From the command line** (better for big backups):

@@ -18,10 +18,12 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 
+import { Uint8ArrayWriter } from '@zip.js/zip.js/index-native.js'
 import { createTranslator } from 'next-intl'
 import { getPayload, type Payload } from 'payload'
 
-import { openBackup } from '@/lib/backup/archive'
+import { openBackup, type BackupArchive } from '@/lib/backup/archive'
+import type { MediaFile } from '@/lib/backup/format'
 import {
   finishRestore,
   newRestoreState,
@@ -64,6 +66,12 @@ async function restoringAdmin(payload: Payload) {
   throw new Error('No admin account on the site: set RESTORE_AS=<your Google email>.')
 }
 
+/** The photo's thumbnail from the zip, if the backup has one. */
+async function thumbnailOf(entry: MediaFile, archive: BackupArchive) {
+  const zipped = entry.thumbnail ? archive.file(entry.thumbnail.path) : undefined
+  return zipped ? zipped.getData(new Uint8ArrayWriter()) : undefined
+}
+
 const transport: RestoreTransport = {
   async start() {
     const problem = await restoreProblem(payload, archive.manifest.schema, t)
@@ -88,6 +96,7 @@ const transport: RestoreTransport = {
         },
       },
       state,
+      await thumbnailOf(entry, archive),
     )
   },
   records: (slug, items, state) => restoreRecords(payload, slug, items, state, t),

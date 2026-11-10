@@ -23,6 +23,10 @@ export async function backupSummary(file: string) {
   const media = byId(records.media)
   const filename = (id: unknown) => media.get(String(id))?.filename ?? null
   const comments = byId(records.comments)
+  const users = byId(records.users)
+  const email = (id: unknown) => (id == null ? null : (users.get(String(id))?.email ?? `missing:${id}`))
+  const articles = byId(records.articles)
+  const changed = (c: Row) => [c.collection, c.collection === 'articles' ? slug(articles.get(String(c.id))?.person) : slug(c.id), c.before, c.after]
 
   const files: Record<string, string> = {}
   const zip = new ZipReader(new BlobReader(await fs.openAsBlob(file)))
@@ -43,6 +47,7 @@ export async function backupSummary(file: string) {
         birth: p.birth,
         nicknames: (p.nicknames as Row[] | undefined)?.map((n) => n.name),
         photo: filename(p.photo),
+        changeSet: p.changeSet ?? null,
         createdAt: p.createdAt,
       })),
     ),
@@ -50,13 +55,46 @@ export async function backupSummary(file: string) {
     partnerships: sorted(records.partnerships.map((p: Row) => [slug(p.personA), slug(p.personB), p.endReason, p.start])),
     articles: sorted(records.articles.map((a: Row) => [slug(a.person), a.searchText, a._status])),
     entries: sorted(
-      records.entries.map((e: Row) => [e.body, (e.subjects as unknown[]).map(slug), (e.media as unknown[] | undefined)?.map(filename), e.createdAt]),
+      records.entries.map((e: Row) => [
+        e.type,
+        e.body,
+        e.place ?? null,
+        e._status,
+        (e.subjects as unknown[]).map(slug),
+        (e.media as unknown[] | undefined)?.map(filename),
+        e.createdAt,
+      ]),
     ),
     comments: sorted(
       records.comments.map((c: Row) => [c.body, c.parent ? comments.get(String(c.parent))?.body : null, c.createdAt]),
     ),
     discussion: sorted(records['discussion-messages'].map((m: Row) => [m.body, slug(m.person), m.createdAt])),
-    media: sorted(records.media.map((m: Row) => [m.filename, m.alt, m.mimeType, m.filesize])),
+    media: sorted(
+      records.media.map((m: Row) => {
+        // Without `url`, which depends on the server's address.
+        const { url: _url, ...thumbnail } = ((m.sizes as { thumbnail?: Row } | undefined)?.thumbnail ?? {}) as Row
+        return [m.filename, m.alt, m.mimeType, m.filesize, thumbnail]
+      }),
+    ),
+    // Undo and the review match records by id: compare them by who they are.
+    tell: sorted(
+      records['tell-submissions'].map((s: Row) => {
+        const applied = s.applied as { updated?: Row[] } | null
+        const proposal = s.proposal as { people?: Row[] } | null
+        return {
+          title: s.title,
+          status: s.status,
+          changeSet: s.changeSet ?? null,
+          source: filename(s.source),
+          about: ((s.about as unknown[] | undefined) ?? []).map(slug),
+          toldBy: slug(s.toldBy),
+          createdBy: email(s.createdBy),
+          applied: applied ? { ...applied, updated: applied.updated?.map(changed) } : null,
+          matches: proposal?.people?.map((p) => slug(p.existingId)) ?? null,
+          createdAt: s.createdAt,
+        }
+      }),
+    ),
     // History, including drafts still waiting for review, per record.
     versions: sorted(
       versions.people.map((v) => [slug(v.parent), v.version._status, v.version.occupation ?? null, v.latest, v.createdAt]),

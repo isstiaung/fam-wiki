@@ -1,6 +1,6 @@
 'use client'
 
-import { BlobWriter } from '@zip.js/zip.js/index-native.js'
+import { BlobWriter, Uint8ArrayWriter } from '@zip.js/zip.js/index-native.js'
 import { Banner, Button } from '@payloadcms/ui'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
@@ -8,11 +8,19 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { UploadFailed, uploadDirect } from '@/app/(frontend)/directUpload'
 import { openBackup, type BackupArchive } from '@/lib/backup/archive'
+import { MAX_THUMBNAIL_BYTES } from '@/lib/backup/format'
 import { setMapped } from '@/lib/backup/remap'
 import type { RestoreState } from '@/lib/backup/restore'
 import { runRestore, UndoFailed, type RestoreProgress, type RestoreSummary, type RestoreTransport } from '@/lib/backup/run'
 
 class StepFailed extends Error {}
+
+/** A thumbnail rides along in the JSON step as base64 (it's tens of kilobytes). */
+function toBase64(bytes: Uint8Array) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
 
 async function step<T>(body: Record<string, unknown>): Promise<T> {
   const response = await fetch('/backup/restore', {
@@ -50,7 +58,9 @@ function webTransport(schema: string | null, createAccounts: boolean, skipped: (
       }
       // Remember it at once, so an undo removes it even if the next request fails.
       setMapped(state.ids, 'media', doc.id, id)
-      return (await step<{ state: RestoreState }>({ step: 'media', items: [{ doc, id }], state })).state
+      const thumb = entry.thumbnail && entry.thumbnail.size <= MAX_THUMBNAIL_BYTES ? archive.file(entry.thumbnail.path) : undefined
+      const thumbnail = thumb ? toBase64(await thumb.getData(new Uint8ArrayWriter())) : undefined
+      return (await step<{ state: RestoreState }>({ step: 'media', items: [{ doc, id, thumbnail }], state })).state
     },
     records: async (slug, items, state) => (await step<{ state: RestoreState }>({ step: 'records', slug, items, state })).state,
     finish: async (users, kinship, state) => (await step<{ state: RestoreState }>({ step: 'finish', users, kinship, state })).state,

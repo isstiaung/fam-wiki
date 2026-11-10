@@ -18,7 +18,7 @@ const idOf = (ref: unknown) => (ref && typeof ref === 'object' ? (ref as { id: n
  * the wiki" submission's source, including
  * drafts waiting for review and older versions an admin might restore
  * (pending edits to a published record live only in its versions). A few
- * queries per 90 files rather than per file.
+ * queries per chunk of files rather than per file.
  */
 export async function referencedMedia(payload: Payload, ids: number[]): Promise<Set<number>> {
   const used = new Set<number>()

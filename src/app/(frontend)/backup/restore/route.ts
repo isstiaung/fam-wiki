@@ -15,7 +15,7 @@ import {
   undoRestore,
   type RestoreState,
 } from '@/lib/backup/restore'
-import config from '@/payload.config'
+import config, { mediaBucket } from '@/payload.config'
 import type { User } from '@/payload-types'
 
 /**
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
       case 'users':
         return Response.json(await restoreUsers(payload, body.users as Doc[], state, { createAccounts: body.createAccounts === true }, t))
       case 'media':
-        return Response.json({ state: await restoreMediaDetails(payload, body.items as { doc: Doc; id: number }[], state) })
+        return Response.json({ state: await restoreMediaDetails(payload, mediaBucket, body.items as { doc: Doc; id: number; thumbnail?: string }[], state) })
       case 'records': {
         const slug = body.slug as BackupSlug
         if (!RESTORE_ORDER.includes(slug) || slug === 'users' || slug === 'media') return Response.json({ error: t('backup.badRequest') }, { status: 400 })

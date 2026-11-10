@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,20 +9,27 @@ import { expect, test } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import { saveDraft } from '../../src/lib/moderation.js'
-import config from '../../src/payload.config.js'
+import { storeThumbnail } from '../../src/lib/photos.js'
+import config, { mediaBucket } from '../../src/payload.config.js'
 import { backupSummary } from '../helpers/backupSummary'
 import { ADMIN, BASE, MEMBER, signIn, signedIn } from '../helpers/session'
 
 // Needs the dev seed (`pnpm seed`). Adds a few records of every kind the
-// seed lacks (a file, comments with a reply, discussion, a pending edit and
-// a never-published draft), and removes them afterwards.
+// seed lacks (a file, comments with a reply, discussion, a pending edit, a
+// never-published draft, photos with a thumbnail and an applied Tell the
+// wiki submission), and removes them afterwards.
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const PROBE = 'Backupprobe'
+/** Starts like a JPEG, which is all storeThumbnail checks. */
+const THUMB = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('backup probe thumbnail'), Buffer.from([0xff, 0xd9])])
+const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 async function removeProbe() {
   const payload = await getPayload({ config })
+  await payload.delete({ collection: 'tell-submissions', where: { title: { like: PROBE } } })
+  await payload.delete({ collection: 'entries', where: { place: { like: PROBE } } })
   const people = await payload.find({ collection: 'people', where: { givenName: { like: PROBE } }, pagination: false, depth: 0, draft: true })
   const ids = people.docs.map((p) => p.id)
   if (ids.length) {
@@ -56,6 +63,67 @@ async function addProbe() {
   // Waiting for review: an edit to a live person, and a person never published.
   await saveDraft(payload, 'people', member, { occupation: `${PROBE} pending edit` }, person.id)
   await saveDraft(payload, 'people', member, { givenName: `${PROBE}draft`, gender: 'male' })
+
+  // A tagged photo with a place and a browser-made thumbnail, and one nobody is tagged in yet.
+  const photo = await payload.create({
+    collection: 'media',
+    data: { uploadedBy: member.id },
+    file: { data, mimetype: 'image/png', name: 'backup-probe-photo.png', size: data.length },
+  })
+  expect(await storeThumbnail(payload, mediaBucket, photo, new Uint8Array(THUMB), { width: 4, height: 3 })).toBe(true)
+  await payload.create({
+    collection: 'entries',
+    data: { type: 'photo', subjects: [person.id], media: [photo.id], place: `${PROBE} Madurai`, body: `${PROBE} photo`, submittedBy: member.id, _status: 'published' },
+  })
+  const untagged = await payload.create({
+    collection: 'media',
+    data: { uploadedBy: member.id },
+    file: { data, mimetype: 'image/png', name: 'backup-probe-untagged.png', size: data.length },
+  })
+  await payload.create({
+    collection: 'entries',
+    data: { type: 'photo', subjects: [], media: [untagged.id], place: `${PROBE} untagged`, submittedBy: member.id, _status: 'draft' },
+    draft: true,
+  })
+
+  // An applied Tell the wiki submission: it created one person and changed another.
+  const admin = (await payload.find({ collection: 'users', where: { email: { equals: ADMIN.email } } })).docs[0]
+  const changeSet = `tell-${randomUUID()}`
+  await payload.create({ collection: 'people', data: { givenName: `${PROBE}told`, gender: 'male', changeSet, _status: 'published' } })
+  const subject = await payload.create({
+    collection: 'people',
+    data: { givenName: `${PROBE}subject`, gender: 'female', nativePlace: 'Madurai', _status: 'published' },
+  })
+  const proposed = (ref: string, existingId: number | null) => ({
+    ref,
+    existingId,
+    matchConfidence: existingId ? 'high' : null,
+    matchReason: null as string | null,
+    givenName: ref,
+    familyName: null as string | null,
+    gender: 'female',
+    quote: ref,
+    uncertain: null as string | null,
+  })
+  await payload.create({
+    collection: 'tell-submissions',
+    data: {
+      title: `${PROBE} telling`,
+      status: 'applied',
+      text: `${PROBE} notes`,
+      source: media.id,
+      about: [subject.id],
+      toldBy: person.id,
+      proposal: { summary: 'Notes', people: [proposed('p1', subject.id), proposed('p2', null)], facts: [], parentLinks: [], partnerships: [], stories: [] },
+      changeSet,
+      applied: {
+        changeSet,
+        counts: { people: 1, parentLinks: 0, partnerships: 0, updated: 1, entries: 0, articles: 0 },
+        updated: [{ collection: 'people', id: subject.id, before: { nativePlace: null }, after: { nativePlace: 'Madurai' } }],
+      },
+      createdBy: admin.id,
+    },
+  })
 }
 
 const run = (args: string[], env: Record<string, string>) =>
@@ -99,9 +167,32 @@ test.describe('Backup and restore', () => {
       expect(before.summary.people.join()).toContain(`${PROBE}draft`)
       expect(before.summary.versions.join()).toContain(`${PROBE} pending edit`)
       expect(before.summary.comments.join()).toContain(`${PROBE} reply`)
-      expect(after.summary.files['backup-probe.png']).toBe(createHash('sha256').update(fs.readFileSync(fixture('photo.png'))).digest('hex'))
+      expect(after.summary.files['backup-probe.png']).toBe(sha(fs.readFileSync(fixture('photo.png'))))
       const media = after.records.media.find((m) => m.filename === 'backup-probe.png')!
       expect(media).toMatchObject({ alt: 'A probe photo', extractedText: 'Text Claude read', transcript: 'As heard' })
+
+      // The thumbnail comes back under its own name, next to its photo, with its size details.
+      const photo = after.records.media.find((m) => m.filename === 'backup-probe-photo.png') as unknown as { sizes: { thumbnail: Record<string, unknown> } }
+      expect(photo.sizes.thumbnail).toMatchObject({ mimeType: 'image/jpeg', filesize: THUMB.length, width: 4, height: 3 })
+      expect(photo.sizes.thumbnail.filename).toMatch(/^backup-probe-photo-thumb-[0-9a-f]{8}\.jpg$/)
+      expect(after.summary.files[photo.sizes.thumbnail.filename as string]).toBe(sha(THUMB))
+      expect(after.summary.entries.join()).toContain(`${PROBE} Madurai`)
+      expect(after.summary.entries.join()).toContain(`${PROBE} untagged`)
+
+      // The submission's Undo and matches point at the restored people.
+      const tell = after.summary.tell.map((s) => JSON.parse(s)).find((s) => s.title === `${PROBE} telling`)
+      const subjectSlug = after.records.people.find((p) => p.givenName === `${PROBE}subject`)!.slug
+      expect(tell).toMatchObject({
+        status: 'applied',
+        source: 'backup-probe.png',
+        about: [subjectSlug],
+        createdBy: ADMIN.email,
+        applied: { updated: [['people', subjectSlug, { nativePlace: null }, { nativePlace: 'Madurai' }]] },
+        matches: [subjectSlug, null],
+      })
+      const told = after.records.people.find((p) => p.givenName === `${PROBE}told`)!
+      expect(told.changeSet).toBe(tell.changeSet)
+      expect(tell.changeSet).toMatch(/^tell-/)
 
       // Accounts come across without passwords or sessions.
       const users = before.records.users

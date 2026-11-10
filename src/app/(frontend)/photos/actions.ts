@@ -6,6 +6,7 @@ import { getTranslations } from 'next-intl/server'
 
 import { pendingEditByOther } from '@/lib/moderation'
 import { safeReturnTo } from '@/auth/returnTo'
+import { MAX_IN } from '@/lib/chunks'
 import { loadPeopleIndex } from '@/lib/family/load'
 import {
   canDeletePhoto,
@@ -73,7 +74,7 @@ export async function publishPhotos(ids: number[]): Promise<{ ok: boolean; publi
     collection: 'entries',
     where: {
       and: [
-        { id: { in: (Array.isArray(ids) ? ids : []).map(Number).filter(Number.isInteger).slice(0, 90) } },
+        { id: { in: (Array.isArray(ids) ? ids : []).map(Number).filter(Number.isInteger).slice(0, MAX_IN) } },
         { type: { equals: 'photo' } },
       ],
     },

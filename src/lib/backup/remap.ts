@@ -53,6 +53,7 @@ export function remapRecord(slug: BackupSlug, source: Record<string, unknown>, i
   for (const ref of REFS[slug]) {
     if (options.omit?.includes(ref.field) || !(ref.field in source)) continue
     const value = source[ref.field]
+    const required = typeof ref.required === 'function' ? ref.required(source) : ref.required
     const drop = (old: Value) => result.dropped.push({ field: ref.field, id: String(idOf(old)) })
 
     if (ref.many) {
@@ -64,12 +65,12 @@ export function remapRecord(slug: BackupSlug, source: Record<string, unknown>, i
         else if (!news.includes(id)) news.push(id)
       }
       data[ref.field] = news
-      if (ref.required && !news.length) result.unusable ??= ref.field
+      if (required && !news.length) result.unusable ??= ref.field
       continue
     }
 
     if (value == null) {
-      if (ref.required) result.unusable ??= ref.field
+      if (required) result.unusable ??= ref.field
       data[ref.field] = null
       continue
     }
@@ -77,11 +78,54 @@ export function remapRecord(slug: BackupSlug, source: Record<string, unknown>, i
     if (id === undefined) {
       drop(value)
       if (ref.to === 'users' && options.fallbackUser !== undefined) id = options.fallbackUser
-      else if (ref.required) result.unusable ??= ref.field
+      else if (required) result.unusable ??= ref.field
     }
     data[ref.field] = id ?? null
   }
   return result
+}
+
+/**
+ * The ids a Tell the wiki submission keeps in its JSON, for the new site.
+ * `applied` lists the records it changed, by id, so its Undo can put their
+ * fields back; those ids are remapped like any relationship (people and
+ * articles are restored before submissions), and a change to a record that
+ * wasn't restored is dropped, since there's nothing left to put back. What
+ * it created is found by its `changeSet`, which restored records keep, so
+ * Undo removes exactly those. In `proposal`, a person Claude matched to the
+ * family list (`existingId`) is pointed at the restored person, or becomes
+ * unmatched if they weren't restored, so a submission still waiting for
+ * review never offers to update the wrong person. Returns what was dropped.
+ */
+export function remapTellSubmission(data: Record<string, unknown>, ids: IdMap): { field: string; id: string }[] {
+  const dropped: { field: string; id: string }[] = []
+  const applied = data.applied as { updated?: unknown } | null | undefined
+  if (applied && typeof applied === 'object' && Array.isArray(applied.updated)) {
+    const updated: unknown[] = []
+    for (const change of applied.updated as { collection?: unknown; id?: unknown }[]) {
+      const slug = change?.collection === 'people' || change?.collection === 'articles' ? change.collection : undefined
+      const id = slug ? mapped(ids, slug, change.id) : undefined
+      if (id === undefined) dropped.push({ field: 'applied', id: String(change?.id) })
+      else updated.push({ ...change, id })
+    }
+    data.applied = { ...applied, updated }
+  }
+  const proposal = data.proposal as { people?: unknown } | null | undefined
+  if (proposal && typeof proposal === 'object' && Array.isArray(proposal.people)) {
+    data.proposal = {
+      ...proposal,
+      people: (proposal.people as { existingId?: unknown }[]).map((p) => {
+        if (p?.existingId == null) return p
+        const id = mapped(ids, 'people', p.existingId)
+        if (id === undefined) {
+          dropped.push({ field: 'proposal', id: String(p.existingId) })
+          return { ...p, existingId: null as number | null, matchConfidence: null as string | null }
+        }
+        return { ...p, existingId: id }
+      }),
+    }
+  }
+  return dropped
 }
 
 /**

@@ -8,6 +8,8 @@ import {
   mediaPath,
   objectKeyOf,
   RESTORE_ORDER,
+  thumbnailFilename,
+  thumbnailPath,
   USER_FIELDS,
   type Manifest,
   type MediaFile,
@@ -119,7 +121,10 @@ export async function writeBackup(
   }
 }
 
-/** Each media item's original file, stored uncompressed (photos and video are compressed already). */
+/**
+ * Each media item's original file and its thumbnail, if it has one, stored
+ * uncompressed (photos and video are compressed already).
+ */
 async function addMedia(payload: Payload, bucket: Bucket, zip: ZipWriter<unknown>): Promise<MediaFile[]> {
   const files: MediaFile[] = []
   for (let page = 1, more = true; more; page++) {
@@ -142,13 +147,23 @@ async function addMedia(payload: Payload, bucket: Bucket, zip: ZipWriter<unknown
       }
       const path = mediaPath(doc.id as number, filename)
       await zip.add(path, object.body as ReadableStream, { level: 0, uncompressedSize: object.size })
-      files.push({
+      const file: MediaFile = {
         id: doc.id as number,
         path,
         filename,
         mimeType: (doc.mimeType as string | undefined) ?? 'application/octet-stream',
         size: object.size,
-      })
+      }
+      // The thumbnail sits in the same folder under its own name.
+      const thumbName = thumbnailFilename(doc)
+      const thumb = thumbName ? await bucket.get(objectKeyOf({ ...doc, filename: thumbName })) : null
+      if (thumbName && thumb) {
+        file.thumbnail = { path: thumbnailPath(doc.id as number, thumbName), filename: thumbName, size: thumb.size }
+        await zip.add(file.thumbnail.path, thumb.body as ReadableStream, { level: 0, uncompressedSize: thumb.size })
+      } else if (thumbName) {
+        payload.logger.warn({ media: doc.id, filename: thumbName }, 'Backup: thumbnail missing from R2')
+      }
+      files.push(file)
     }
   }
   return files

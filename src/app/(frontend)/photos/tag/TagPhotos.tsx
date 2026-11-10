@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import React, { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 
+import { chunks } from '@/lib/chunks'
 import type { PhotoView } from '@/lib/photos'
 import { PeoplePicker, type PickerPerson } from '../../PeoplePicker'
 import { deletePhoto, publishPhotos, savePhotoTags } from '../actions'
@@ -43,9 +44,6 @@ const typing = (target: EventTarget | null) =>
 
 /** The shortcuts listed under "Keyboard shortcuts" (photos.tag.keys). */
 const SHORTCUTS = ['next', 'previous', 'save', 'people', 'caption', 'date', 'place', 'repeat', 'suggestion'] as const
-
-/** Publish requests carry at most this many ids. */
-const PUBLISH_CHUNK = 50
 
 /**
  * The tagging screen: every photo in a strip, one at a time in the editor.
@@ -163,8 +161,9 @@ export function TagPhotos({
     startTransition(async () => {
       const ids = waiting.map((p) => p.id)
       let count = 0
-      for (let i = 0; i < ids.length; i += PUBLISH_CHUNK) {
-        count += (await publishPhotos(ids.slice(i, i + PUBLISH_CHUNK))).published
+      // A publish request takes at most MAX_IN ids (one D1 `in` query).
+      for (const part of chunks(ids)) {
+        count += (await publishPhotos(part)).published
       }
       setPhotos((list) => list.map((p) => (ids.includes(p.id) ? { ...p, pending: false } : p)))
       setStatus(t('publishedAll', { count }))

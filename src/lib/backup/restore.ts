@@ -2,12 +2,22 @@ import { randomBytes, randomUUID } from 'node:crypto'
 
 import { createLocalReq, type CollectionSlug, type Payload } from 'payload'
 
+import { chunks, MAX_IN } from '@/lib/chunks'
 import { TRUSTED_IMPORT } from '@/lib/import/apply'
 import type { LibTranslator } from '@/lib/translator'
 import { planParts } from '@/lib/uploadRules'
 import type { RecordItem } from './archive'
-import { chunks, CONTENT, isVersioned, objectKeyOf, type BackupSlug, type Doc, type VersionDoc } from './format'
-import { mapped, remapRecord, setMapped, versionsInOrder, type IdMap } from './remap'
+import {
+  CONTENT,
+  isVersioned,
+  MAX_THUMBNAIL_BYTES,
+  objectKeyOf,
+  thumbnailFilename,
+  type BackupSlug,
+  type Doc,
+  type VersionDoc,
+} from './format'
+import { mapped, remapRecord, remapTellSubmission, setMapped, versionsInOrder, type IdMap } from './remap'
 
 // The server half of a restore. Each function is one step small enough for a
 // single Worker request; scripts/restore.ts calls them directly and the admin
@@ -133,24 +143,59 @@ function mediaData(doc: Doc, state: RestoreState) {
   }
 }
 
+type Bucket = Pick<R2Bucket, 'put' | 'createMultipartUpload'>
+
+/**
+ * Put a photo's thumbnail back next to its file, under the name it had, and
+ * return the `sizes` that describe it (so avatars and galleries find it).
+ * Undefined when the backup has no usable thumbnail for it.
+ */
+export async function restoreThumbnail(
+  bucket: Pick<R2Bucket, 'put'>,
+  item: { prefix?: unknown; _objectKey?: unknown },
+  doc: Doc,
+  bytes: Uint8Array | undefined,
+) {
+  const filename = thumbnailFilename(doc)
+  if (!filename || !bytes?.length || bytes.length > MAX_THUMBNAIL_BYTES) return undefined
+  const thumb = (doc.sizes as { thumbnail: Record<string, unknown> }).thumbnail
+  const mimeType = typeof thumb.mimeType === 'string' ? thumb.mimeType : 'image/jpeg'
+  const dimension = (n: unknown) => (typeof n === 'number' && n > 0 ? n : null)
+  // A Blob, not a Uint8Array: Miniflare's proxy mangles Buffers (cloudflare/workers-sdk#6047).
+  await bucket.put(objectKeyOf({ ...item, filename }), new Blob([bytes as BlobPart]), { httpMetadata: { contentType: mimeType } })
+  return {
+    thumbnail: { filename, mimeType, filesize: bytes.length, width: dimension(thumb.width), height: dimension(thumb.height) },
+  }
+}
+
 /**
  * Media whose files the browser has already uploaded (through /uploads, as
- * the admin): give each item back its metadata and remember its new id.
+ * the admin): give each item back its metadata and thumbnail (sent along as
+ * base64; a thumbnail is small) and remember its new id.
  */
-export async function restoreMediaDetails(payload: Payload, items: { doc: Doc; id: number }[], state: RestoreState) {
-  for (const { doc, id } of items) {
-    await payload.update({ ...write, collection: 'media', id, data: mediaData(doc, state) as never })
+export async function restoreMediaDetails(
+  payload: Payload,
+  bucket: Pick<R2Bucket, 'put'>,
+  items: { doc: Doc; id: number; thumbnail?: string }[],
+  state: RestoreState,
+) {
+  for (const { doc, id, thumbnail } of items) {
+    let sizes
+    if (thumbnail) {
+      const item = await payload.findByID({ collection: 'media', id, depth: 0, overrideAccess: true })
+      sizes = await restoreThumbnail(bucket, item, doc, new Uint8Array(Buffer.from(thumbnail, 'base64')))
+    }
+    await payload.update({ ...write, collection: 'media', id, data: { ...mediaData(doc, state), ...(sizes ? { sizes } : {}) } as never })
     setMapped(state.ids, 'media', doc.id, id)
   }
   return state
 }
 
-type Bucket = Pick<R2Bucket, 'put' | 'createMultipartUpload'>
-
 /**
  * Upload one media file straight to R2 and create its item (scripts/restore.ts).
  * The object goes where a direct upload would (`<objectKey>/<filename>`), so
- * Payload serves and deletes it as usual. Big files go up in parts.
+ * Payload serves and deletes it as usual, thumbnail included. Big files go
+ * up in parts.
  */
 export async function restoreMediaFile(
   payload: Payload,
@@ -158,6 +203,7 @@ export async function restoreMediaFile(
   doc: Doc,
   file: { size: number; read: (onChunk: (chunk: Uint8Array) => Promise<void>) => Promise<void> },
   state: RestoreState,
+  thumbnail?: Uint8Array,
 ) {
   if (mapped(state.ids, 'media', doc.id) !== undefined) return state
   const filename = String(doc.filename)
@@ -203,10 +249,11 @@ export async function restoreMediaFile(
     }
   }
 
+  const sizes = await restoreThumbnail(bucket, { _objectKey: objectKey }, doc, thumbnail)
   const created = await payload.create({
     ...write,
     collection: 'media',
-    data: { ...mediaData(doc, state), filename, filesize: file.size, _objectKey: objectKey } as never,
+    data: { ...mediaData(doc, state), filename, filesize: file.size, _objectKey: objectKey, ...(sizes ? { sizes } : {}) } as never,
     context: { ...context, directUpload: true },
   })
   setMapped(state.ids, 'media', doc.id, created.id)
@@ -230,8 +277,9 @@ export async function restoreRecords(payload: Payload, slug: BackupSlug, items: 
       warn(state, t('backup.recordSkipped', { collection: slug, id: String(doc.id), field: unusable }))
       continue
     }
+    if (slug === 'tell-submissions') dropped.push(...remapTellSubmission(data, state.ids))
     for (const d of dropped) {
-      if (d.field !== 'submittedBy' && d.field !== 'author' && d.field !== 'uploadedBy') {
+      if (!['submittedBy', 'author', 'uploadedBy', 'createdBy'].includes(d.field)) {
         warn(state, t('backup.linkDropped', { collection: slug, id: String(doc.id), field: d.field }))
       }
     }
@@ -303,7 +351,7 @@ export async function finishRestore(
 }
 
 /** Undo deletes in this order: what points at something goes before it. */
-const UNDO_ORDER: BackupSlug[] = ['comments', 'discussion-messages', 'entries', 'articles', 'partnerships', 'parent-links', 'people', 'media']
+const UNDO_ORDER: BackupSlug[] = ['tell-submissions', 'comments', 'discussion-messages', 'entries', 'articles', 'partnerships', 'parent-links', 'people', 'media']
 
 /**
  * Remove what a failed restore created, `budget` records per call (call
@@ -338,8 +386,8 @@ export async function undoRestore(payload: Payload, state: RestoreState, t: LibT
 
 /** Accounts that say they are a restored person would block deleting them. */
 async function unlinkAccounts(payload: Payload, people: number[]) {
-  // Two relationship `in` lists, each bound twice: keep it to 4 × 20 parameters.
-  for (const slice of chunks(people, 20)) {
+  // Two relationship `in` lists in one query: half the usual chunk.
+  for (const slice of chunks(people, MAX_IN / 2)) {
     const users = await payload.find({
       collection: 'users',
       where: { or: [{ person: { in: slice } }, { requestedPerson: { in: slice } }] },
