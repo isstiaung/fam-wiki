@@ -34,26 +34,32 @@ export const ACCEPTED = /^(image|audio|video)\/|^application\/pdf$/
 
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 
-/** Whether any entry or person uses this file. */
+/**
+ * Whether anything uses this file: a post or a person's photo, including
+ * drafts waiting for review and older versions an admin might restore.
+ * Pending edits to a published record live only in its versions.
+ */
 async function inUse(payload: Payload, id: number) {
-  const [entries, people] = await Promise.all([
+  const [entries, people, entryVersions, personVersions] = await Promise.all([
     payload.count({ collection: 'entries', where: { media: { in: [id] } } }),
     payload.count({ collection: 'people', where: { photo: { equals: id } } }),
+    payload.countVersions({ collection: 'entries', where: { 'version.media': { in: [id] } } }),
+    payload.countVersions({ collection: 'people', where: { 'version.photo': { equals: id } } }),
   ])
-  return entries.totalDocs + people.totalDocs > 0
+  return entries.totalDocs + people.totalDocs + entryVersions.totalDocs + personVersions.totalDocs > 0
 }
 
 /**
  * Files shared into the app are uploaded before the post exists; if the
- * member never files it, they'd linger. Each new upload tidies away the
- * uploader's own unattached files older than a day.
+ * member never files them, they'd linger. Removes unattached files older
+ * than a day, for one uploader or everyone, and returns how many went.
  */
-async function removeOrphans(payload: Payload, user: User) {
+export async function removeOrphans(payload: Payload, uploader?: User): Promise<number> {
   const old = await payload.find({
     collection: 'media',
     where: {
       and: [
-        { uploadedBy: { equals: user.id } },
+        ...(uploader ? [{ uploadedBy: { equals: uploader.id } }] : []),
         { createdAt: { less_than: new Date(Date.now() - ORPHAN_AGE_MS).toISOString() } },
       ],
     },
@@ -61,9 +67,13 @@ async function removeOrphans(payload: Payload, user: User) {
     depth: 0,
     select: { createdAt: true },
   })
+  let removed = 0
   for (const m of old.docs) {
-    if (!(await inUse(payload, m.id))) await payload.delete({ collection: 'media', id: m.id })
+    if (await inUse(payload, m.id)) continue
+    await payload.delete({ collection: 'media', id: m.id })
+    removed++
   }
+  return removed
 }
 
 /**

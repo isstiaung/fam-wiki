@@ -64,6 +64,7 @@ export default defineConfig([
     },
   },
   globalIgnores([
+    '.claude/',
     '.next/',
     '.open-next/',
     '.wrangler/',

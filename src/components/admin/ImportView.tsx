@@ -1,7 +1,7 @@
 import type { AdminViewServerProps } from 'payload'
 
 import { DefaultTemplate } from '@payloadcms/next/templates'
-import { Gutter } from '@payloadcms/ui'
+import { Banner, Button, Gutter } from '@payloadcms/ui'
 import { NextIntlClientProvider } from 'next-intl'
 import { getMessages, getTranslations } from 'next-intl/server'
 import React from 'react'
@@ -27,7 +27,7 @@ export async function ImportView({ initPageResult, params, searchParams, user }:
       user={user ?? undefined}
       visibleEntities={initPageResult.visibleEntities}
     >
-      <Gutter>{children}</Gutter>
+      <Gutter className="fw-admin">{children}</Gutter>
     </DefaultTemplate>
   )
 
@@ -43,7 +43,7 @@ export async function ImportView({ initPageResult, params, searchParams, user }:
   return template(
     <>
       <h1>{t('title')}</h1>
-      <p>
+      <p className="fw-lede">
         {t.rich('instructions', {
           people: (chunks) => (
             <a href="/templates/people.csv" download>
@@ -57,26 +57,32 @@ export async function ImportView({ initPageResult, params, searchParams, user }:
           ),
         })}
       </p>
-      {done && <p>{done}</p>}
-      {error && <p style={{ color: 'var(--theme-error-500)' }}>{error}</p>}
+      {done && <Banner type="success">{done}</Banner>}
+      {error && <Banner type="error">{error}</Banner>}
       <NextIntlClientProvider messages={{ admin }}>
         <ImportForm />
       </NextIntlClientProvider>
 
       {imports.length > 0 && (
         <>
-          <h2 style={{ marginTop: 32 }}>{t('pastImports')}</h2>
-          <ul>
-            {imports.map((i) => (
-              <li key={i.changeSet}>
-                {t('pastImport', { when: formatDateTime(i.createdAt), people: i.people })}{' '}
-                <form action={undoImportAction} style={{ display: 'inline' }}>
-                  <input type="hidden" name="changeSet" value={i.changeSet} />
-                  <button type="submit">{t('undo')}</button>
-                </form>
-              </li>
-            ))}
-          </ul>
+          <h2>{t('pastImports')}</h2>
+          <table className="fw-table">
+            <tbody>
+              {imports.map((i) => (
+                <tr key={i.changeSet}>
+                  <td>{t('pastImport', { when: formatDateTime(i.createdAt), people: i.people })}</td>
+                  <td className="fw-actions">
+                    <form action={undoImportAction}>
+                      <input type="hidden" name="changeSet" value={i.changeSet} />
+                      <Button type="submit" buttonStyle="secondary" size="small" margin={false}>
+                        {t('undo')}
+                      </Button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
     </>,

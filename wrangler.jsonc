@@ -1,6 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "main": ".open-next/worker.js",
+  // OpenNext's app plus the nightly cron handler.
+  "main": "custom-worker.ts",
+  // 21:30 UTC is 3am in India: tidy unattached uploads (custom-worker.ts).
+  "triggers": { "crons": ["30 21 * * *"] },
   "name": "family-wiki",
   "compatibility_date": "2025-08-15",
   "compatibility_flags": [
