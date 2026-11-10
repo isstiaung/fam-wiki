@@ -10,11 +10,13 @@ const initial: ImportState = { errors: [], warnings: [] }
 const noSubscribe = () => () => {}
 
 /**
- * Check, then import, without choosing the files twice. React resets a form
- * after a `<form action>` completes, which would clear the file inputs, so we
- * submit through onSubmit and call the action ourselves.
+ * Check, then import, without choosing the files twice. `source` picks the
+ * template spreadsheet's two CSVs or a GEDCOM file from another family tree
+ * app; both become the same import plan. React resets a form after a
+ * `<form action>` completes, which would clear the file inputs, so we submit
+ * through onSubmit and call the action ourselves.
  */
-export function ImportForm() {
+export function ImportForm({ source = 'sheet' }: { source?: 'sheet' | 'gedcom' }) {
   const t = useTranslations('admin.import')
   const [state, action, pending] = useActionState(checkOrImport, initial)
   // Until hydrated, onSubmit isn't attached and a click would do a plain GET.
@@ -29,14 +31,24 @@ export function ImportForm() {
 
   return (
     <form onSubmit={onSubmit} className="fw-import-form">
-      <label className="fw-file">
-        <span>{t('peopleCsv')}</span>
-        <input type="file" name="people" accept=".csv,text/csv" required />
-      </label>
-      <label className="fw-file">
-        <span>{t('partnershipsCsv')}</span>
-        <input type="file" name="partnerships" accept=".csv,text/csv" />
-      </label>
+      <input type="hidden" name="source" value={source} />
+      {source === 'gedcom' ? (
+        <label className="fw-file">
+          <span>{t('gedcomFile')}</span>
+          <input type="file" name="gedcom" accept=".ged,.gedcom,text/plain" required />
+        </label>
+      ) : (
+        <>
+          <label className="fw-file">
+            <span>{t('peopleCsv')}</span>
+            <input type="file" name="people" accept=".csv,text/csv" required />
+          </label>
+          <label className="fw-file">
+            <span>{t('partnershipsCsv')}</span>
+            <input type="file" name="partnerships" accept=".csv,text/csv" />
+          </label>
+        </>
+      )}
       <div className="fw-decide">
         <Button
           type="submit"

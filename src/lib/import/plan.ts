@@ -29,8 +29,10 @@ export interface ImportPerson {
   phone?: string
   email?: string
   occupation?: string
+  education?: string
   nakshatram?: string
   rasi?: string
+  isPlaceholder?: boolean
 }
 
 export interface ImportPlan {
@@ -210,7 +212,13 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
     })
   })
 
-  // Nobody may be their own ancestor (other loops in the graph are fine).
+  checkAncestry(plan, t, (p) => peopleRow(p.row))
+  return plan
+}
+
+/** Nobody may be their own ancestor (other loops in the graph are fine). Shared with the GEDCOM import. */
+export function checkAncestry(plan: ImportPlan, t: LibTranslator, where: (p: ImportPerson) => string) {
+  const keys = new Set(plan.people.map((p) => p.key))
   const graph = buildGraph({
     people: plan.people.map((p) => ({ id: p.key, gender: p.gender })),
     parentLinks: plan.parentLinks
@@ -219,7 +227,6 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
     partnerships: [],
   })
   for (const p of plan.people) {
-    if (isAncestor(graph, p.key, p.key)) plan.errors.push(t('import.ownAncestor', { where: peopleRow(p.row), key: p.key }))
+    if (isAncestor(graph, p.key, p.key)) plan.errors.push(t('import.ownAncestor', { where: where(p), key: p.key }))
   }
-  return plan
 }

@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -8,6 +8,8 @@ import { ADMIN, BASE, signIn } from '../helpers/session'
 
 // Needs the dev seed (`pnpm seed`) for the admin account.
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
+// The spreadsheet form; the GEDCOM form below it has its own Check and Import.
+const sheet = (page: Page) => page.locator('form', { has: page.locator('input[name=people]') })
 
 async function removeImported() {
   const payload = await getPayload({ config })
@@ -35,13 +37,13 @@ test.describe('Spreadsheet import', () => {
 
     await page.locator('input[name=people]').setInputFiles(fixture('import-people.csv'))
     await page.locator('input[name=partnerships]').setInputFiles(fixture('import-partnerships.csv'))
-    await page.getByRole('button', { name: 'Check' }).click()
+    await sheet(page).getByRole('button', { name: 'Check' }).click()
     await expect(page.getByText('Found 3 people, 2 parent links and 1 partnership.')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Import' }).click()
+    await sheet(page).getByRole('button', { name: 'Import' }).click()
     await expect(page.getByText('Imported 3 people, 2 parent links and 1 partnership.')).toBeVisible()
     // Clicking Import again would import a second copy.
-    await expect(page.getByRole('button', { name: 'Import' })).toBeDisabled()
+    await expect(sheet(page).getByRole('button', { name: 'Import' })).toBeDisabled()
 
     // The imported family is live and linked.
     await page.goto(`${BASE}/people`)
@@ -63,8 +65,8 @@ test.describe('Spreadsheet import', () => {
       mimeType: 'text/csv',
       buffer: Buffer.from('key,given_name,father_key\nx,Ex,nobody\n'),
     })
-    await page.getByRole('button', { name: 'Check' }).click()
+    await sheet(page).getByRole('button', { name: 'Check' }).click()
     await expect(page.getByText('People row 2: parent key “nobody” isn’t in the sheet.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Import' })).toBeDisabled()
+    await expect(sheet(page).getByRole('button', { name: 'Import' })).toBeDisabled()
   })
 })

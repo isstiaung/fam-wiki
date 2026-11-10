@@ -154,5 +154,29 @@
   },
   "labels": {
     "you": "you"
+  },
+  "backup": {
+    "notABackup": "That isn’t a family wiki backup (expected the .zip from Backup & restore).",
+    "tooNew": "This backup was made by a newer version of the wiki. Update the site first.",
+    "newerSchema": "This backup comes from a newer version of the wiki than this site. Deploy the latest version first.",
+    "notEmpty": "This site already has content ({list}). A backup can only be restored into an empty site, so nothing was changed.",
+    "accountSkipped": "Account {email} isn’t on this site; their posts and comments are credited to you.",
+    "recordSkipped": "Skipped {collection} {id}: its {field} isn’t in the backup.",
+    "linkDropped": "{collection} {id}: dropped a link ({field}) to something that isn’t in the backup.",
+    "fileMissing": "{file} is listed in the backup but its file is missing.",
+    "undoFailed": "Couldn’t remove everything: {errors}",
+    "onlyAdmins": "Only admins can back up or restore the site.",
+    "badRequest": "That request wasn’t understood."
+  },
+  "gedcom": {
+    "where": "Line {line} ({xref})",
+    "notGedcom": "That doesn’t look like a GEDCOM file (it has no HEAD record).",
+    "noPeople": "The file has no people (INDI records) in it.",
+    "badLines": "Skipped {count, plural, one {# line} other {# lines}} that couldn’t be read (the first is line {line}).",
+    "ansel": "This file uses the old ANSEL character set, so accented letters may come out wrong. Export it as UTF-8 if your app can.",
+    "unreadableDate": "{where}: couldn’t read the date “{value}”, so it was left empty.",
+    "vagueDate": "{where}: the date “{value}” was kept as an approximate year.",
+    "missingPerson": "{where}: points to {xref}, who isn’t in the file.",
+    "samePartners": "{where}: this couple already has a family in the file; their partnership is imported once."
   }
 }

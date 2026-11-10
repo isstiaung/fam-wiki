@@ -68,6 +68,8 @@ export async function createAll(
         phone: p.phone,
         email: p.email,
         occupation: p.occupation,
+        education: p.education,
+        isPlaceholder: p.isPlaceholder,
         nakshatram: p.nakshatram as never,
         rasi: p.rasi as never,
         changeSet,

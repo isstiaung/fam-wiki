@@ -26,7 +26,7 @@ Status: draft (2026-10-25). Everything below is v1 unless marked otherwise.
 | Person fields | Names, nicknames, dates, places, contact and life details, nakshatram, rasi. (Not gotram or kuladeivam.) |
 | Relationship edge cases | Multiple marriages, divorce/separation, adoption, unknown placeholder people are all **recorded in full**. Members get a **neutral view** for now (see §5). |
 | Seeding | Bulk import from a spreadsheet. |
-| Export | Later. Keep the data model and storage layout export-friendly. |
+| Export | Full backup (zip of JSON plus every file) and restore into an empty site, from the admin panel or the command line; GEDCOM 5.5.1 export and import (§7). A static HTML snapshot is later. |
 | Claude API | Read scanned documents and photos (text extraction plus description), and tidy Whisper's transcripts (punctuation, paragraphs, misheard family names). **Claude can't transcribe audio** (it takes text, image and PDF input only), hence Whisper. |
 | Stack | **Payload CMS 3** on Next.js, running on Cloudflare Workers (OpenNext) with D1 and R2. Started from Payload's official `with-cloudflare-d1` template. Payload provides the admin panel, auth, access control, drafts/versions and the media library; we build the family graph, kinship, tree, filing flow and discussion. Requires Node 24. |
 | Budget | Free tiers to start. Expect Workers Paid ($5/mo) early (see §9). |
@@ -214,6 +214,25 @@ At `/tell` an admin pastes notes or WhatsApp messages, adds a scanned document, 
 **Why in the request, not in the background.** On Workers, background work (`waitUntil`) gets 30 seconds after the response, and reading a long document at high effort can take minutes. A Worker request has no wall-clock limit while the browser stays connected, and waiting on Claude uses no CPU time, so the read runs inside the form's request, streaming from the API (so no HTTP timeout cuts a long answer short). The submission is saved first with status "reading"; if the page is closed mid-read it stays that way and can be read again.
 
 **Long inputs.** Up to 60,000 characters of text (about 25 pages), images up to 5 MB and PDFs up to 32 MB. Longer text is refused with a message to split it, and an answer that runs out of room says the same; nothing is silently cut. Off without `ANTHROPIC_API_KEY` (the page says to add it). `TELL_WIKI_FIXTURE=1` answers with a sample about the dev seed family instead of calling Claude, never when `NODE_ENV` is production; the e2e test uses it.
+### GEDCOM import
+- A `.ged` file from another family tree app (Ancestry, MyHeritage, FamilySearch, Gramps) on the same page, through the same check → import → undo: `src/lib/gedcom/import.ts` turns it into the spreadsheet's import plan. GEDCOM 5.5.1, and the parts of 7.0 that are the same.
+- Kept: names (GIVN/SURN or `Given /Surname/`), nicknames (NICK, and extra NAMEs of TYPE aka), sex, birth and death dates, native place (an EVEN of TYPE "Native place", else the birth place), current place (RESI), occupation, education; families become parent links and partnerships (MARR date, DIV or a separation event). Adoptive, step and foster parents from PEDI or the `_FREL`/`_MREL` tags. Nameless people come in as placeholders. Someone born over 110 years ago with no death record is taken to have died.
+- Dates: ABT/CAL/EST become approximate; `BET 1960 AND 1969` becomes the 1960s; other ranges, BEF/AFT and other calendars become an approximate year, with a warning. Unreadable dates are left empty, with a warning.
+- The GEDCOM line format is read and written in `src/lib/gedcom/lines.ts`. The npm parsers either bundle graphlib and lodash and call `createRequire(import.meta.url)` at load (`gedcom`), which would bloat and may break the Worker, or are unmaintained (`parse-gedcom`, `read-gedcom`), and none writes GEDCOM.
+
+## 7a. Getting everything out (backup, restore, GEDCOM)
+
+**Backup** (Admin → Backup & restore, or `pnpm payload run scripts/backup.ts`): one zip, written as a stream (`@zip.js/zip.js`, native CompressionStream, no WebAssembly) so the Worker never holds it in memory:
+- `data/<collection>.jsonl`: every document of every collection. Accounts keep only email, name, role, status, person links and kinship language; never password hashes, salts, sessions, reset tokens or Google ids.
+- `versions/<collection>.jsonl`: the whole version history of people, links, partnerships, articles and entries. This is where drafts waiting for review live, and what the History tab, Recent changes and the review queue read.
+- `globals/kinship-terms.json`, and `media/<id>/<filename>`: every original file from R2, stored uncompressed.
+- `manifest.json`: format version, date, app commit (CLI, or `APP_COMMIT`), the newest migration, counts and the media list.
+
+**Restore** (same page, or `pnpm payload run scripts/restore.ts <zip>`) only into a site with no content yet (accounts may exist), and not from a newer schema. Records are created through Payload (hooks, validation and slugs as usual) in an order where everything a record points at exists already, with old ids mapped to new ones; creation dates are kept (news is dated by them). Each moderated record's versions are then replaced by the original ones, with their dates and authors, so the history, Recent changes and **pending drafts come back as they were** (published records stay published, drafts stay drafts in the review queue). Media files go back into R2 as direct uploads would (`<objectKey>/<filename>`), so Claude and Whisper don't run again; their text comes from the backup. Accounts: matched by email to accounts already on the site; the others are only created when asked (no password, Google sign-in), and their posts are otherwise credited to the restoring admin. If any step fails, everything the restore created is removed again.
+- Workers limits: the admin page reads the zip in the browser and sends it in small steps (`/backup/restore`, about 10 records or 40 versions a request, accounts 20 at a time; files through the direct-upload routes in 10 MiB parts), carrying the old→new id map with each step. `in` queries are sliced to stay under D1's 100 bound parameters.
+- The CLI path does the same steps directly, against local D1/R2, another local folder (`LOCAL_STATE_PATH`) or, with `NODE_ENV=production`, the live D1 and R2 through wrangler's remote bindings: the way to move a large local dataset to the live site (README).
+
+**GEDCOM export** (`/export/gedcom`; linked from the tree page and the admin page): the published tree as GEDCOM 5.5.1. Families are built from partnerships and parent pairs. Members get the neutral view (§5): no hidden relationships and no adoptive/step labels. Living people are names, sex and family links only; admins can ask for their details. Contact details are never exported. Fields GEDCOM lacks use underscore tags other apps ignore (`_NAKSHATRAM`, `_RASI`, `_BIRTHORDER`, `_PLACEHOLDER`).
 
 ---
 
@@ -233,8 +252,9 @@ At `/tell` an admin pastes notes or WhatsApp messages, adds a scanned document, 
 | `/admin/queue` | Pending changes with diffs, approve/reject with a note, bulk approve for imports. |
 | `/admin/changes` | Every change, filterable, with revert. |
 | `/admin/members` | Allowlist, access requests, roles. |
-| `/admin/import` | CSV upload, validation, preview. |
+| `/admin/import` | CSV or GEDCOM upload, validation, preview, undo. |
 | `/tell`, `/tell/[id]` | Tell the wiki (admins): give Claude notes, a document or a voice note; review, apply and undo its proposal. |
+| `/admin/backup` | Download a backup or a GEDCOM file; restore a backup into an empty site. |
 | `/admin/kinship` | Kinship term overrides per language. |
 | `/missing` | **What's missing.** For admins: a completeness summary and every gap across the family (or one branch), nearest generations and best-connected people first, each with a link to fix it: missing birth/death dates, native place, photo, article, memories, parents (below the oldest generation), placeholders, unknown gender, and "Is Mani older or younger than Kumar?" wherever a kinship word in any language hinges on an unknown age. Also warnings: likely duplicates, death before birth, a child born before a birth parent or to a parent under 12, partners who are also recorded as siblings or parent and child, parent-link loops, living people with a death date or over 110. Members get *Help fill in*: the gentle gaps only, for people within two steps of them in their neutral view, and no warnings (those can be sensitive and are admins' to sort out). Computed in one pass over the loaded family (`src/lib/family/gaps.ts`). |
 
@@ -273,6 +293,7 @@ Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wi
 7. ✅ **Wiki UI.** Light, modern wiki look (Noto fonts for every script); main page with *On this day*, *From the archives*, *Featured* and *Recent changes*; person pages with contents, infobox, timeline of memories, categories and "mentioned in"; *Everyone* A–Z, category pages, random person, ⌘K quick search; redesigned forms with searchable people pickers; phone layouts throughout.
 8. ✅ **What's missing** (`/missing`): the pre-rollout to-do list described in §8, with a lighter *Help fill in* version for members. Duplicate detection is a sound-alike name key plus `fastest-levenshtein` among siblings and partners; merging duplicates is still done by hand in the admin panel.
 9. ✅ **Bulk photos.** Upload many photos or a folder with progress, browser-made thumbnails, a keyboard-driven tagging screen (people, caption with Claude's suggestion, fuzzy date, place), per-person *Photos* tab and site-wide *Photos* page with a lightbox, "Set as profile photo"; members' photos go through the review queue as one batch (§7 Bulk photos). Face recognition is out of scope.
+10. ✅ **Backup and GEDCOM.** Full backup (JSON, version history, pending drafts and every file in one zip) and restore into an empty site with ids remapped, in Worker-sized steps from the admin page or from the command line (also how local data moves to the live site); GEDCOM 5.5.1 export with the neutral view and living people's privacy, and GEDCOM import through the spreadsheet import's check → import → undo (§7a). The CLI restore into the live D1/R2 over wrangler's remote bindings hasn't been run against real Cloudflare yet.
 
 ## 11. Risks and spikes to do early
 
@@ -306,5 +327,5 @@ Status as of 2026-11-10: ✅ done · 🔶 partly done · ⬜ not started. The wi
 - **Rollout:** when relatives get invited.
 - **Transcription quality:** Workers AI Whisper is the engine for now. Check it on real family voice notes, especially Kannada, Malayalam and code-mixed speech; an Indic speech-to-text service (Sarvam, Google) can replace it later, since the audio is kept and re-transcribing only rewrites the two transcript fields.
 - **Storage budget** for video. Files are capped at 2 GB (`DIRECT_UPLOAD_MAX` in `src/lib/uploadRules.ts`); raise or lower it once real use shows what R2 costs.
-- **Export format** (later): JSON plus media plus a static HTML snapshot, and GEDCOM.
+- **Static HTML snapshot** (later), next to the backup zip and GEDCOM (§7a).
 - **Notifications:** none in v1. Revisit if people stop coming back.

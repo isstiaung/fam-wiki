@@ -89,6 +89,10 @@ export default buildConfig({
           Component: '/components/admin/ImportView#ImportView',
           path: '/import',
         },
+        backup: {
+          Component: '/components/admin/BackupView#BackupView',
+          path: '/backup',
+        },
       },
     },
   },
@@ -133,6 +137,9 @@ function getCloudflareContextFromWrangler(): Promise<CloudflareContext> {
       getPlatformProxy({
         environment: process.env.CLOUDFLARE_ENV,
         remoteBindings: isProduction,
+        // LOCAL_STATE_PATH points local D1 and R2 at another folder than
+        // .wrangler/state/v3, e.g. a fresh empty site to test a restore on.
+        ...(process.env.LOCAL_STATE_PATH ? { persist: { path: process.env.LOCAL_STATE_PATH } } : {}),
       } satisfies GetPlatformProxyOptions),
   )
 }

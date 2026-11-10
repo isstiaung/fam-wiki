@@ -1,0 +1,65 @@
+import type { NextRequest } from 'next/server.js'
+import { getTranslations } from 'next-intl/server'
+import { getPayload } from 'payload'
+
+import { isAdmin } from '@/access'
+import type { RecordItem } from '@/lib/backup/archive'
+import { RESTORE_ORDER, type BackupSlug, type Doc } from '@/lib/backup/format'
+import {
+  finishRestore,
+  newRestoreState,
+  restoreMediaDetails,
+  restoreProblem,
+  restoreRecords,
+  restoreUsers,
+  undoRestore,
+  type RestoreState,
+} from '@/lib/backup/restore'
+import config from '@/payload.config'
+import type { User } from '@/payload-types'
+
+/**
+ * One step of a restore from the admin page (see src/lib/backup/run.ts):
+ * `{ step, state, ... }` → `{ state, ... }` or `{ error }`. Each step is a
+ * small batch, so a big backup never meets a Worker's limits in one request.
+ * Admins only; JSON only, so another site can't make a browser call it.
+ */
+export async function POST(request: NextRequest) {
+  const payload = await getPayload({ config })
+  const t = await getTranslations('lib')
+  const { user } = await payload.auth({ headers: request.headers })
+  if (!isAdmin(user)) return Response.json({ error: t('backup.onlyAdmins') }, { status: 403 })
+  if (!request.headers.get('content-type')?.startsWith('application/json')) {
+    return Response.json({ error: t('backup.badRequest') }, { status: 415 })
+  }
+  const body = (await request.json()) as Record<string, unknown>
+  const state = body.state as RestoreState
+
+  try {
+    switch (body.step) {
+      case 'start': {
+        const problem = await restoreProblem(payload, (body.schema as string | null) ?? null, t)
+        if (problem) return Response.json({ error: problem }, { status: 409 })
+        return Response.json({ state: newRestoreState((user as User).id) })
+      }
+      case 'users':
+        return Response.json(await restoreUsers(payload, body.users as Doc[], state, { createAccounts: body.createAccounts === true }, t))
+      case 'media':
+        return Response.json({ state: await restoreMediaDetails(payload, body.items as { doc: Doc; id: number }[], state) })
+      case 'records': {
+        const slug = body.slug as BackupSlug
+        if (!RESTORE_ORDER.includes(slug) || slug === 'users' || slug === 'media') return Response.json({ error: t('backup.badRequest') }, { status: 400 })
+        return Response.json({ state: await restoreRecords(payload, slug, body.items as RecordItem[], state, t) })
+      }
+      case 'finish':
+        return Response.json({ state: await finishRestore(payload, body.users as Doc[], body.kinship as never, state) })
+      case 'undo':
+        return Response.json(await undoRestore(payload, state, t))
+      default:
+        return Response.json({ error: t('backup.badRequest') }, { status: 400 })
+    }
+  } catch (error) {
+    payload.logger.error({ err: error, step: body.step }, 'Restore step failed')
+    return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 })
+  }
+}

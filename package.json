@@ -39,6 +39,7 @@
     "@payloadcms/richtext-lexical": "3.92.0",
     "@payloadcms/storage-r2": "3.92.0",
     "@payloadcms/ui": "3.92.0",
+    "@zip.js/zip.js": "2.24.0",
     "cmdk": "1.1.1",
     "cross-env": "^7.0.3",
     "diff": "9",

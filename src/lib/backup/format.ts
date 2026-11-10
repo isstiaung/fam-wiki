@@ -1,0 +1,148 @@
+// The backup archive (a zip):
+//
+//   manifest.json                 format, version, when, app commit, schema, counts, media list
+//   data/<collection>.jsonl       every document, one JSON object per line, ids as stored
+//   versions/<collection>.jsonl   every version of the moderated collections (history and pending drafts)
+//   globals/kinship-terms.json    the family's kinship term overrides
+//   media/<id>/<filename>         each media item's original file from R2
+//
+// Ids are the source site's; a restore creates new records and maps old ids
+// to new ones (see remap.ts). JSON Lines so a large collection can be written
+// and read a page at a time.
+
+export const BACKUP_FORMAT = 'family-wiki-backup'
+export const BACKUP_VERSION = 1
+
+/** Collections in restore order: everything a record points at comes before it. */
+export const RESTORE_ORDER = [
+  'users',
+  'media',
+  'people',
+  'parent-links',
+  'partnerships',
+  'articles',
+  'entries',
+  'comments',
+  'discussion-messages',
+] as const
+export type BackupSlug = (typeof RESTORE_ORDER)[number]
+
+/** Collections that are restored as records with versions (the moderated ones). */
+export const VERSIONED = ['people', 'parent-links', 'partnerships', 'articles', 'entries'] as const
+export type VersionedSlug = (typeof VERSIONED)[number]
+export const isVersioned = (slug: string): slug is VersionedSlug => (VERSIONED as readonly string[]).includes(slug)
+
+/** The content collections a restore needs empty (accounts may already exist). */
+export const CONTENT = RESTORE_ORDER.filter((slug) => slug !== 'users')
+
+/**
+ * Account fields worth keeping. Never password hashes, salts, sessions, reset
+ * tokens or Google ids: restored accounts can't sign in with a password and
+ * match their Google sign-in by email.
+ */
+export const USER_FIELDS = ['id', 'email', 'name', 'role', 'status', 'person', 'requestedPerson', 'kinshipLanguage', 'createdAt'] as const
+
+export interface Ref {
+  field: string
+  to: BackupSlug
+  many?: boolean
+  /** The record can't exist without it: skip the record if it can't be mapped. */
+  required?: boolean
+}
+
+/**
+ * Every relationship field, by collection. Users' `person` links are set at
+ * the end (people come after users), and comments may reply to comments.
+ */
+export const REFS: Record<BackupSlug, Ref[]> = {
+  users: [
+    { field: 'person', to: 'people' },
+    { field: 'requestedPerson', to: 'people' },
+  ],
+  media: [{ field: 'uploadedBy', to: 'users' }],
+  people: [
+    { field: 'photo', to: 'media' },
+    { field: 'submittedBy', to: 'users' },
+  ],
+  'parent-links': [
+    { field: 'parent', to: 'people', required: true },
+    { field: 'child', to: 'people', required: true },
+    { field: 'submittedBy', to: 'users' },
+  ],
+  partnerships: [
+    { field: 'personA', to: 'people', required: true },
+    { field: 'personB', to: 'people', required: true },
+    { field: 'submittedBy', to: 'users' },
+  ],
+  articles: [
+    { field: 'person', to: 'people', required: true },
+    { field: 'submittedBy', to: 'users' },
+  ],
+  entries: [
+    { field: 'subjects', to: 'people', many: true, required: true },
+    { field: 'sourcePerson', to: 'people' },
+    { field: 'media', to: 'media', many: true },
+    { field: 'submittedBy', to: 'users' },
+  ],
+  comments: [
+    { field: 'entry', to: 'entries', required: true },
+    { field: 'author', to: 'users', required: true },
+    { field: 'parent', to: 'comments' },
+  ],
+  'discussion-messages': [
+    { field: 'person', to: 'people', required: true },
+    { field: 'author', to: 'users', required: true },
+  ],
+}
+
+export type Doc = Record<string, unknown> & { id: number | string }
+
+/** One version from Payload's versions table. */
+export interface VersionDoc {
+  id: number | string
+  parent: number | string
+  version: Record<string, unknown>
+  createdAt: string
+  updatedAt: string
+  latest?: boolean | null
+}
+
+export interface MediaFile {
+  id: number | string
+  /** Path of the file inside the archive. */
+  path: string
+  filename: string
+  mimeType: string
+  size: number
+}
+
+export interface Manifest {
+  format: typeof BACKUP_FORMAT
+  version: number
+  createdAt: string
+  /** The app's git commit, when known. */
+  commit: string | null
+  /** The newest database migration the source had run. */
+  schema: string | null
+  counts: Record<string, number>
+  media: MediaFile[]
+}
+
+/** Where a media item's file sits in R2: `[prefix/][_objectKey/]filename`, as @payloadcms/storage-r2 stores it. */
+export const objectKeyOf = (doc: { prefix?: unknown; _objectKey?: unknown; filename?: unknown }) =>
+  [doc.prefix, doc._objectKey, doc.filename].filter((part) => typeof part === 'string' && part).join('/')
+
+export const mediaPath = (id: number | string, filename: string) => `media/${id}/${filename}`
+
+/**
+ * D1 allows at most 100 bound parameters a query, so lists of ids go to
+ * `in` queries a slice at a time. Well under 100: Payload binds a
+ * relationship's ids twice, and a query has other parameters too.
+ */
+export const IN_LIMIT = 40
+
+export function chunks<T>(items: T[], size = IN_LIMIT): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}

@@ -4,7 +4,7 @@ import React from 'react'
 
 const style = { display: 'block', padding: '8px 0', fontWeight: 600 }
 
-/** Links to the custom admin views (review queue, spreadsheet import) and Tell the wiki. */
+/** Links to the custom admin views (review queue, import, backup & restore) and Tell the wiki. */
 export async function AdminNavLinks() {
   const t = await getTranslations('admin.nav')
   return (
@@ -17,6 +17,9 @@ export async function AdminNavLinks() {
       </Link>
       <Link href="/tell" style={style}>
         {t('tellTheWiki')}
+      </Link>
+      <Link href="/admin/backup" style={style}>
+        {t('backup')}
       </Link>
     </>
   )

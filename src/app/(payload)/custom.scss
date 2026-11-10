@@ -1,6 +1,6 @@
 
 
-/* Family Wiki's own admin views: review queue and spreadsheet import. Built
+/* Family Wiki's own admin views: review queue, import, backup and restore. Built
    from Payload's theme variables so they follow its light and dark modes. */
 
 .fw-admin {
@@ -131,5 +131,51 @@
     border-radius: var(--style-radius-m);
     background: var(--theme-elevation-50);
     font-weight: 400;
+  }
+}
+
+/* Backup & restore: one panel per job. */
+.fw-panel {
+  padding: calc(var(--base) * 1.25);
+  margin-bottom: var(--base);
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m);
+
+  h2 {
+    margin-top: 0;
+  }
+
+  .fw-lede {
+    margin-bottom: var(--base);
+  }
+}
+
+.fw-note {
+  margin: calc(var(--base) * 0.75) 0 0;
+}
+
+.fw-wrap {
+  flex-wrap: wrap;
+}
+
+.fw-check {
+  display: flex;
+  gap: calc(var(--base) * 0.5);
+  align-items: flex-start;
+  max-width: 70ch;
+
+  input {
+    margin-top: 3px;
+  }
+}
+
+.fw-progress {
+  display: grid;
+  gap: calc(var(--base) * 0.3);
+
+  progress {
+    width: 100%;
+    height: 10px;
+    accent-color: var(--theme-success-500);
   }
 }
