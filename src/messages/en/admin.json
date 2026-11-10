@@ -1,1 +1,50 @@
-{}
+{
+  "nav": {
+    "reviewQueue": "Review queue",
+    "importSpreadsheet": "Import spreadsheet"
+  },
+  "somethingWentWrong": "Something went wrong.",
+  "review": {
+    "onlyAdmins": "Only admins can review changes.",
+    "title": "Review queue",
+    "intro": "Changes from the family wait here until an admin publishes them. Open one to compare it with the live version (Versions tab) before publishing.",
+    "error": "Couldn’t do that: {error}",
+    "done": "{action, select, publish {Done: published.} other {Done: rejected.}}",
+    "unknownChange": "Unknown change.",
+    "claimsTitle": "“This is me” claims",
+    "claim": "<userLink>{user}</userLink> says they are <personLink>{person}</personLink>",
+    "changesTitle": "Changes",
+    "nothingWaiting": "Nothing waiting. 🎉",
+    "columns": {
+      "what": "What",
+      "change": "Change",
+      "from": "From",
+      "when": "When"
+    },
+    "new": "New",
+    "editCompare": "Edit — compare",
+    "submittedTogether": "{count, plural, one {# change submitted together} other {# changes submitted together}}",
+    "publish": "Publish",
+    "reject": "Reject",
+    "publishAll": "Publish all",
+    "rejectAll": "Reject all"
+  },
+  "import": {
+    "onlyAdmins": "Only admins can import.",
+    "title": "Import from a spreadsheet",
+    "instructions": "Fill in the template in Google Sheets, then use File → Download → CSV for each tab: <people>people.csv</people> and <partnerships>partnerships.csv</partnerships>. Keys only need to be unique within the sheet. Check first; imports go live straight away and can be undone below.",
+    "pastImports": "Past imports",
+    "pastImport": "{when} — {people, plural, one {# person} other {# people}}",
+    "undo": "Undo",
+    "peopleCsv": "People CSV (required)",
+    "partnershipsCsv": "Partnerships CSV (optional)",
+    "check": "Check",
+    "import": "Import",
+    "working": "Working…",
+    "found": "Found {people, plural, one {# person} other {# people}}, {links, plural, one {# parent link} other {# parent links}} and {partnerships, plural, one {# partnership} other {# partnerships}}.",
+    "fixTheseFirst": "Fix these first:",
+    "imported": "Imported {people, plural, one {# person} other {# people}}, {links, plural, one {# parent link} other {# parent links}} and {partnerships, plural, one {# partnership} other {# partnerships}}.",
+    "tooBig": "{file} is over 5 MB.",
+    "removed": "Removed {people, plural, one {# person} other {# people}} and their links."
+  }
+}

@@ -1,17 +1,19 @@
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 const style = { display: 'block', padding: '8px 0', fontWeight: 600 }
 
 /** Links to the custom admin views (review queue, spreadsheet import). */
-export function AdminNavLinks() {
+export async function AdminNavLinks() {
+  const t = await getTranslations('admin.nav')
   return (
     <>
       <Link href="/admin/review" style={style}>
-        Review queue
+        {t('reviewQueue')}
       </Link>
       <Link href="/admin/import" style={style}>
-        Import spreadsheet
+        {t('importSpreadsheet')}
       </Link>
     </>
   )

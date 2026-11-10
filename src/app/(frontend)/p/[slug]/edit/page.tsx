@@ -2,6 +2,7 @@ import { convertLexicalToMarkdown, editorConfigFactory } from '@payloadcms/richt
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import Link from 'next/link'
 import { notFound } from 'next/navigation.js'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
@@ -17,6 +18,7 @@ export default async function EditArticlePage({ params, searchParams }: PageProp
   const query = await searchParams
   const path = `/p/${slug}/edit`
   const viewer = await requireViewer(currentPath(path, query))
+  const t = await getTranslations('editor.edit')
 
   const person = [...(await loadPeopleIndex(viewer.payload)).values()].find((p) => p.slug === slug)
   if (!person) notFound()
@@ -37,15 +39,16 @@ export default async function EditArticlePage({ params, searchParams }: PageProp
 
   return (
     <Shell viewer={viewer} path={currentPath(path, query)}>
-      <nav className="breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/people">Everyone</Link> / <Link href={`/p/${slug}`}>{person.displayName}</Link> / Edit article
+      <nav className="breadcrumbs" aria-label={t('breadcrumb')}>
+        <Link href="/people">{t('everyone')}</Link> / <Link href={`/p/${slug}`}>{person.displayName}</Link> /{' '}
+        {t('editArticle')}
       </nav>
       <h1 className="page-title" style={{ marginBottom: 18 }}>
-        About {person.displayName}
+        {t('title', { name: person.displayName })}
       </h1>
       <Notice error={query.error} />
       {article && article._status !== 'published' && (
-        <p className="notice pending">There’s an edit waiting for review. You’re editing on top of it.</p>
+        <p className="notice pending">{t('pendingEdit')}</p>
       )}
       <ArticleEditorForm personId={person.id} initialMarkdown={markdown} cancelHref={`/p/${slug}`} />
     </Shell>

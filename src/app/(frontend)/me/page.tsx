@@ -1,25 +1,29 @@
 import '../forms.css'
 
+import type { Metadata } from 'next'
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { formatDay } from '@/lib/dates'
 import { loadPeopleIndex, refId } from '@/lib/family/load'
 import { LANGUAGE_NAMES, LANGUAGES } from '@/lib/family/kinship/terms'
-import { pendingChanges } from '@/lib/moderation'
+import { changeTitle, collectionLabel, pendingChanges } from '@/lib/moderation'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { setKinshipLanguage } from '../actions'
 import { Avatar, Notice } from '../components'
 import { Shell } from '../shell/Shell'
 import { claimPerson } from '../treeActions'
 
-export const metadata = { title: 'Your account' }
-
-/** English names alongside the native ones, so everyone can find their language. */
-const IN_ENGLISH: Record<string, string> = { ta: 'Tamil', te: 'Telugu', hi: 'Hindi' }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('account.me')
+  return { title: t('metaTitle') }
+}
 
 export default async function MePage({ searchParams }: PageProps<'/me'>) {
   const query = await searchParams
+  const t = await getTranslations('account.me')
+  const tLib = await getTranslations('lib')
   const viewer = await requireViewer(currentPath('/me', query))
   const [pending, index] = await Promise.all([
     pendingChanges(viewer.payload, { submittedBy: viewer.user.id }),
@@ -27,7 +31,7 @@ export default async function MePage({ searchParams }: PageProps<'/me'>) {
   ])
   const me = viewer.personId ? index.get(viewer.personId) : undefined
   const requested = index.get(refId(viewer.user.requestedPerson) ?? '')
-  const name = viewer.user.name || me?.displayName || 'Your account'
+  const name = viewer.user.name || me?.displayName || t('yourAccount')
 
   return (
     <Shell viewer={viewer} path={currentPath('/me', query)} active="me" narrow>
@@ -36,40 +40,38 @@ export default async function MePage({ searchParams }: PageProps<'/me'>) {
         <div>
           <h1 className="page-title">{name}</h1>
           <p className="muted" style={{ margin: '2px 0 0' }}>
-            {viewer.role === 'admin' ? 'Family admin' : 'Family member'}
+            {viewer.role === 'admin' ? t('familyAdmin') : t('familyMember')}
           </p>
         </div>
       </div>
       <Notice
         error={query.error}
         message={
-          query.saved === '1'
-            ? 'Saved.'
-            : query.claimed === '1'
-              ? 'Thanks! An admin will confirm who you are.'
-              : undefined
+          query.saved === '1' ? t('saved') : query.claimed === '1' ? t('claimed') : undefined
         }
       />
 
       <section className="form-section" style={{ marginTop: 28 }}>
-        <h2>In the family tree</h2>
+        <h2>{t('inTheTree')}</h2>
         {me ? (
           <p style={{ margin: 0 }}>
-            You are <Link href={`/p/${me.slug}`}>{me.displayName}</Link>. Relationship names across the wiki are
-            worked out from here.
+            {t.rich('youAre', {
+              name: me.displayName,
+              link: (chunks) => <Link href={`/p/${me.slug}`}>{chunks}</Link>,
+            })}
           </p>
         ) : requested ? (
           <p className="notice pending" style={{ margin: 0 }}>
-            You said you’re {requested.displayName}. Waiting for an admin to confirm.
+            {t('waitingForConfirmation', { name: requested.displayName })}
           </p>
         ) : (
           <form action={claimPerson} className="stack">
             <label>
-              Find yourself in the tree
-              <span className="hint">Then every page can show how that person is related to you.</span>
+              {t('findYourself')}
+              <span className="hint">{t('findYourselfHint')}</span>
               <select name="person" required defaultValue="">
                 <option value="" disabled>
-                  Choose who you are
+                  {t('chooseWhoYouAre')}
                 </option>
                 {[...index.values()].map((p) => (
                   <option key={p.id} value={p.id}>
@@ -80,10 +82,10 @@ export default async function MePage({ searchParams }: PageProps<'/me'>) {
             </label>
             <div className="form-actions">
               <button type="submit" className="button">
-                This is me
+                {t('thisIsMe')}
               </button>
               <span className="muted small">
-                Not in the tree yet? <Link href="/people/new">Add yourself</Link> as someone’s relative.
+                {t.rich('notInTree', { link: (chunks) => <Link href="/people/new">{chunks}</Link> })}
               </span>
             </div>
           </form>
@@ -91,22 +93,20 @@ export default async function MePage({ searchParams }: PageProps<'/me'>) {
       </section>
 
       <section className="form-section" style={{ marginTop: 36 }}>
-        <h2>Waiting for review</h2>
+        <h2>{t('waitingForReview')}</h2>
         {pending.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
-            Nothing of yours is waiting for an admin.
+            {t('nothingWaiting')}
           </p>
         ) : (
           <>
-            <p className="hint">
-              {pending.length === 1 ? 'One change' : `${pending.length} changes`} you sent, waiting for an admin.
-            </p>
+            <p className="hint">{t('pendingCount', { count: pending.length })}</p>
             <ul className="history">
               {pending.map((c) => (
                 <li key={`${c.collection}-${c.id}`}>
-                  <span className="status">{c.isNew ? 'New' : 'Edit'}</span>
-                  <strong>{c.title}</strong>
-                  <span className="muted">{c.collectionLabel}</span>
+                  <span className="status">{c.isNew ? t('statusNew') : t('statusEdit')}</span>
+                  <strong>{changeTitle(c, tLib)}</strong>
+                  <span className="muted">{collectionLabel(c.collection, tLib)}</span>
                   <time className="muted small" dateTime={c.updatedAt} style={{ marginLeft: 'auto' }}>
                     {formatDay(c.updatedAt)}
                   </time>
@@ -118,21 +118,24 @@ export default async function MePage({ searchParams }: PageProps<'/me'>) {
       </section>
 
       <section className="form-section" style={{ marginTop: 36 }}>
-        <h2>Relationship names</h2>
+        <h2>{t('relationshipNames')}</h2>
         <form action={setKinshipLanguage} className="stack">
           <label>
-            Show how people are related to me in
+            {t('showRelationshipsIn')}
             <select name="language" defaultValue={viewer.user.kinshipLanguage ?? 'en'}>
               {LANGUAGES.map((lang) => (
                 <option key={lang} value={lang}>
-                  {IN_ENGLISH[lang] ? `${LANGUAGE_NAMES[lang]} (${IN_ENGLISH[lang]})` : LANGUAGE_NAMES[lang]}
+                  {/* English names alongside the native ones, so everyone can find their language. */}
+                  {lang === 'en'
+                    ? LANGUAGE_NAMES[lang]
+                    : t('languageOption', { native: LANGUAGE_NAMES[lang], english: t(`inEnglish.${lang}`) })}
                 </option>
               ))}
             </select>
           </label>
           <div>
             <button type="submit" className="button">
-              Save
+              {t('save')}
             </button>
           </div>
         </form>

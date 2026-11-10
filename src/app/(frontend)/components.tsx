@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
 import React from 'react'
 
 import type { KinshipLabel, KinshipResult } from '@/lib/family/kinship'
@@ -45,11 +46,12 @@ export function Avatar({
 
 /** "Your மாமா Maama", with the turmeric marker; also any other ways they're related. */
 export function KinshipBadge({ result, showKey = false }: { result: KinshipResult; showKey?: boolean }) {
+  const t = useTranslations('person.kinship')
   if (result.self) {
     return (
       <div className="kinship">
         <span className="kinship-term">
-          <strong>This is you</strong>
+          <strong>{t('self')}</strong>
         </span>
       </div>
     )
@@ -58,14 +60,14 @@ export function KinshipBadge({ result, showKey = false }: { result: KinshipResul
   return (
     <div className="kinship">
       <span className="kinship-term">
-        Your <strong>{result.primary.native}</strong>
+        {t.rich('your', { term: result.primary.native, strong: (chunks) => <strong>{chunks}</strong> })}
         {result.primary.latin && <small>{result.primary.latin}</small>}
       </span>
       {result.also.length > 0 && (
-        <span className="kinship-also">and your {result.also.map(termText).join(', ')}</span>
+        <span className="kinship-also">{t('also', { terms: result.also.map(termText).join(', ') })}</span>
       )}
       {/* Admins can override any term in Admin → Kinship terms using this key. */}
-      {showKey && <span className="kinship-key">Term key: {result.primary.key}</span>}
+      {showKey && <span className="kinship-key">{t('termKey', { key: result.primary.key })}</span>}
     </div>
   )
 }
@@ -79,10 +81,11 @@ export function PersonList({
   labels: Map<string, string>
   language?: string
 }) {
+  const tLib = useTranslations('lib')
   return (
     <ul className="people">
       {people.map((p) => {
-        const lifespan = formatLifespan(p.birth, p.death, p.isLiving)
+        const lifespan = formatLifespan(p.birth, p.death, p.isLiving, tLib)
         const meta = [p.nicknames.join(', '), lifespan].filter(Boolean)
         return (
           <li key={p.id}>

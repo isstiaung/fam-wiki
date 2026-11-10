@@ -1,5 +1,6 @@
 import { PenLine, UserPlus } from 'lucide-react'
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
 import React from 'react'
 
 import { formatLifespan } from '@/lib/family/format'
@@ -8,22 +9,30 @@ import type { PersonPageData } from './data'
 
 export type PersonTab = 'article' | 'talk' | 'history'
 
+const ageLink = (slug: string) =>
+  function AgeLink(chunks: React.ReactNode) {
+    return <Link href={`/p/${slug}/details`}>{chunks}</Link>
+  }
+
 /** Title, relationship to you, actions and tabs — shared by every tab of a person's page. */
 export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonTab }) {
+  const t = useTranslations('person.header')
+  const tLib = useTranslations('lib')
   const { person, base, viewer, kinshipTo, talkCount, index } = data
   const relation = kinshipTo(person.id)
   const ageUnknown = relation.primary?.ageUnknown
   const unsure = ageUnknown && index.get(ageUnknown.person)
-  const than = ageUnknown && (ageUnknown.than === viewer.personId ? 'you' : index.get(ageUnknown.than)?.displayName)
-  const lifespan = formatLifespan(person.birth, person.death, person.isLiving)
-  const subtitle = [person.nicknames.length ? `Known as ${person.nicknames.join(', ')}` : '', lifespan]
+  const thanYou = !!ageUnknown && ageUnknown.than === viewer.personId
+  const than = ageUnknown && !thanYou ? index.get(ageUnknown.than)?.displayName : undefined
+  const lifespan = formatLifespan(person.birth, person.death, person.isLiving, tLib)
+  const subtitle = [person.nicknames.length ? t('knownAs', { names: person.nicknames.join(', ') }) : '', lifespan]
     .filter(Boolean)
     .join('. ')
 
   return (
     <header>
-      <nav className="breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/people">Everyone</Link> / {person.displayName}
+      <nav className="breadcrumbs" aria-label={t('breadcrumb')}>
+        <Link href="/people">{t('everyone')}</Link> / {person.displayName}
       </nav>
       <div className="person-header">
         <Avatar name={person.displayName} photoUrl={person.photoUrl} />
@@ -31,12 +40,12 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
           <h1 className="page-title">{person.displayName}</h1>
           {subtitle && <p className="muted" style={{ margin: '2px 0 0' }}>{subtitle}</p>}
           <KinshipBadge result={relation} showKey={viewer.role === 'admin'} />
-          {unsure && than && (
+          {unsure && (thanYou || than) && (
             // The word depends on who is older, e.g. periyappa or chithappa.
             <p className="kinship-hint">
-              Older or younger than {than}?{' '}
-              <Link href={`/p/${unsure.slug}/details`}>Add {unsure.displayName}’s birth year</Link> to show the right
-              word.
+              {than
+                ? t.rich('ageHintOther', { than, name: unsure.displayName, link: ageLink(unsure.slug) })
+                : t.rich('ageHintYou', { name: unsure.displayName, link: ageLink(unsure.slug) })}
             </p>
           )}
         </div>
@@ -44,26 +53,26 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
       <div className="page-actions">
         <Link className="button" href={`/add?person=${person.id}`}>
           <PenLine aria-hidden="true" />
-          Add a memory or news
+          {t('addMemoryOrNews')}
         </Link>
         <Link className="button secondary" href={`/people/new?relative=${person.id}`}>
           <UserPlus aria-hidden="true" />
-          Add a relative
+          {t('addRelative')}
         </Link>
       </div>
-      <nav className="tabs" aria-label="Page">
+      <nav className="tabs" aria-label={t('tabsLabel')}>
         <Link href={base} aria-current={tab === 'article' ? 'page' : undefined}>
-          Article
+          {t('tabs.article')}
         </Link>
         <Link href={`${base}/talk`} aria-current={tab === 'talk' ? 'page' : undefined}>
-          Talk {talkCount > 0 && <span className="count">{talkCount}</span>}
+          {t('tabs.talk')} {talkCount > 0 && <span className="count">{talkCount}</span>}
         </Link>
         <Link href={`${base}/history`} aria-current={tab === 'history' ? 'page' : undefined}>
-          History
+          {t('tabs.history')}
         </Link>
-        <Link href={`${base}/edit`}>Edit article</Link>
-        <Link href={`${base}/details`}>Edit details</Link>
-        <Link href={`/tree?main=${person.id}`}>See in the tree</Link>
+        <Link href={`${base}/edit`}>{t('tabs.editArticle')}</Link>
+        <Link href={`${base}/details`}>{t('tabs.editDetails')}</Link>
+        <Link href={`/tree?main=${person.id}`}>{t('tabs.seeInTree')}</Link>
       </nav>
     </header>
   )

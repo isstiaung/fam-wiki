@@ -4,6 +4,7 @@ import { buildGraph, isAncestor } from '@/lib/family/graph'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { NAKSHATRA_OPTIONS, optionValue, RASI_OPTIONS } from '@/lib/family/traditional'
 import type { FuzzyDate, Gender, ParentKind, PartnershipEnd } from '@/lib/family/types'
+import type { LibTranslator } from '@/lib/translator'
 
 /**
  * Spreadsheet import (docs/spec.md §7). Two CSVs exported from the template
@@ -55,8 +56,9 @@ const PEOPLE_COLUMNS = [
 const PARTNERSHIP_COLUMNS = ['person_key', 'partner_key', 'order', 'start_date', 'end_date', 'end_reason']
 
 type Row = Record<string, string>
+type Sheet = 'people' | 'partnerships'
 
-function parse(text: string, label: string, expected: string[], plan: ImportPlan): Row[] {
+function parse(text: string, sheet: Sheet, expected: string[], plan: ImportPlan, t: LibTranslator): Row[] {
   if (!text.trim()) return []
   const result = Papa.parse<Row>(text.replace(/^﻿/, ''), {
     header: true,
@@ -66,10 +68,15 @@ function parse(text: string, label: string, expected: string[], plan: ImportPlan
     transformHeader: (h) => h.trim().toLowerCase().replace(/\s+/g, '_'),
     transform: (v) => v.trim(),
   })
-  for (const e of result.errors) plan.errors.push(`${label} row ${(e.row ?? 0) + 2}: ${e.message}`)
+  for (const e of result.errors) {
+    const where = t('import.where', { sheet, row: String((e.row ?? 0) + 2) })
+    plan.errors.push(t('import.parseError', { where, message: e.message }))
+  }
   const headers = result.meta.fields ?? []
   const unknown = headers.filter((h) => h && !expected.includes(h))
-  if (unknown.length) plan.warnings.push(`${label}: ignoring unknown columns ${unknown.join(', ')}.`)
+  if (unknown.length) {
+    plan.warnings.push(t('import.unknownColumns', { sheet: t('import.sheet', { sheet }), columns: unknown.join(', ') }))
+  }
   return result.data
 }
 
@@ -82,15 +89,18 @@ const yes = (v: string) => ['y', 'yes', 'true', '1'].includes(v.toLowerCase())
 const no = (v: string) => ['n', 'no', 'false', '0'].includes(v.toLowerCase())
 const optional = (v: string | undefined) => (v ? v : undefined)
 
-export function planImport(peopleCsv: string, partnershipsCsv = ''): ImportPlan {
+/** Problems are reported in the reader's language, so `t` is the 'lib' translator. */
+export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv = ''): ImportPlan {
   const plan: ImportPlan = { people: [], parentLinks: [], partnerships: [], errors: [], warnings: [] }
-  const rows = parse(peopleCsv, 'People', PEOPLE_COLUMNS, plan)
-  if (!rows.length) plan.errors.push('People: no rows found.')
+  // Row numbers go in as text: as numbers they'd be formatted "1,234".
+  const peopleRow = (row: number) => t('import.where', { sheet: 'people', row: String(row) })
+  const rows = parse(peopleCsv, 'people', PEOPLE_COLUMNS, plan, t)
+  if (!rows.length) plan.errors.push(t('import.noPeople'))
 
   const date = (value: string, where: string) => {
     const d = parseFuzzyDateInput(value)
     if (d === 'invalid') {
-      plan.errors.push(`${where}: “${value}” isn’t a date (use 1968, 1968-04, 1960s or c. 1968).`)
+      plan.errors.push(t('import.badDate', { where, value }))
       return null
     }
     return d
@@ -100,27 +110,27 @@ export function planImport(peopleCsv: string, partnershipsCsv = ''): ImportPlan 
     if (!value) return undefined
     const v = optionValue(value)
     if (options.some((o) => o.value === v)) return v
-    plan.errors.push(`${where}: “${value}” isn’t a ${column} we know.`)
+    plan.errors.push(t('import.unknownOption', { where, value, column }))
     return undefined
   }
 
   rows.forEach((r, i) => {
     const row = i + 2 // header is row 1
-    const where = `People row ${row}`
+    const where = peopleRow(row)
     const key = r.key
-    if (!key) return plan.errors.push(`${where}: missing key.`)
-    if (plan.people.some((p) => p.key === key)) return plan.errors.push(`${where}: duplicate key “${key}”.`)
-    if (!r.given_name) plan.errors.push(`${where}: missing given_name.`)
+    if (!key) return plan.errors.push(t('import.missingKey', { where }))
+    if (plan.people.some((p) => p.key === key)) return plan.errors.push(t('import.duplicateKey', { where, key }))
+    if (!r.given_name) plan.errors.push(t('import.missingGivenName', { where }))
 
     const gender = GENDERS[(r.gender ?? '').toLowerCase()]
-    if (!gender) plan.errors.push(`${where}: gender must be M, F or empty.`)
+    if (!gender) plan.errors.push(t('import.badGender', { where }))
     const birthOrder = r.birth_order ? Number(r.birth_order) : undefined
     if (birthOrder !== undefined && !(Number.isInteger(birthOrder) && birthOrder >= 1)) {
-      plan.errors.push(`${where}: birth_order must be 1, 2, 3…`)
+      plan.errors.push(t('import.badBirthOrder', { where }))
     }
     const death = date(r.death_date ?? '', where)
     const living = r.is_living ?? ''
-    if (living && !yes(living) && !no(living)) plan.errors.push(`${where}: is_living must be yes or no.`)
+    if (living && !yes(living) && !no(living)) plan.errors.push(t('import.badIsLiving', { where }))
 
     plan.people.push({
       key,
@@ -145,9 +155,9 @@ export function planImport(peopleCsv: string, partnershipsCsv = ''): ImportPlan 
     })
 
     const kind = (r.parent_kind || 'biological').toLowerCase() as ParentKind
-    if (!KINDS.includes(kind)) plan.errors.push(`${where}: parent_kind must be ${KINDS.join(', ')}.`)
+    if (!KINDS.includes(kind)) plan.errors.push(t('import.badParentKind', { where, kinds: KINDS.join(', ') }))
     if (r.father_key && r.father_key === r.mother_key) {
-      plan.errors.push(`${where}: father_key and mother_key are the same person.`)
+      plan.errors.push(t('import.sameParents', { where }))
     }
     for (const parentKey of new Set([r.father_key, r.mother_key].filter(Boolean))) {
       plan.parentLinks.push({ parentKey, childKey: key, kind })
@@ -159,23 +169,27 @@ export function planImport(peopleCsv: string, partnershipsCsv = ''): ImportPlan 
   for (const link of plan.parentLinks) {
     const child = byKey.get(link.childKey)!
     if (!keys.has(link.parentKey)) {
-      plan.errors.push(`People row ${child.row}: parent key “${link.parentKey}” isn’t in the sheet.`)
+      plan.errors.push(t('import.unknownParent', { where: peopleRow(child.row), key: link.parentKey }))
     } else if (link.parentKey === link.childKey) {
-      plan.errors.push(`People row ${child.row}: someone can’t be their own parent.`)
+      plan.errors.push(t('import.ownParent', { where: peopleRow(child.row) }))
     }
   }
 
   const seenPairs = new Set<string>()
-  parse(partnershipsCsv, 'Partnerships', PARTNERSHIP_COLUMNS, plan).forEach((r, i) => {
-    const where = `Partnerships row ${i + 2}`
-    if (!keys.has(r.person_key)) return plan.errors.push(`${where}: person_key “${r.person_key}” isn’t in the People sheet.`)
-    if (!keys.has(r.partner_key)) return plan.errors.push(`${where}: partner_key “${r.partner_key}” isn’t in the People sheet.`)
-    if (r.person_key === r.partner_key) return plan.errors.push(`${where}: someone can’t partner themselves.`)
+  parse(partnershipsCsv, 'partnerships', PARTNERSHIP_COLUMNS, plan, t).forEach((r, i) => {
+    const where = t('import.where', { sheet: 'partnerships', row: String(i + 2) })
+    if (!keys.has(r.person_key)) return plan.errors.push(t('import.unknownPerson', { where, key: r.person_key }))
+    if (!keys.has(r.partner_key)) return plan.errors.push(t('import.unknownPartner', { where, key: r.partner_key }))
+    if (r.person_key === r.partner_key) return plan.errors.push(t('import.selfPartner', { where }))
     const pair = [r.person_key, r.partner_key].sort().join('|')
-    if (seenPairs.has(pair)) return plan.errors.push(`${where}: ${r.person_key} and ${r.partner_key} are already partners in this sheet.`)
+    if (seenPairs.has(pair)) {
+      return plan.errors.push(t('import.alreadyPartners', { where, a: r.person_key, b: r.partner_key }))
+    }
     seenPairs.add(pair)
     const endReason = optional(r.end_reason?.toLowerCase()) as PartnershipEnd | undefined
-    if (endReason && !ENDS.includes(endReason)) plan.errors.push(`${where}: end_reason must be ${ENDS.join(', ')} or empty.`)
+    if (endReason && !ENDS.includes(endReason)) {
+      plan.errors.push(t('import.badEndReason', { where, reasons: ENDS.join(', ') }))
+    }
     const order = r.order ? Number(r.order) : undefined
     plan.partnerships.push({
       aKey: r.person_key,
@@ -196,7 +210,7 @@ export function planImport(peopleCsv: string, partnershipsCsv = ''): ImportPlan 
     partnerships: [],
   })
   for (const p of plan.people) {
-    if (isAncestor(graph, p.key, p.key)) plan.errors.push(`People row ${p.row}: “${p.key}” would be their own ancestor.`)
+    if (isAncestor(graph, p.key, p.key)) plan.errors.push(t('import.ownAncestor', { where: peopleRow(p.row), key: p.key }))
   }
   return plan
 }

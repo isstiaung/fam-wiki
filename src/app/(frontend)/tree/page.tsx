@@ -1,4 +1,6 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { toChartData } from '@/lib/family/chart'
@@ -10,7 +12,10 @@ import { currentPath, requireViewer } from '@/lib/viewer'
 import { Shell } from '../shell/Shell'
 import { FamilyTree } from './FamilyTree'
 
-export const metadata = { title: 'Family tree' }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('tree')
+  return { title: t('title') }
+}
 
 export default async function TreePage({ searchParams }: PageProps<'/tree'>) {
   const query = await searchParams
@@ -32,31 +37,39 @@ export default async function TreePage({ searchParams }: PageProps<'/tree'>) {
     index.keys().next().value
   const main = mainId ? index.get(mainId) : undefined
 
-  const labels = shortLabels(viewer, graph, index.keys())
+  const labels = shortLabels(viewer, graph, index.keys(), await getTranslations('lib'))
   const names = new Map([...index.values()].map((p) => [p.id, p.displayName]))
+  const t = await getTranslations('tree')
 
   return (
     <Shell viewer={viewer} path={currentPath('/tree', query)} active="tree">
-      <h1 className="page-title">Family tree</h1>
+      <h1 className="page-title">{t('title')}</h1>
       {main ? (
         <>
           <p className="lede tree-lede">
-            Centred on <Link href={`/p/${main.slug}`}>{main.displayName}</Link>. Click anyone to centre on them.
+            {t.rich('centredOn', {
+              name: main.displayName,
+              link: (chunks) => <Link href={`/p/${main.slug}`}>{chunks}</Link>,
+            })}
             {viewer.personId && main.id !== viewer.personId && (
               <>
                 {' '}
-                <Link href={`/tree?main=${viewer.personId}&lang=${viewer.language}`}>Back to you</Link>.
+                {t.rich('backToYou', {
+                  link: (chunks) => <Link href={`/tree?main=${viewer.personId}&lang=${viewer.language}`}>{chunks}</Link>,
+                })}
               </>
             )}
           </p>
-          <FamilyTree data={toChartData(visible, names, labels)} mainId={main.id} lang={viewer.language} />
-          <p className="small muted tree-note">
-            The same people can appear twice in the tree. The small toggle on a card
-            shows or hides the repeated branch.
-          </p>
+          <FamilyTree
+            data={toChartData(visible, names, labels)}
+            mainId={main.id}
+            selfId={viewer.personId}
+            lang={viewer.language}
+          />
+          <p className="small muted tree-note">{t('repeatedBranchNote')}</p>
         </>
       ) : (
-        <p className="empty">Nobody is in the tree yet.</p>
+        <p className="empty">{t('empty')}</p>
       )}
     </Shell>
   )

@@ -1,4 +1,6 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { formatFuzzyDate } from '@/lib/family/format'
@@ -7,13 +9,9 @@ import { currentPath, requireViewer } from '@/lib/viewer'
 import { Avatar } from '../components'
 import { Shell } from '../shell/Shell'
 
-export const metadata = { title: 'Search' }
-
-const KIND: Record<string, string> = {
-  memory: 'Memory',
-  news: 'News',
-  article: 'Article',
-  file: 'In a file',
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('browse')
+  return { title: t('search.title') }
 }
 
 export default async function SearchPage({ searchParams }: PageProps<'/search'>) {
@@ -22,35 +20,37 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
   const viewer = await requireViewer(path, typeof query.lang === 'string' ? query.lang : undefined)
   const q = typeof query.q === 'string' ? query.q : ''
   const results = await search(viewer.payload, q)
+  const t = await getTranslations('browse.search')
+  const tLib = await getTranslations('lib')
 
   return (
     <Shell viewer={viewer} path={path} active="search" narrow>
-      <h1 className="page-title">Search</h1>
-      <p className="lede">Names and nicknames, stories, articles, and text read from photos and documents.</p>
+      <h1 className="page-title">{t('title')}</h1>
+      <p className="lede">{t('lede')}</p>
       <form action="/search" className="search-form" role="search">
         <input
           name="q"
           defaultValue={q}
-          placeholder="A name, nickname, place or story"
-          aria-label="Search the family"
+          placeholder={t('placeholder')}
+          aria-label={t('label')}
           autoFocus
         />
         <button type="submit" className="button">
-          Search
+          {t('submit')}
         </button>
       </form>
-      {q.trim().length === 1 && <p className="muted small">Type at least two letters.</p>}
+      {q.trim().length === 1 && <p className="muted small">{t('tooShort')}</p>}
 
       {results.query.length >= 2 && (
         <>
-          <h2 className="section-title">People ({results.people.length})</h2>
+          <h2 className="section-title">{t('people', { count: results.people.length })}</h2>
           {results.people.length === 0 ? (
-            <p className="muted">Nobody by that name.</p>
+            <p className="muted">{t('nobody')}</p>
           ) : (
             <ul className="people">
               {results.people.map((p) => {
-                const born = formatFuzzyDate(p.birth)
-                const meta = [p.nicknames.join(', '), born && `born ${born}`].filter(Boolean)
+                const born = formatFuzzyDate(p.birth, tLib)
+                const meta = [p.nicknames.join(', '), born && t('born', { date: born })].filter(Boolean)
                 return (
                   <li key={p.id}>
                     <Link href={`/p/${p.slug}`}>
@@ -66,16 +66,14 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
             </ul>
           )}
 
-          <h2 className="section-title">Stories and files ({results.text.length})</h2>
+          <h2 className="section-title">{t('stories', { count: results.text.length })}</h2>
           {results.text.length === 0 ? (
-            <p className="muted">No stories mention that.</p>
+            <p className="muted">{t('noStories')}</p>
           ) : (
             <ul className="search-hits">
               {results.text.map((hit, i) => (
                 <li key={i}>
-                  <p className="muted small">
-                    {KIND[hit.kind]}: {hit.title}
-                  </p>
+                  <p className="muted small">{t('hitSource', { kind: hit.kind, title: hit.title })}</p>
                   <p>{hit.snippet}</p>
                   <p className="small">
                     {hit.people.map((p, j) => (

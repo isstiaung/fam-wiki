@@ -1,1 +1,18 @@
-{}
+{
+  "chooseSubjects": "Choose who this is about.",
+  "addWordsOrFile": "Add some words or a file.",
+  "memoryDateFormat": "Write the date like 1968, 1968-04, 1960s or c. 1968.",
+  "uploadFailed": "Upload failed.",
+  "personNotInTree": "That person isn’t in the tree yet.",
+  "writeSomething": "Write something first.",
+  "commentOnPublishedOnly": "You can only comment on published posts.",
+  "replyOnThisPostOnly": "You can only reply to a comment on this post.",
+  "addNameOrPlaceholder": "Add their name, or tick “we don’t know their name”.",
+  "datesFormat": "Write dates like 1968, 1968-04, 1960s or c. 1968.",
+  "chooseRelative": "Choose who they are related to.",
+  "notOwnRelative": "Someone can’t be their own relative.",
+  "photoMustBeImage": "The photo needs to be an image.",
+  "alreadyLinked": "Your account is already linked to someone in the tree.",
+  "chooseWhoYouAre": "Choose who you are.",
+  "personTaken": "{name} already has an account. Ask an admin if that’s wrong."
+}

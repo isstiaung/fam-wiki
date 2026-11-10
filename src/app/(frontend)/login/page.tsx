@@ -1,7 +1,9 @@
 import './login.css'
 
+import type { Metadata } from 'next'
 import { headers } from 'next/headers.js'
 import { redirect } from 'next/navigation.js'
+import { getTranslations } from 'next-intl/server'
 import { getPayload } from 'payload'
 import React from 'react'
 
@@ -11,21 +13,26 @@ import config from '@/payload.config'
 import { BrandMark } from '../shell/AppFrame'
 import { passwordLogin } from './actions'
 
-export const metadata = { title: 'Sign in' }
-
-const MESSAGES: Record<string, { text: string; kind: 'pending' | 'error' }> = {
-  pending: {
-    text: 'Thanks! Your request has been sent to the family admins. You can sign in once they approve it.',
-    kind: 'pending',
-  },
-  failed: { text: 'Signing in with Google didn’t work. Please try again.', kind: 'error' },
-  invalid: { text: 'That email and password didn’t match.', kind: 'error' },
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('account.login')
+  return { title: t('metaTitle') }
 }
+
+/** The ?error= codes this page explains; the text is the message key of the same name. */
+const MESSAGES = {
+  pending: 'pending',
+  failed: 'error',
+  invalid: 'error',
+} as const satisfies Record<string, 'pending' | 'error'>
+const isMessage = (code: unknown): code is keyof typeof MESSAGES =>
+  typeof code === 'string' && Object.hasOwn(MESSAGES, code)
 
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const params = await searchParams
+  const t = await getTranslations('account.login')
   const returnTo = safeReturnTo(typeof params.redirect === 'string' ? params.redirect : undefined)
-  const message = typeof params.error === 'string' ? MESSAGES[params.error] : undefined
+  const code = params.error
+  const message = isMessage(code) ? { text: t(code), kind: MESSAGES[code] } : undefined
 
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await headers() })
@@ -39,39 +46,37 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
       <div className="login-card">
         <div className="login-brand">
           <BrandMark />
-          <h1>Family Wiki</h1>
+          <h1>{t('siteName')}</h1>
         </div>
-        <p className="login-lede">Our family’s people, stories and photos, in one place. Sign in to read and add to it.</p>
+        <p className="login-lede">{t('lede')}</p>
         {message && <p className={`notice ${message.kind}`}>{message.text}</p>}
 
         {google && (
           // A plain link, not next/link: the OAuth endpoint redirects to Google.
           <a className="button login-google" href={`/auth/google?redirect=${encodeURIComponent(returnTo)}`}>
-            Continue with Google
+            {t('continueWithGoogle')}
           </a>
         )}
 
         {passwordAllowed && (
           <form action={passwordLogin} className="login-form">
-            {google && <div className="login-divider">or with a password (dev only)</div>}
+            {google && <div className="login-divider">{t('orWithPassword')}</div>}
             <input type="hidden" name="redirect" value={returnTo} />
             <label>
-              Email
+              {t('email')}
               <input name="email" type="email" autoComplete="email" required />
             </label>
             <label>
-              Password
+              {t('password')}
               <input name="password" type="password" autoComplete="current-password" required />
             </label>
             <button type="submit" className="button">
-              Sign in
+              {t('signIn')}
             </button>
           </form>
         )}
 
-        <p className="login-foot">
-          This wiki is private to the family. A family admin lets each new person in.
-        </p>
+        <p className="login-foot">{t('foot')}</p>
       </div>
     </main>
   )

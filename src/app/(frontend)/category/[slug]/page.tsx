@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation.js'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { categoryTitle, inCategory } from '@/lib/categories'
@@ -8,11 +9,15 @@ import { currentPath, requireViewer } from '@/lib/viewer'
 import { PersonList } from '../../components'
 import { Shell } from '../../shell/Shell'
 
-function describe(slug: string, title: string) {
-  if (slug === 'living') return 'Family members who are still with us.'
-  if (slug === 'in-memory') return 'Family members who have passed away, remembered here.'
-  if (slug.startsWith('born-')) return `Everyone born in the ${slug.slice(5, -1)}s, where we know the year.`
-  return `Everyone whose native place is ${title.replace(/^People from /, '')}.`
+type CategoryT = Awaited<ReturnType<typeof getTranslations<'browse.category'>>>
+
+/** `place` is the native place as written, for "from-…" categories. */
+function describe(t: CategoryT, slug: string, place: string) {
+  if (slug === 'living') return t('living')
+  if (slug === 'in-memory') return t('inMemory')
+  // A string, so the year isn't formatted as a number ("1,950").
+  if (slug.startsWith('born-')) return t('bornIn', { decade: slug.slice(5, -1) })
+  return t('from', { place })
 }
 
 /** People in an automatic category, listed like a wiki's category page. */
@@ -41,18 +46,21 @@ export default async function CategoryPage({ params, searchParams }: PageProps<'
     inCategory({ nativePlace: nativePlace.get(p.id), birth: p.birth, isLiving: p.isLiving }, slug),
   )
   const first = members[0]
+  const tLib = await getTranslations('lib')
   const title = first
-    ? categoryTitle(slug, { nativePlace: nativePlace.get(first.id), birth: first.birth, isLiving: first.isLiving })
+    ? categoryTitle(slug, tLib, { nativePlace: nativePlace.get(first.id), birth: first.birth, isLiving: first.isLiving })
     : undefined
   if (!title || !members.length) notFound()
 
-  const labels = shortLabels(viewer, graph, members.map((p) => p.id))
+  const labels = shortLabels(viewer, graph, members.map((p) => p.id), tLib)
+  const t = await getTranslations('browse.category')
+  const place = nativePlace.get(first!.id)?.trim() ?? ''
 
   return (
     <Shell viewer={viewer} path={path}>
       <h1 className="page-title">{title}</h1>
       <p className="lede">
-        {describe(slug, title)} {members.length === 1 ? '1 person.' : `${members.length} people.`}
+        {describe(t, slug, place)} {t('count', { count: members.length })}
       </p>
       <div className="columns">
         <PersonList people={members} labels={labels} />

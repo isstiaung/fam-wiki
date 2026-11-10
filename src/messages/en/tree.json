@@ -1,1 +1,7 @@
-{}
+{
+  "title": "Family tree",
+  "centredOn": "Centred on <link>{name}</link>. Click anyone to centre on them.",
+  "backToYou": "<link>Back to you</link>.",
+  "repeatedBranchNote": "The same people can appear twice in the tree. The small toggle on a card shows or hides the repeated branch.",
+  "empty": "Nobody is in the tree yet."
+}

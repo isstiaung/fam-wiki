@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { categoriesFor, categoryTitle, inCategory } from '@/lib/categories'
+import { formatFuzzyDate, formatLifespan } from '@/lib/family/format'
 import { familyToday } from '@/lib/mainPage'
 import {
   excerpt,
@@ -11,6 +12,7 @@ import {
   resolveWikiLinks,
   type EditorState,
 } from '@/lib/wikiLinks'
+import { t } from './translator'
 
 const people = [
   { slug: 'shankar-ab12', displayName: 'Shankar', nicknames: ['Shanku'] },
@@ -153,17 +155,17 @@ describe('categories', () => {
   const year = (value: string, circa = false) => ({ value, precision: 'year' as const, circa })
 
   it('works out place, decade and living categories', () => {
-    expect(categoriesFor({ nativePlace: ' Madurai ', birth: year('1968'), isLiving: true })).toEqual([
+    expect(categoriesFor({ nativePlace: ' Madurai ', birth: year('1968'), isLiving: true }, t)).toEqual([
       { slug: 'from-madurai', title: 'People from Madurai' },
       { slug: 'born-1960s', title: 'Born in the 1960s' },
       { slug: 'living', title: 'Living' },
     ])
-    expect(categoriesFor({ birth: null, isLiving: false })).toEqual([{ slug: 'in-memory', title: 'In memory' }])
+    expect(categoriesFor({ birth: null, isLiving: false }, t)).toEqual([{ slug: 'in-memory', title: 'In memory' }])
   })
 
   it('only gives a decade when the date certainly falls in it', () => {
     const decades = (birth: Parameters<typeof categoriesFor>[0]['birth']) =>
-      categoriesFor({ birth, isLiving: true }).filter((c) => c.slug.startsWith('born-'))
+      categoriesFor({ birth, isLiving: true }, t).filter((c) => c.slug.startsWith('born-'))
     expect(decades(year('1965', true))).toEqual([{ slug: 'born-1960s', title: 'Born in the 1960s' }])
     expect(decades(year('1969', true))).toEqual([]) // 1967–1971 spans two decades
     expect(decades({ value: '1950', precision: 'decade' })).toEqual([{ slug: 'born-1950s', title: 'Born in the 1950s' }])
@@ -173,12 +175,31 @@ describe('categories', () => {
     const shankar = { nativePlace: 'Madurai', birth: year('1960'), isLiving: true }
     expect(inCategory(shankar, 'from-madurai')).toBe(true)
     expect(inCategory(shankar, 'in-memory')).toBe(false)
-    expect(categoryTitle('living')).toBe('Living')
-    expect(categoryTitle('in-memory')).toBe('In memory')
-    expect(categoryTitle('born-1950s')).toBe('Born in the 1950s')
-    expect(categoryTitle('from-madurai', shankar)).toBe('People from Madurai')
-    expect(categoryTitle('from-madurai')).toBeUndefined()
-    expect(categoryTitle('nonsense')).toBeUndefined()
+    expect(categoryTitle('living', t)).toBe('Living')
+    expect(categoryTitle('in-memory', t)).toBe('In memory')
+    expect(categoryTitle('born-1950s', t)).toBe('Born in the 1950s')
+    expect(categoryTitle('from-madurai', t, shankar)).toBe('People from Madurai')
+    expect(categoryTitle('from-madurai', t)).toBeUndefined()
+    expect(categoryTitle('nonsense', t)).toBeUndefined()
+  })
+})
+
+describe('formatFuzzyDate', () => {
+  it('writes dates as precisely as they are known', () => {
+    expect(formatFuzzyDate({ value: '1968-04-12', precision: 'day' }, t)).toBe('12 Apr 1968')
+    expect(formatFuzzyDate({ value: '1968-04', precision: 'month' }, t)).toBe('Apr 1968')
+    expect(formatFuzzyDate({ value: '1968', precision: 'year', circa: true }, t)).toBe('c. 1968')
+    expect(formatFuzzyDate({ value: '1965', precision: 'decade' }, t)).toBe('1960s')
+    expect(formatFuzzyDate(null, t)).toBeUndefined()
+  })
+
+  it('writes lifespans', () => {
+    const y = (value: string) => ({ value, precision: 'year' as const })
+    expect(formatLifespan(y('1928'), { value: '2005-10-26', precision: 'day' }, false, t)).toBe('1928 – 26 Oct 2005')
+    expect(formatLifespan(null, y('2005'), false, t)).toBe('? – 2005')
+    expect(formatLifespan(y('1928'), null, false, t)).toBe('1928 –')
+    expect(formatLifespan(y('1958'), null, true, t)).toBe('b. 1958')
+    expect(formatLifespan(null, null, true, t)).toBeUndefined()
   })
 })
 

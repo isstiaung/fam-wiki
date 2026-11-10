@@ -1,5 +1,6 @@
 import type { CollectionSlug, Payload } from 'payload'
 
+import type { LibTranslator } from '@/lib/translator'
 import type { User } from '@/payload-types'
 
 /** Collections where every change waits for an admin (docs/spec.md §4). */
@@ -9,19 +10,26 @@ export type ModeratedSlug = (typeof MODERATED)[number]
 export const isModerated = (slug: string): slug is ModeratedSlug =>
   (MODERATED as readonly string[]).includes(slug)
 
-const LABELS: Record<ModeratedSlug, string> = {
-  people: 'Person',
-  'parent-links': 'Parent link',
-  partnerships: 'Partnership',
-  articles: 'Article',
-  entries: 'News / memory',
-}
+const LABELS = {
+  people: 'person',
+  'parent-links': 'parentLink',
+  partnerships: 'partnership',
+  articles: 'article',
+  entries: 'entry',
+} as const satisfies Record<ModeratedSlug, string>
+
+/** "Person", "Parent link"…: what kind of record a change is to. */
+export const collectionLabel = (collection: ModeratedSlug, t: LibTranslator) =>
+  t(`moderation.collection.${LABELS[collection]}`)
+
+/** A change's title, or "Untitled" when the record has nothing to call it by. */
+export const changeTitle = (change: PendingChange, t: LibTranslator) => change.title ?? t('moderation.untitled')
 
 export interface PendingChange {
   collection: ModeratedSlug
-  collectionLabel: string
   id: string
-  title: string
+  /** Missing when the record has nothing to call it by (see changeTitle). */
+  title?: string
   /** True when nothing has been published yet; false for an edit to a live record. */
   isNew: boolean
   submittedBy?: { id: string; name: string }
@@ -32,8 +40,10 @@ export interface PendingChange {
 
 type Doc = Record<string, unknown>
 
-const titleOf = (doc: Doc) =>
-  String(doc.label ?? doc.title ?? doc.displayName ?? doc.givenName ?? doc.id ?? 'Untitled')
+const titleOf = (doc: Doc) => {
+  const title = doc.label ?? doc.title ?? doc.displayName ?? doc.givenName ?? doc.id
+  return title == null ? undefined : String(title)
+}
 
 /** Strips the fields Payload manages itself before re-saving a document. */
 function contentOf(doc: Doc): Doc {
@@ -113,7 +123,6 @@ export async function pendingChanges(
         const author = version.submittedBy as User | undefined
         return {
           collection,
-          collectionLabel: LABELS[collection],
           id: String(typeof v.parent === 'object' ? (v.parent as Doc).id : v.parent),
           title: titleOf(version),
           isNew: status.get(String(v.parent)) !== 'published',
@@ -288,7 +297,7 @@ export async function pendingClaims(payload: Payload): Promise<PendingClaim[]> {
 }
 
 /** Approve or reject a claim. Approving links the account to the person. */
-export async function decideClaim(payload: Payload, userId: string, approve: boolean) {
+export async function decideClaim(payload: Payload, userId: string, approve: boolean, t: LibTranslator) {
   const user = await payload.findByID({ collection: 'users', id: userId, depth: 0, overrideAccess: true })
   const requested = user.requestedPerson
   if (approve && requested) {
@@ -298,7 +307,7 @@ export async function decideClaim(payload: Payload, userId: string, approve: boo
       where: { and: [{ person: { equals: requested } }, { id: { not_equals: userId } }] },
       overrideAccess: true,
     })
-    if (taken.totalDocs) throw new Error('Another account is already linked to that person.')
+    if (taken.totalDocs) throw new Error(t('moderation.accountAlreadyLinked'))
   }
   await payload.update({
     collection: 'users',

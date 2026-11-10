@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import React, { startTransition, useActionState, useSyncExternalStore } from 'react'
 
 import { checkOrImport, type ImportState } from './importActions'
@@ -13,6 +14,7 @@ const noSubscribe = () => () => {}
  * submit through onSubmit and call the action ourselves.
  */
 export function ImportForm() {
+  const t = useTranslations('admin.import')
   const [state, action, pending] = useActionState(checkOrImport, initial)
   // Until hydrated, onSubmit isn't attached and a click would do a plain GET.
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false)
@@ -27,18 +29,18 @@ export function ImportForm() {
   return (
     <form onSubmit={onSubmit} style={{ display: 'grid', gap: 16, maxWidth: 640 }}>
       <label>
-        People CSV (required)
+        {t('peopleCsv')}
         <br />
         <input type="file" name="people" accept=".csv,text/csv" required />
       </label>
       <label>
-        Partnerships CSV (optional)
+        {t('partnershipsCsv')}
         <br />
         <input type="file" name="partnerships" accept=".csv,text/csv" />
       </label>
       <div>
         <button type="submit" name="intent" value="check" disabled={!ready || pending}>
-          Check
+          {t('check')}
         </button>{' '}
         <button
           type="submit"
@@ -46,20 +48,23 @@ export function ImportForm() {
           value="import"
           disabled={!ready || pending || !state.checked || state.errors.length > 0}
         >
-          Import
+          {t('import')}
         </button>
-        {pending && <span> Working…</span>}
+        {pending && <span> {t('working')}</span>}
       </div>
 
       {state.checked && (
         <p>
-          Found {state.checked.people} people, {state.checked.links} parent links and{' '}
-          {state.checked.partnerships} partnerships.
+          {t('found', {
+            people: state.checked.people,
+            links: state.checked.links,
+            partnerships: state.checked.partnerships,
+          })}
         </p>
       )}
       {state.errors.length > 0 && (
         <div role="alert" style={{ color: 'var(--theme-error-500)' }}>
-          <strong>Fix these first:</strong>
+          <strong>{t('fixTheseFirst')}</strong>
           <ul>
             {state.errors.map((e) => (
               <li key={e}>{e}</li>
@@ -76,8 +81,11 @@ export function ImportForm() {
       )}
       {state.imported && (
         <p role="status">
-          Imported {state.imported.people} people, {state.imported.links} parent links and{' '}
-          {state.imported.partnerships} partnerships.
+          {t('imported', {
+            people: state.imported.people,
+            links: state.imported.links,
+            partnerships: state.imported.partnerships,
+          })}
         </p>
       )}
     </form>

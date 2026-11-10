@@ -1,5 +1,6 @@
 import { diffWords } from 'diff'
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { formatDateTime } from '@/lib/dates'
@@ -17,7 +18,7 @@ interface Revision {
 }
 
 const authorName = (user: unknown) =>
-  user && typeof user === 'object' && (user as User).name ? (user as User).name! : 'Someone'
+  user && typeof user === 'object' && (user as User).name ? (user as User).name! : undefined
 
 /**
  * The article's history: every published edit (and, for admins, edits still
@@ -27,6 +28,7 @@ export default async function HistoryPage({ params, searchParams }: PageProps<'/
   const { slug } = await params
   const query = await searchParams
   const data = await loadPersonPage(slug, query, '/history')
+  const t = await getTranslations('editor.history')
   const { viewer, person, base } = data
   const isAdmin = viewer.role === 'admin'
 
@@ -54,7 +56,7 @@ export default async function HistoryPage({ params, searchParams }: PageProps<'/
           return {
             id: String(v.id),
             at: v.createdAt,
-            by: authorName(version.submittedBy),
+            by: authorName(version.submittedBy) ?? t('someone'),
             published: version._status === 'published',
             text: version.searchText ?? '',
           }
@@ -75,25 +77,33 @@ export default async function HistoryPage({ params, searchParams }: PageProps<'/
 
       {!article || revisions.length === 0 ? (
         <p className="empty">
-          There’s no article about {person.displayName} yet, so there’s no history.{' '}
-          <Link href={`${base}/edit`}>Start their article</Link>.
+          {t.rich('noArticle', {
+            name: person.displayName,
+            link: (chunks) => <Link href={`${base}/edit`}>{chunks}</Link>,
+          })}
         </p>
       ) : (
         <>
           {compared && (
-            <section aria-label="Comparison" style={{ marginBottom: 32 }}>
+            <section aria-label={t('comparison')} style={{ marginBottom: 32 }}>
               <h2 className="section-title" style={{ marginTop: 0 }}>
-                {before ? 'What changed' : 'First version'}
+                {before ? t('whatChanged') : t('firstVersion')}
               </h2>
               <p className="muted small">
-                Edit by {compared.by}, {formatDateTime(compared.at)}
-                {before ? `, compared with the edit by ${before.by} on ${formatDateTime(before.at)}` : ''}.{' '}
-                <Link href={`${base}/history`}>Close</Link>
+                {before
+                  ? t('editByCompared', {
+                      by: compared.by,
+                      at: formatDateTime(compared.at),
+                      beforeBy: before.by,
+                      beforeAt: formatDateTime(before.at),
+                    })
+                  : t('editBy', { by: compared.by, at: formatDateTime(compared.at) })}{' '}
+                <Link href={`${base}/history`}>{t('close')}</Link>
               </p>
               <div className="diff">
                 {changes.length === 0 || changes.every((c) => !c.added && !c.removed) ? (
                   <span className="muted">
-                    {compared.text ? 'No change to the text (formatting only).' : 'No text was recorded for this version.'}
+                    {compared.text ? t('formattingOnly') : t('noText')}
                   </span>
                 ) : (
                   changes.map((c, i) =>
@@ -104,16 +114,16 @@ export default async function HistoryPage({ params, searchParams }: PageProps<'/
             </section>
           )}
 
-          <ol className="history" aria-label="Edits, newest first">
+          <ol className="history" aria-label={t('edits')}>
             {revisions.map((r, i) => (
               <li key={r.id}>
                 <span>{formatDateTime(r.at)}</span>
                 <span className="muted">{r.by}</span>
                 <span className="status">
-                  {!r.published ? 'Waiting for review' : r === current ? 'Current version' : 'Earlier version'}
+                  {!r.published ? t('waitingForReview') : r === current ? t('currentVersion') : t('earlierVersion')}
                 </span>
                 <Link href={`${base}/history?diff=${r.id}`} aria-current={r.id === compared?.id ? 'true' : undefined}>
-                  {i === revisions.length - 1 ? 'Show first version' : 'Compare with previous'}
+                  {i === revisions.length - 1 ? t('showFirstVersion') : t('compareWithPrevious')}
                 </Link>
               </li>
             ))}

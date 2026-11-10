@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type { Payload } from 'payload'
 
+import type { LibTranslator } from '@/lib/translator'
 import type { User } from '@/payload-types'
 import type { ImportPlan } from './plan'
 
@@ -16,14 +17,14 @@ export const IMPORT_PREFIX = 'import-'
  * this skips the review queue. D1 has no interactive transactions, so if any
  * step fails the whole import is undone before the error is reported.
  */
-export async function applyImport(payload: Payload, plan: ImportPlan, user: User) {
-  if (plan.errors.length) throw new Error('Fix the errors in the sheet first.')
+export async function applyImport(payload: Payload, plan: ImportPlan, user: User, t: LibTranslator) {
+  if (plan.errors.length) throw new Error(t('import.fixErrorsFirst'))
   const changeSet = `${IMPORT_PREFIX}${randomUUID()}`
   try {
     return await createAll(payload, plan, user, changeSet)
   } catch (error) {
     // Never leave half a family live: remove whatever this import created.
-    await undoImport(payload, changeSet).catch((undoError) =>
+    await undoImport(payload, changeSet, t).catch((undoError) =>
       payload.logger.error({ err: undoError, changeSet }, 'Could not undo a failed import'),
     )
     throw error
@@ -91,18 +92,14 @@ async function createAll(payload: Payload, plan: ImportPlan, user: User, changeS
 }
 
 /** Remove everything an import created: links first, then the people. */
-export async function undoImport(payload: Payload, changeSet: string) {
-  if (!changeSet.startsWith(IMPORT_PREFIX)) throw new Error('That isn’t an import.')
+export async function undoImport(payload: Payload, changeSet: string, t: LibTranslator) {
+  if (!changeSet.startsWith(IMPORT_PREFIX)) throw new Error(t('import.notAnImport'))
   const where = { changeSet: { equals: changeSet } }
   await payload.delete({ collection: 'parent-links', where, overrideAccess: true })
   await payload.delete({ collection: 'partnerships', where, overrideAccess: true })
   const result = await payload.delete({ collection: 'people', where, overrideAccess: true })
   if (result.errors.length) {
-    throw new Error(
-      `Some people couldn’t be removed because other records now refer to them: ${result.errors
-        .map((e) => e.message)
-        .join('; ')}`,
-    )
+    throw new Error(t('import.couldNotRemove', { errors: result.errors.map((e) => e.message).join('; ') }))
   }
   return result.docs.length
 }

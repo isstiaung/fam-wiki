@@ -39,6 +39,26 @@ export default defineConfig([
           'jsx-attributes': {
             include: ['alt', 'aria-label', 'title', 'placeholder', 'label', 'legend', 'hint', 'message', 'requiredMessage'],
           },
+          // Keys passed to any translator (t, tc, tLib…) and its t.rich-style
+          // helpers aren't text. Setting this replaces the defaults, so they're repeated.
+          callees: {
+            exclude: [
+              'i18n(ext)?',
+              't\\w*',
+              't\\w*\\.(rich|markup|raw|has)',
+              'require',
+              'addEventListener',
+              'removeEventListener',
+              'postMessage',
+              'getElementById',
+              'dispatch',
+              'commit',
+              'includes',
+              'indexOf',
+              'endsWith',
+              'startsWith',
+            ],
+          },
         },
       ],
     },

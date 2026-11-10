@@ -36,10 +36,10 @@ test.describe('Spreadsheet import', () => {
     await page.locator('input[name=people]').setInputFiles(fixture('import-people.csv'))
     await page.locator('input[name=partnerships]').setInputFiles(fixture('import-partnerships.csv'))
     await page.getByRole('button', { name: 'Check' }).click()
-    await expect(page.getByText('Found 3 people, 2 parent links and 1 partnerships.')).toBeVisible()
+    await expect(page.getByText('Found 3 people, 2 parent links and 1 partnership.')).toBeVisible()
 
     await page.getByRole('button', { name: 'Import' }).click()
-    await expect(page.getByText('Imported 3 people, 2 parent links and 1 partnerships.')).toBeVisible()
+    await expect(page.getByText('Imported 3 people, 2 parent links and 1 partnership.')).toBeVisible()
     // Clicking Import again would import a second copy.
     await expect(page.getByRole('button', { name: 'Import' })).toBeDisabled()
 

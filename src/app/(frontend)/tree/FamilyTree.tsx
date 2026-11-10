@@ -23,20 +23,25 @@ const initials = (name: string) =>
 
 /** The parts of family-chart's tree node a card uses. */
 interface CardDatum {
-  data: { data: Record<string, unknown> }
+  data: { id: string; data: Record<string, unknown> }
   duplicate?: number
 }
 
-/** A card in the same style as the rest of the wiki: initials, name, and how they're related to you. */
-function cardHtml(d: CardDatum) {
+/**
+ * A card in the same style as the rest of the wiki: initials, name, and how
+ * they're related to you. The viewer's own card is marked by id, not by the
+ * text of its label, which depends on the interface language.
+ */
+const cardHtml = (selfId: string | undefined) => (d: CardDatum) => {
   const name = String(d.data.data.name ?? '')
   const label = String(d.data.data.label ?? '')
+  const isYou = selfId !== undefined && d.data.id === selfId
   return `
     <div class="card-inner tree-card">
       <span class="tree-avatar" aria-hidden="true">${escapeHtml(initials(name))}</span>
       <span class="tree-text">
         <span class="tree-name">${escapeHtml(name)}</span>
-        ${label ? `<span class="tree-label${label === 'you' ? ' is-you' : ''}">${escapeHtml(label)}</span>` : ''}
+        ${label ? `<span class="tree-label${isYou ? ' is-you' : ''}">${escapeHtml(label)}</span>` : ''}
       </span>
       ${d.duplicate ? `<div class="f3-card-duplicate-tag">×${d.duplicate}</div>` : ''}
     </div>`
@@ -47,7 +52,17 @@ function cardHtml(d: CardDatum) {
  * loops: a branch that appears twice is shown once with a toggle. Clicking a
  * card re-centres the tree on that person via the URL, so views can be shared.
  */
-export function FamilyTree({ data, mainId, lang }: { data: ChartDatum[]; mainId: string; lang: string }) {
+export function FamilyTree({
+  data,
+  mainId,
+  selfId,
+  lang,
+}: {
+  data: ChartDatum[]
+  mainId: string
+  selfId?: string
+  lang: string
+}) {
   const container = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
@@ -69,7 +84,7 @@ export function FamilyTree({ data, mainId, lang }: { data: ChartDatum[]; mainId:
         .setCardYSpacing(130)
       chart
         .setCardHtml()
-        .setCardInnerHtmlCreator(cardHtml)
+        .setCardInnerHtmlCreator(cardHtml(selfId))
         .setOnCardClick((_e: Event, d: { data: { id: string } }) => {
           router.push(`/tree?main=${d.data.id}&lang=${lang}`)
         })
@@ -86,7 +101,7 @@ export function FamilyTree({ data, mainId, lang }: { data: ChartDatum[]; mainId:
     return () => {
       cancelled = true
     }
-  }, [data, mainId, lang, router])
+  }, [data, mainId, selfId, lang, router])
 
   return <div ref={container} className="f3 family-tree" data-testid="family-tree" />
 }

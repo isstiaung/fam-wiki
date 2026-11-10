@@ -1,1 +1,25 @@
-{}
+{
+  "hello": "Hello, {name}",
+  "yourFamily": "Your family",
+  "lede": "{count, plural, one {# person, their stories and how they’re related, kept together by the family.} other {# people, their stories and how they’re related, kept together by the family.}}",
+  "notLinked": "Your account isn’t linked to anyone in the tree yet, so relationship names can’t be shown. <link>Find yourself in the tree</link>.",
+  "searchLaunch": "Find anyone by name or nickname",
+  "onThisDay": "On this day",
+  "nothingThisWeek": "Nothing this week. Birthdays and anniversaries appear here once people’s exact dates are in their details.",
+  "occasion": {
+    "birthday": "<person>{name}</person> turns {years} {inDays, plural, =0 {today} =1 {tomorrow} other {in # days}}",
+    "remembrance": "Remembering <person>{name}</person>: {years} years {inDays, plural, =0 {today} =1 {tomorrow} other {in # days}}",
+    "anniversary": "<first>{firstName}</first> and <second>{secondName}</second>: {years} years married {inDays, plural, =0 {today} =1 {tomorrow} other {in # days}}"
+  },
+  "fromTheArchives": "From the archives",
+  "memoryOf": "A memory of <link>{name}</link>",
+  "memoryOfWhen": "A memory of <link>{name}</link>, {when}",
+  "noMemories": "No memories yet. <link>Share the first one</link>: a story, a photo or a voice note from Paati.",
+  "featured": "Featured",
+  "featuredNoExcerpt": "Nobody has written about them yet. Know their story?",
+  "readAbout": "Read about {name}",
+  "recentChanges": "Recent changes",
+  "nothingYet": "Nothing yet.",
+  "changeByline": "{by}, {when}",
+  "allRecentChanges": "All recent changes"
+}

@@ -3,11 +3,20 @@ import type { AdminViewServerProps } from 'payload'
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import { Gutter } from '@payloadcms/ui'
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
+import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { isAdmin } from '@/access'
 import { formatDateTime } from '@/lib/dates'
-import { groupChanges, pendingChanges, pendingClaims, type PendingChange } from '@/lib/moderation'
+import {
+  changeTitle,
+  collectionLabel,
+  groupChanges,
+  pendingChanges,
+  pendingClaims,
+  type PendingChange,
+} from '@/lib/moderation'
 import {
   approveClaim,
   publishChange,
@@ -37,40 +46,44 @@ function Decide({
   publish,
   reject,
   fields,
-  label = '',
+  all = false,
 }: {
   publish: (formData: FormData) => Promise<void>
   reject: (formData: FormData) => Promise<void>
   fields: Record<string, string>
-  label?: string
+  /** For a whole change set: "Publish all". */
+  all?: boolean
 }) {
+  const t = useTranslations('admin.review')
   return (
     <>
       <form action={publish} style={{ display: 'inline' }}>
         <Hidden fields={fields} />
-        <button type="submit">Publish{label}</button>
+        <button type="submit">{t(all ? 'publishAll' : 'publish')}</button>
       </form>{' '}
       <form action={reject} style={{ display: 'inline' }}>
         <Hidden fields={fields} />
-        <button type="submit">Reject{label}</button>
+        <button type="submit">{t(all ? 'rejectAll' : 'reject')}</button>
       </form>
     </>
   )
 }
 
 function ChangeRow({ change, grouped }: { change: PendingChange; grouped: boolean }) {
+  const t = useTranslations('admin.review')
+  const tLib = useTranslations('lib')
   return (
     <tr>
       <td style={cell}>
-        <div style={{ opacity: 0.7, fontSize: 12 }}>{change.collectionLabel}</div>
-        <Link href={`/admin/collections/${change.collection}/${change.id}`}>{change.title}</Link>
+        <div style={{ opacity: 0.7, fontSize: 12 }}>{collectionLabel(change.collection, tLib)}</div>
+        <Link href={`/admin/collections/${change.collection}/${change.id}`}>{changeTitle(change, tLib)}</Link>
       </td>
       <td style={cell}>
         {change.isNew ? (
-          'New'
+          t('new')
         ) : (
           <Link href={`/admin/collections/${change.collection}/${change.id}/versions`}>
-            Edit — compare
+            {t('editCompare')}
           </Link>
         )}
       </td>
@@ -92,6 +105,7 @@ function ChangeRow({ change, grouped }: { change: PendingChange; grouped: boolea
 /** Every change waiting for an admin, oldest first, grouped by submission. */
 export async function ReviewQueue({ initPageResult, params, searchParams, user }: AdminViewServerProps) {
   const { req } = initPageResult
+  const t = await getTranslations('admin.review')
   const template = (children: React.ReactNode) => (
     <DefaultTemplate
       i18n={req.i18n}
@@ -108,7 +122,7 @@ export async function ReviewQueue({ initPageResult, params, searchParams, user }
   )
 
   // Custom admin views are public by default.
-  if (!isAdmin(user)) return template(<p>Only admins can review changes.</p>)
+  if (!isAdmin(user)) return template(<p>{t('onlyAdmins')}</p>)
 
   const [groups, claims] = await Promise.all([
     pendingChanges(req.payload).then(groupChanges),
@@ -119,25 +133,25 @@ export async function ReviewQueue({ initPageResult, params, searchParams, user }
 
   return template(
     <>
-      <h1>Review queue</h1>
-      <p>
-        Changes from the family wait here until an admin publishes them. Open one to compare it
-        with the live version (Versions tab) before publishing.
-      </p>
-      {error && <p style={{ color: 'var(--theme-error-500)' }}>Couldn’t do that: {error}</p>}
-      {done && <p>Done: {done === 'publish' ? 'published' : 'rejected'}.</p>}
+      <h1>{t('title')}</h1>
+      <p>{t('intro')}</p>
+      {error && <p style={{ color: 'var(--theme-error-500)' }}>{t('error', { error })}</p>}
+      {done && <p>{t('done', { action: done === 'publish' ? 'publish' : 'reject' })}</p>}
 
       {claims.length > 0 && (
         <>
-          <h2>“This is me” claims</h2>
+          <h2>{t('claimsTitle')}</h2>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <tbody>
               {claims.map((c) => (
                 <tr key={c.userId}>
                   <td style={cell}>
-                    <Link href={`/admin/collections/users/${c.userId}`}>{c.userName}</Link> says
-                    they are{' '}
-                    <Link href={`/admin/collections/people/${c.personId}`}>{c.personName}</Link>
+                    {t.rich('claim', {
+                      user: c.userName,
+                      person: c.personName,
+                      userLink: (chunks) => <Link href={`/admin/collections/users/${c.userId}`}>{chunks}</Link>,
+                      personLink: (chunks) => <Link href={`/admin/collections/people/${c.personId}`}>{chunks}</Link>,
+                    })}
                   </td>
                   <td style={{ ...cell, whiteSpace: 'nowrap' }}>
                     <Decide publish={approveClaim} reject={rejectClaim} fields={{ user: c.userId }} />
@@ -149,15 +163,15 @@ export async function ReviewQueue({ initPageResult, params, searchParams, user }
         </>
       )}
 
-      <h2>Changes</h2>
+      <h2>{t('changesTitle')}</h2>
       {groups.length === 0 ? (
-        <p>Nothing waiting. 🎉</p>
+        <p>{t('nothingWaiting')}</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              {['What', 'Change', 'From', 'When', ''].map((h) => (
-                <th key={h} style={{ ...cell, textAlign: 'left' }}>
+              {[t('columns.what'), t('columns.change'), t('columns.from'), t('columns.when'), ''].map((h, i) => (
+                <th key={i} style={{ ...cell, textAlign: 'left' }}>
                   {h}
                 </th>
               ))}
@@ -173,10 +187,10 @@ export async function ReviewQueue({ initPageResult, params, searchParams, user }
                 {changeSet && (
                   <tr>
                     <td style={{ ...cell, fontWeight: 600 }} colSpan={4}>
-                      {group.length} changes submitted together
+                      {t('submittedTogether', { count: group.length })}
                     </td>
                     <td style={{ ...cell, whiteSpace: 'nowrap' }}>
-                      <Decide publish={publishSet} reject={rejectSet} fields={{ changeSet }} label=" all" />
+                      <Decide publish={publishSet} reject={rejectSet} fields={{ changeSet }} all />
                     </td>
                   </tr>
                 )}

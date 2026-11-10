@@ -1,1 +1,31 @@
-{}
+{
+  "edit": {
+    "breadcrumb": "Breadcrumb",
+    "everyone": "Everyone",
+    "editArticle": "Edit article",
+    "title": "About {name}",
+    "pendingEdit": "There’s an edit waiting for review. You’re editing on top of it.",
+    "loading": "Loading the editor…",
+    "help": "Type / for headings, lists and quotes. Type @ to link a relative.",
+    "sendForReview": "Send for review",
+    "cancel": "Cancel"
+  },
+  "history": {
+    "someone": "Someone",
+    "noArticle": "There’s no article about {name} yet, so there’s no history. <link>Start their article</link>.",
+    "comparison": "Comparison",
+    "whatChanged": "What changed",
+    "firstVersion": "First version",
+    "editBy": "Edit by {by}, {at}.",
+    "editByCompared": "Edit by {by}, {at}, compared with the edit by {beforeBy} on {beforeAt}.",
+    "close": "Close",
+    "formattingOnly": "No change to the text (formatting only).",
+    "noText": "No text was recorded for this version.",
+    "edits": "Edits, newest first",
+    "waitingForReview": "Waiting for review",
+    "currentVersion": "Current version",
+    "earlierVersion": "Earlier version",
+    "showFirstVersion": "Show first version",
+    "compareWithPrevious": "Compare with previous"
+  }
+}

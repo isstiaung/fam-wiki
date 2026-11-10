@@ -1,1 +1,46 @@
-{}
+{
+  "me": {
+    "metaTitle": "Your account",
+    "yourAccount": "Your account",
+    "familyAdmin": "Family admin",
+    "familyMember": "Family member",
+    "saved": "Saved.",
+    "claimed": "Thanks! An admin will confirm who you are.",
+    "inTheTree": "In the family tree",
+    "youAre": "You are <link>{name}</link>. Relationship names across the wiki are worked out from here.",
+    "waitingForConfirmation": "You said you’re {name}. Waiting for an admin to confirm.",
+    "findYourself": "Find yourself in the tree",
+    "findYourselfHint": "Then every page can show how that person is related to you.",
+    "chooseWhoYouAre": "Choose who you are",
+    "thisIsMe": "This is me",
+    "notInTree": "Not in the tree yet? <link>Add yourself</link> as someone’s relative.",
+    "waitingForReview": "Waiting for review",
+    "nothingWaiting": "Nothing of yours is waiting for an admin.",
+    "pendingCount": "{count, plural, one {One change} other {# changes}} you sent, waiting for an admin.",
+    "statusNew": "New",
+    "statusEdit": "Edit",
+    "relationshipNames": "Relationship names",
+    "showRelationshipsIn": "Show how people are related to me in",
+    "languageOption": "{native} ({english})",
+    "inEnglish": {
+      "ta": "Tamil",
+      "te": "Telugu",
+      "hi": "Hindi"
+    },
+    "save": "Save"
+  },
+  "login": {
+    "metaTitle": "Sign in",
+    "siteName": "Family Wiki",
+    "lede": "Our family’s people, stories and photos, in one place. Sign in to read and add to it.",
+    "pending": "Thanks! Your request has been sent to the family admins. You can sign in once they approve it.",
+    "failed": "Signing in with Google didn’t work. Please try again.",
+    "invalid": "That email and password didn’t match.",
+    "continueWithGoogle": "Continue with Google",
+    "orWithPassword": "or with a password (dev only)",
+    "email": "Email",
+    "password": "Password",
+    "signIn": "Sign in",
+    "foot": "This wiki is private to the family. A family admin lets each new person in."
+  }
+}
