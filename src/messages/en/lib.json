@@ -90,7 +90,17 @@
     "ownAncestor": "{where}: “{key}” would be their own ancestor.",
     "fixErrorsFirst": "Fix the errors in the sheet first.",
     "notAnImport": "That isn’t an import.",
-    "couldNotRemove": "Some people couldn’t be removed because other records now refer to them: {errors}"
+    "couldNotRemove": "Some people couldn’t be removed because other records now refer to them: {errors}",
+    "stillUsed": "Can’t undo this import: {what} added since then still refer to these people. Remove or move those first.",
+    "laterKinds": {
+      "parentLinks": "{count, plural, one {# parent link} other {# parent links}}",
+      "partnerships": "{count, plural, one {# partnership} other {# partnerships}}",
+      "entries": "{count, plural, one {# memory or news post} other {# memories and news posts}}",
+      "articles": "{count, plural, one {# article} other {# articles}}",
+      "discussion": "{count, plural, one {# discussion message} other {# discussion messages}}",
+      "accounts": "{count, plural, one {# account} other {# accounts}}"
+    },
+    "assumedNotLiving": "{where}: {name} would be over 105 with no death date, so they’re marked as not living. Put “yes” in is_living if that’s wrong."
   },
   "labels": {
     "you": "you"

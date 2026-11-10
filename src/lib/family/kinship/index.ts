@@ -65,24 +65,27 @@ function lookup(descriptor: Descriptor, tables: TermTable[]): { key: string; ter
 }
 
 /**
- * The first point on the path where age decides the word but is unknown: a
- * sibling step without elder/younger, or a cousin's age relative to the
- * viewer. Returns the elder and younger readings and whose age is missing.
+ * Points on the path where age decides the word but is unknown, in order:
+ * the first sibling step without elder/younger, then a cousin's age relative
+ * to the viewer. Each gives the elder and younger readings and whose age is
+ * missing.
  */
 function ageReadings(descriptor: Descriptor, viewer: string, path: Step[], sameGeneration: boolean) {
+  const readings: { elder: Descriptor; younger: Descriptor; person: string; than: string }[] = []
   const i = descriptor.tokens.findIndex((t) => t === 'B' || t === 'Z')
   if (i >= 0) {
     const read = (age: 'e' | 'y') => ({ ...descriptor, tokens: descriptor.tokens.map((t, j) => (j === i ? age + t : t)) })
-    return { elder: read('e'), younger: read('y'), person: path[i].to, than: i === 0 ? viewer : path[i - 1].to }
+    readings.push({ elder: read('e'), younger: read('y'), person: path[i].to, than: i === 0 ? viewer : path[i - 1].to })
   }
   if (sameGeneration && !descriptor.egoAge) {
-    return {
+    readings.push({
       elder: { ...descriptor, egoAge: 'e' as const },
       younger: { ...descriptor, egoAge: 'y' as const },
       person: path[path.length - 1].to,
       than: viewer,
-    }
+    })
   }
+  return readings
 }
 
 function label(
@@ -98,8 +101,9 @@ function label(
   if (found) return { key: found.key, native: found.term.native, latin: found.term.latin, fallback: false, path }
 
   // Better to offer "Periyappa / Chithappa" than an English description.
-  const readings = ageReadings(descriptor, viewer, path, isSameGeneration(descriptor, path))
-  if (readings) {
+  // A cousin's word can hinge on the cousin's age even when the parent's is
+  // unknown too, so try each unknown in turn.
+  for (const readings of ageReadings(descriptor, viewer, path, isSameGeneration(descriptor, path))) {
     const elder = lookup(readings.elder, tables)
     const younger = lookup(readings.younger, tables)
     if (elder && younger) {

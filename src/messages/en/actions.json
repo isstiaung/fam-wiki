@@ -14,5 +14,7 @@
   "photoMustBeImage": "The photo needs to be an image.",
   "alreadyLinked": "Your account is already linked to someone in the tree.",
   "chooseWhoYouAre": "Choose who you are.",
-  "personTaken": "{name} already has an account. Ask an admin if that’s wrong."
+  "personTaken": "{name} already has an account. Ask an admin if that’s wrong.",
+  "pendingByOther": "{who}’s change to this page is waiting for an admin. You can add yours once it’s been reviewed.",
+  "someone": "Someone"
 }

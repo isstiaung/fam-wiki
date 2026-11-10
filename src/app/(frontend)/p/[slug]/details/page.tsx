@@ -7,6 +7,7 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
+import { pendingEditByOther } from '@/lib/moderation'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Avatar, Notice } from '../../../components'
 import { FileInput } from '../../../FileInput'
@@ -41,6 +42,20 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
   })
   const person = found.docs[0]
   if (!person) notFound()
+
+  // Someone else's change is waiting: don't show it, and don't let it be overwritten.
+  const blocked = await pendingEditByOther(viewer.payload, 'people', person.id, viewer.user)
+  if (blocked) {
+    return (
+      <Shell viewer={viewer} path={currentPath(path, query)}>
+        <h1 className="page-title">{t('heading', { name: summary.displayName })}</h1>
+        <p className="notice pending">{t('pendingByOther', { who: blocked.name || tc('someone') })}</p>
+        <p>
+          <Link href={`/p/${slug}`}>{t('backToPage', { name: summary.displayName })}</Link>
+        </p>
+      </Shell>
+    )
+  }
 
   return (
     <Shell viewer={viewer} path={currentPath(path, query)}>

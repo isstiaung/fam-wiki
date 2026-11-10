@@ -6,6 +6,7 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
+import { pendingEditByOther } from '@/lib/moderation'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import config from '@/payload.config'
 import { Notice } from '../../../components'
@@ -32,6 +33,19 @@ export default async function EditArticlePage({ params, searchParams }: PageProp
     depth: 0,
   })
   const article = existing.docs[0]
+  // Someone else's change is waiting: don't show it, and don't let it be overwritten.
+  const blocked = await pendingEditByOther(viewer.payload, 'articles', article?.id, viewer.user)
+  if (blocked) {
+    return (
+      <Shell viewer={viewer} path={currentPath(path, query)}>
+        <h1 className="page-title">{t('title', { name: person.displayName })}</h1>
+        <p className="notice pending">{t('pendingByOther', { who: blocked.name || t('someone') })}</p>
+        <p>
+          <Link href={`/p/${slug}`}>{t('backToPage', { name: person.displayName })}</Link>
+        </p>
+      </Shell>
+    )
+  }
   const editorConfig = await editorConfigFactory.default({ config: await config })
   const markdown = article?.body
     ? convertLexicalToMarkdown({ data: article.body as SerializedEditorState, editorConfig })

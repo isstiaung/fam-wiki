@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { formatDateTime } from '@/lib/dates'
+import { notRestored } from '@/lib/moderation'
 import type { User } from '@/payload-types'
 import { Shell } from '../../../shell/Shell'
 import { loadPersonPage } from '../data'
@@ -45,7 +46,8 @@ export default async function HistoryPage({ params, searchParams }: PageProps<'/
     ? (
         await viewer.payload.findVersions({
           collection: 'articles',
-          where: { parent: { equals: article.id } },
+          // Skip the copy saved when an edit was rejected: nothing changed.
+          where: { and: [{ parent: { equals: article.id } }, notRestored] },
           sort: '-createdAt',
           pagination: false,
           depth: 1,

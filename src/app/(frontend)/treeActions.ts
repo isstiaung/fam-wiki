@@ -11,7 +11,7 @@ import { raisingParents } from '@/lib/family/chart'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { loadFamily } from '@/lib/family/load'
 import { visibleFamily } from '@/lib/family/visibility'
-import { saveDraft, type ModeratedSlug } from '@/lib/moderation'
+import { pendingEditByOther, saveDraft, type ModeratedSlug } from '@/lib/moderation'
 import { mimeTypeOf } from '@/lib/uploadRules'
 import { saveUploads } from '@/lib/uploads'
 import { requireViewer } from '@/lib/viewer'
@@ -155,6 +155,8 @@ export async function proposePersonEdit(formData: FormData) {
   const person = await publishedPerson(viewer, firstId(formData, 'person'))
   if (!person) fail('/', t('personNotInTree'))
   const back = `/p/${person.slug}/details`
+  const blocked = await pendingEditByOther(viewer.payload, 'people', person.id, viewer.user)
+  if (blocked) fail(back, t('pendingByOther', { who: blocked.name || t('someone') }))
   const data: Record<string, unknown> = await personFields(formData, back)
 
   // A new photo replaces the current one; leaving the input empty keeps it.

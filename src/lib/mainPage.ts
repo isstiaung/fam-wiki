@@ -1,8 +1,10 @@
-import type { Payload } from 'payload'
+import type { Payload, Where } from 'payload'
 
 import { toFuzzyDate, type PersonSummary } from '@/lib/family/load'
 import type { FuzzyDate } from '@/lib/family/types'
 import type { LibTranslator } from '@/lib/translator'
+import { chunks } from '@/lib/chunks'
+import { notRestored } from '@/lib/moderation'
 import { excerpt, type EditorState } from '@/lib/wikiLinks'
 import type { Entry, Media, Person, User } from '@/payload-types'
 
@@ -176,16 +178,17 @@ type VersionCollection = 'people' | 'articles' | 'entries'
 
 /** Ids of the versions that first published each record (so later ones are edits). */
 async function firstPublished(payload: Payload, collection: VersionCollection, parents: string[]) {
-  if (!parents.length) return new Set<string>()
-  const { docs } = await payload.findVersions({
-    collection,
-    where: { and: [{ parent: { in: parents } }, { 'version._status': { equals: 'published' } }] },
-    sort: 'createdAt',
-    pagination: false,
-    depth: 0,
-  })
   const first = new Map<string, string>()
-  for (const v of docs) if (!first.has(parentId(v.parent))) first.set(parentId(v.parent), String(v.id))
+  for (const part of chunks(parents)) {
+    const { docs } = await payload.findVersions({
+      collection,
+      where: { and: [{ parent: { in: part } }, { 'version._status': { equals: 'published' } }] },
+      sort: 'createdAt',
+      pagination: false,
+      depth: 0,
+    })
+    for (const v of docs) if (!first.has(parentId(v.parent))) first.set(parentId(v.parent), String(v.id))
+  }
   return new Set(first.values())
 }
 
@@ -198,7 +201,8 @@ const BATCH_WINDOW = 10 * 60_000
  */
 export async function recentChanges(payload: Payload, t: LibTranslator, limit = 12): Promise<Change[]> {
   const name = (user: unknown) => userName(user) ?? t('changes.someone')
-  const where = { 'version._status': { equals: 'published' } } as const
+  // Restores after a rejected edit aren't changes anyone made.
+  const where: Where = { and: [{ 'version._status': { equals: 'published' } }, notRestored] }
   // People are fetched generously so a big import collapses into one row
   // rather than crowding out everything else.
   const [people, articles, entries] = await Promise.all([

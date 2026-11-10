@@ -1,48 +1,77 @@
 import type { Payload } from 'payload'
 
+import { chunks } from '@/lib/chunks'
 import type { LibTranslator } from '@/lib/translator'
 import { ACCEPTED, mimeTypeOf } from '@/lib/uploadRules'
 import type { User } from '@/payload-types'
 
-const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+/** Unattached files are kept this long, so a member has time to file them. */
+const ORPHAN_AGE_MS = DAY_MS
+/** After an upload, only that member's recent files are checked; the nightly run covers the rest. */
+const RECENT_MS = 30 * DAY_MS
+
+const idOf = (ref: unknown) => (ref && typeof ref === 'object' ? (ref as { id: number }).id : (ref as number | null))
 
 /**
- * Whether anything uses this file: a post or a person's photo, including
- * drafts waiting for review and older versions an admin might restore.
- * Pending edits to a published record live only in its versions.
+ * Which of these files something uses: a post or a person's photo, including
+ * drafts waiting for review and older versions an admin might restore
+ * (pending edits to a published record live only in its versions). A few
+ * queries per 90 files rather than per file.
  */
-async function inUse(payload: Payload, id: number) {
-  const [entries, people, entryVersions, personVersions] = await Promise.all([
-    payload.count({ collection: 'entries', where: { media: { in: [id] } } }),
-    payload.count({ collection: 'people', where: { photo: { equals: id } } }),
-    payload.countVersions({ collection: 'entries', where: { 'version.media': { in: [id] } } }),
-    payload.countVersions({ collection: 'people', where: { 'version.photo': { equals: id } } }),
-  ])
-  return entries.totalDocs + people.totalDocs + entryVersions.totalDocs + personVersions.totalDocs > 0
+export async function referencedMedia(payload: Payload, ids: number[]): Promise<Set<number>> {
+  const used = new Set<number>()
+  const keep = (ref: unknown) => {
+    const id = idOf(ref)
+    if (id != null) used.add(Number(id))
+  }
+  for (const part of chunks(ids)) {
+    const [entries, people, entryVersions, personVersions] = await Promise.all([
+      payload.find({ collection: 'entries', where: { media: { in: part } }, pagination: false, depth: 0, select: { media: true }, overrideAccess: true }),
+      payload.find({ collection: 'people', where: { photo: { in: part } }, pagination: false, depth: 0, select: { photo: true }, overrideAccess: true }),
+      payload.findVersions({ collection: 'entries', where: { 'version.media': { in: part } }, pagination: false, depth: 0, overrideAccess: true }),
+      payload.findVersions({ collection: 'people', where: { 'version.photo': { in: part } }, pagination: false, depth: 0, overrideAccess: true }),
+    ])
+    for (const e of entries.docs) (e.media ?? []).forEach(keep)
+    for (const p of people.docs) keep(p.photo)
+    for (const v of entryVersions.docs) ((v.version as { media?: unknown[] }).media ?? []).forEach(keep)
+    for (const v of personVersions.docs) keep((v.version as { photo?: unknown }).photo)
+  }
+  return new Set(ids.filter((id) => used.has(Number(id))))
 }
 
 /**
  * Files shared into the app are uploaded before the post exists; if the
  * member never files them, they'd linger. Removes unattached files older
- * than a day, for one uploader or everyone, and returns how many went.
+ * than a day: everyone's (the nightly run), or one uploader's from the last
+ * month (after each of their uploads). Returns how many went.
  */
 export async function removeOrphans(payload: Payload, uploader?: User): Promise<number> {
+  const now = Date.now()
   const old = await payload.find({
     collection: 'media',
     where: {
       and: [
-        ...(uploader ? [{ uploadedBy: { equals: uploader.id } }] : []),
-        { createdAt: { less_than: new Date(Date.now() - ORPHAN_AGE_MS).toISOString() } },
+        ...(uploader
+          ? [
+              { uploadedBy: { equals: uploader.id } },
+              { createdAt: { greater_than: new Date(now - RECENT_MS).toISOString() } },
+            ]
+          : []),
+        { createdAt: { less_than: new Date(now - ORPHAN_AGE_MS).toISOString() } },
       ],
     },
     pagination: false,
     depth: 0,
     select: { createdAt: true },
+    overrideAccess: true,
   })
+  const ids = old.docs.map((m) => m.id)
+  const used = await referencedMedia(payload, ids)
   let removed = 0
-  for (const m of old.docs) {
-    if (await inUse(payload, m.id)) continue
-    await payload.delete({ collection: 'media', id: m.id })
+  for (const id of ids) {
+    if (used.has(id)) continue
+    await payload.delete({ collection: 'media', id, overrideAccess: true })
     removed++
   }
   return removed

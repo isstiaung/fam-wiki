@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { readCookie, safeReturnTo } from '@/auth/returnTo'
 
 describe('safeReturnTo', () => {
@@ -40,5 +41,14 @@ describe('readCookie', () => {
     expect(readCookie('a=1; fw_return_to=%2Fp%2Fx; b=2', 'fw_return_to')).toBe('/p/x')
     expect(readCookie('a=1', 'fw_return_to')).toBeUndefined()
     expect(readCookie(null, 'fw_return_to')).toBeUndefined()
+  })
+})
+
+describe('passwordLoginAllowed', () => {
+  it('allows passwords in dev and tests, not in production unless asked', () => {
+    expect(passwordLoginAllowed({ NODE_ENV: 'development' })).toBe(true)
+    expect(passwordLoginAllowed({ NODE_ENV: 'test' })).toBe(true)
+    expect(passwordLoginAllowed({ NODE_ENV: 'production' })).toBe(false)
+    expect(passwordLoginAllowed({ NODE_ENV: 'production', ALLOW_PASSWORD_LOGIN: 'true' })).toBe(true)
   })
 })

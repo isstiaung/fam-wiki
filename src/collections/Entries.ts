@@ -3,6 +3,7 @@ import type { CollectionConfig } from 'payload'
 import { adminOnly } from '@/access'
 import { fuzzyDateField } from '@/fields/fuzzyDate'
 import { moderationFields } from '@/fields/submittedBy'
+import { referencedMedia } from '@/lib/uploads'
 
 /** News (current, dated when posted) and memories (the past, dated when it happened). */
 export const Entries: CollectionConfig = {
@@ -37,17 +38,14 @@ export const Entries: CollectionConfig = {
       },
     ],
     afterDelete: [
-      // Files uploaded with an entry go with it, unless another entry uses them.
+      // Files uploaded with an entry go with it, unless something else uses
+      // them (another post, a person's photo, a draft or older version).
       async ({ doc, req }) => {
-        for (const ref of (doc.media ?? []) as (number | { id: number })[]) {
-          const id = typeof ref === 'object' ? ref.id : ref
-          const others = await req.payload.count({
-            collection: 'entries',
-            where: { media: { in: [id] } },
-            req,
-          })
-          if (!others.totalDocs) await req.payload.delete({ collection: 'media', id, req })
-        }
+        const ids = ((doc.media ?? []) as (number | { id: number })[]).map((ref) =>
+          typeof ref === 'object' ? ref.id : ref,
+        )
+        const used = await referencedMedia(req.payload, ids)
+        for (const id of ids) if (!used.has(id)) await req.payload.delete({ collection: 'media', id, req })
       },
     ],
   },

@@ -78,6 +78,7 @@ test.describe.serial('Growing the tree', () => {
     await payload.create({
       collection: 'users',
       data: { ...newcomer, name: 'Newcomer', role: 'member', status: 'active' },
+      context: { trustedSetup: true },
     })
     priya = await signedIn(browser, MEMBER)
     arjun = await signedIn(browser, ADMIN)

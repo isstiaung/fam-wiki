@@ -1,6 +1,7 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 
 import { notHidden } from '@/collections/Comments'
+import { chunks } from '@/lib/chunks'
 import { dateRange } from '@/lib/family/fuzzyDate'
 import { toFuzzyDate } from '@/lib/family/load'
 import type { FuzzyDate } from '@/lib/family/types'
@@ -147,17 +148,19 @@ export async function loadPersonContent(viewer: Viewer, personId: string) {
     }),
   ])
 
-  const entryIds = entries.docs.map((e) => e.id)
-  const comments = entryIds.length
-    ? await payload.find({
-        collection: 'comments',
-        where: { and: [{ entry: { in: entryIds } }, ...hiddenFilter] },
-        sort: 'createdAt',
-        pagination: false,
-        depth: 1,
-      })
-    : { docs: [] as Comment[] }
-  const commentsByEntry = threads(comments.docs)
+  const comments: Comment[] = []
+  for (const part of chunks(entries.docs.map((e) => e.id))) {
+    const found = await payload.find({
+      collection: 'comments',
+      where: { and: [{ entry: { in: part } }, ...hiddenFilter] },
+      sort: 'createdAt',
+      pagination: false,
+      depth: 1,
+    })
+    comments.push(...found.docs)
+  }
+  comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const commentsByEntry = threads(comments)
 
   const entryViews = entries.docs.map((e: Entry): EntryView => {
     const source = typeof e.sourcePerson === 'object' ? (e.sourcePerson as Person) : undefined
