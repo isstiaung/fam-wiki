@@ -7,6 +7,7 @@ import { getPayload } from 'payload'
 
 import { isAdmin } from '@/access'
 import {
+  ChangedSinceReview,
   decideClaim,
   isModerated,
   publishChangeSet,
@@ -32,7 +33,12 @@ async function asAdmin(run: Run, done: string) {
   try {
     await run(payload, t)
   } catch (e) {
-    error = e instanceof Error ? e.message : t.admin('somethingWentWrong')
+    error =
+      e instanceof ChangedSinceReview
+        ? t.admin('review.changedSinceReview')
+        : e instanceof Error
+          ? e.message
+          : t.admin('somethingWentWrong')
   }
   // redirect() throws, so it stays outside the try.
   redirect(`/admin/review?${error ? `error=${encodeURIComponent(error)}` : `done=${done}`}`)
@@ -50,7 +56,7 @@ function change(formData: FormData, t: Translators) {
 export async function publishChange(formData: FormData) {
   await asAdmin(async (payload, t) => {
     const { collection, id } = change(formData, t)
-    await publishDraft(payload, collection, id)
+    await publishDraft(payload, collection, id, field(formData, 'seen') || undefined)
   }, 'publish')
 }
 
@@ -63,7 +69,7 @@ export async function rejectChange(formData: FormData) {
 
 export async function publishSet(formData: FormData) {
   await asAdmin(async (payload) => {
-    await publishChangeSet(payload, field(formData, 'changeSet'))
+    await publishChangeSet(payload, field(formData, 'changeSet'), field(formData, 'seen') || undefined)
   }, 'publish')
 }
 

@@ -40,6 +40,12 @@ export const People: CollectionConfig = {
         },
         { collection: 'articles', where: (id) => ({ person: { equals: id } }), what: 'article' },
         {
+          // Otherwise their memories would stay published with nobody to show them on.
+          collection: 'entries',
+          where: (id) => ({ or: [{ subjects: { in: [id] } }, { sourcePerson: { equals: id } }] }),
+          what: 'memories or news',
+        },
+        {
           collection: 'discussion-messages',
           where: (id) => ({ person: { equals: id } }),
           what: 'discussion messages',

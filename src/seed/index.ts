@@ -95,7 +95,7 @@ for (const { email, password, name, role, person, kinshipLanguage } of DEV_USERS
   })
   const user = existing.docs[0]
     ? await payload.update({ collection: 'users', id: existing.docs[0].id, data })
-    : await payload.create({ collection: 'users', data: { ...data, email, password } })
+    : await payload.create({ collection: 'users', data: { ...data, email, password }, context: { trustedSetup: true } })
   userIds.set(role, user.id)
 }
 

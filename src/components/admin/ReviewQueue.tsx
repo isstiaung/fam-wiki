@@ -10,6 +10,7 @@ import React from 'react'
 import { isAdmin } from '@/access'
 import { formatDateTime } from '@/lib/dates'
 import {
+  changeSetStamp,
   changeTitle,
   collectionLabel,
   groupChanges,
@@ -92,7 +93,7 @@ function ChangeRow({ change, grouped }: { change: PendingChange; grouped: boolea
           <Decide
             publish={publishChange}
             reject={rejectChange}
-            fields={{ collection: change.collection, id: change.id }}
+            fields={{ collection: change.collection, id: change.id, seen: change.updatedAt }}
           />
         )}
       </td>
@@ -188,7 +189,7 @@ export async function ReviewQueue({ initPageResult, params, searchParams, user }
                       {t('submittedTogether', { count: group.length })}
                     </td>
                     <td className="fw-actions">
-                      <Decide publish={publishSet} reject={rejectSet} fields={{ changeSet }} all />
+                      <Decide publish={publishSet} reject={rejectSet} fields={{ changeSet, seen: changeSetStamp(group) }} all />
                     </td>
                   </tr>
                 )}

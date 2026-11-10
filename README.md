@@ -33,7 +33,7 @@ Open http://localhost:3000 and sign in as `admin@family.local` / `family` (admin
 
 Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos and tidying transcripts, `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
 
-**Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough).
+**Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough). The live site is Google sign-in only: password sign-in is refused in production unless you set `ALLOW_PASSWORD_LOGIN=true` (for example before Google sign-in is configured).
 
 Local D1 and R2 live in `.wrangler/state`. Delete `.wrangler/state/v3` to start over.
 

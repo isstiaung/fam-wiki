@@ -38,7 +38,7 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
   const back = currentPath('/add', { person: preselected, media: query.media, text: query.text })
 
   // Files shared from another app (see share/route.ts); only the viewer's own.
-  const sharedIds = (typeof query.media === 'string' ? query.media : '').split(',').filter((v) => /^\d+$/.test(v))
+  const sharedIds = (typeof query.media === 'string' ? query.media : '').split(',').filter((v) => /^\d+$/.test(v)).slice(0, 50)
   const shared = sharedIds.length
     ? (
         await viewer.payload.find({

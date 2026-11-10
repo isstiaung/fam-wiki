@@ -1,8 +1,7 @@
-import { MissingFile, type Access, type CollectionAfterChangeHook, type CollectionConfig } from 'payload'
+import { MissingFile, type Access, type CollectionAfterChangeHook, type CollectionConfig, type Payload } from 'payload'
 
 import { adminOnly, isActive, isAdmin } from '@/access'
 import { runInBackground } from '@/lib/background'
-import { refId } from '@/lib/family/load'
 import { anthropic, canExtract, extractFile, extractionEnabled } from '@/lib/extract'
 import { canTranscribe, isAudioOrVideo, transcribeMedia, whisperRunner } from '@/lib/transcribe'
 
@@ -61,25 +60,49 @@ const transcribe: CollectionAfterChangeHook = ({ doc, operation, req }) => {
   return doc
 }
 
+/** Whether a published post or a published person's photo uses this file. */
+async function publishedUse(payload: Payload, id: number | string) {
+  const published = { _status: { equals: 'published' } } as const
+  const [entries, people] = await Promise.all([
+    payload.count({ collection: 'entries', where: { and: [published, { media: { in: [id] } }] }, overrideAccess: true }),
+    payload.count({ collection: 'people', where: { and: [published, { photo: { equals: id } }] }, overrideAccess: true }),
+  ])
+  return entries.totalDocs + people.totalDocs > 0
+}
+
 /**
  * Members may open a file only once it's part of something published — a
  * post or a person's photo — or if they uploaded it themselves. Pending
  * posts' files, and files shared in but never filed, stay private. Also
  * applies to the file URLs themselves (Payload checks it when serving).
+ *
+ * One file at a time (a file URL or a lookup by id) is checked directly;
+ * listing media shows members only their own uploads, since pages load
+ * published files server-side. Never build a list of every published id:
+ * D1 caps a query at 100 parameters.
  */
-const readMedia: Access = async ({ req: { user, payload } }) => {
+const readMedia: Access = async ({ id, data, req: { user, payload } }) => {
   if (isAdmin(user)) return true
   if (!isActive(user)) return false
-  const published = { _status: { equals: 'published' } } as const
-  const [entries, people] = await Promise.all([
-    payload.find({ collection: 'entries', where: published, pagination: false, depth: 0, select: { media: true } }),
-    payload.find({ collection: 'people', where: published, pagination: false, depth: 0, select: { photo: true } }),
-  ])
-  const ids = [
-    ...entries.docs.flatMap((e) => (e.media ?? []).map((m) => refId(m))),
-    ...people.docs.map((p) => refId(p.photo)),
-  ].filter((id): id is string => Boolean(id))
-  return { or: [{ uploadedBy: { equals: user.id } }, ...(ids.length ? [{ id: { in: ids } }] : [])] }
+  const own = { uploadedBy: { equals: user.id } }
+  const filename = typeof data?.filename === 'string' ? data.filename : undefined
+  const ids =
+    id !== undefined
+      ? [id]
+      : filename
+        ? (
+            await payload.find({
+              collection: 'media',
+              where: { filename: { equals: filename } },
+              limit: 5,
+              depth: 0,
+              select: { filename: true },
+              overrideAccess: true,
+            })
+          ).docs.map((m) => m.id)
+        : []
+  for (const target of ids) if (await publishedUse(payload, target)) return { id: { equals: target } }
+  return own
 }
 
 export const Media: CollectionConfig = {

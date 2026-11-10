@@ -8,7 +8,7 @@ import { getTranslations } from 'next-intl/server'
 import { safeReturnTo } from '@/auth/returnTo'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { LANGUAGES } from '@/lib/family/kinship/terms'
-import { saveDraft } from '@/lib/moderation'
+import { pendingEditByOther, saveDraft } from '@/lib/moderation'
 import { saveUploads } from '@/lib/uploads'
 import { requireViewer, type Viewer } from '@/lib/viewer'
 import config from '@/payload.config'
@@ -24,6 +24,8 @@ import { fail, ids, oneOf, publishedPeople, text, withMedia } from './formInput'
  */
 async function claimSharedMedia(viewer: Viewer, mediaIds: string[]) {
   if (!mediaIds.length) return []
+  // A post never has more than a handful; also keeps the query under D1's limit.
+  mediaIds = mediaIds.slice(0, 50)
   const mine = await viewer.payload.find({
     collection: 'media',
     where: { and: [{ id: { in: mediaIds } }, { uploadedBy: { equals: viewer.user.id } }] },
@@ -106,6 +108,8 @@ export async function saveArticle(formData: FormData) {
     limit: 1,
     depth: 0,
   })
+  const blocked = await pendingEditByOther(viewer.payload, 'articles', existing.docs[0]?.id, viewer.user)
+  if (blocked) fail(`/p/${person.slug}/edit`, t('pendingByOther', { who: blocked.name || t('someone') }))
   await saveDraft(
     viewer.payload,
     'articles',

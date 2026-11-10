@@ -18,15 +18,24 @@ export function visibleFamily(data: FamilyData, role: ViewerRole): FamilyData {
     if (l.kind === 'adoptive') adoptive.set(l.childId, [...(adoptive.get(l.childId) ?? []), l.parentId])
   }
 
-  // An adoption replaces the birth parent(s) it stands in for: both when there
-  // are two adoptive parents, otherwise the birth parent of the same gender.
-  // A step-parent adoption keeps the birth mother or father who raised them.
+  const partnered = new Set(data.partnerships.flatMap((p) => [`${p.aId}|${p.bId}`, `${p.bId}|${p.aId}`]))
+
+  // An adoption replaces the birth parent(s) it stands in for. Two adoptive
+  // parents replace both. One who is partnered with a birth parent is a
+  // step-parent adoption: it keeps the parent who raised them and replaces
+  // the other. Otherwise one adopter replaces the birth parent of the same
+  // gender, or both if we don't know the adopter's gender.
   const replaced = (childId: string, birthParentId: string) => {
     const adopters = adoptive.get(childId)
     if (!adopters) return false
     if (adopters.length >= 2) return true
-    const g = gender.get(birthParentId)
-    return adopters.some((a) => gender.get(a) === g && g !== 'unknown')
+    const [adopter] = adopters
+    const birthParents = data.parentLinks
+      .filter((l) => l.childId === childId && l.kind === 'biological')
+      .map((l) => l.parentId)
+    if (birthParents.some((b) => partnered.has(`${adopter}|${b}`))) return !partnered.has(`${adopter}|${birthParentId}`)
+    const g = gender.get(adopter)
+    return g === 'unknown' || g === undefined || gender.get(birthParentId) === g
   }
 
   return {

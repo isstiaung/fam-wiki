@@ -27,7 +27,8 @@
     "publish": "Publish",
     "reject": "Reject",
     "publishAll": "Publish all",
-    "rejectAll": "Reject all"
+    "rejectAll": "Reject all",
+    "changedSinceReview": "Someone changed this after you opened the queue, so nothing was published. Look at it again below."
   },
   "import": {
     "onlyAdmins": "Only admins can import.",

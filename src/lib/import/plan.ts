@@ -1,7 +1,7 @@
 import Papa from 'papaparse'
 
 import { buildGraph, isAncestor } from '@/lib/family/graph'
-import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
+import { dateRange, parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { NAKSHATRA_OPTIONS, optionValue, RASI_OPTIONS } from '@/lib/family/traditional'
 import type { FuzzyDate, Gender, ParentKind, PartnershipEnd } from '@/lib/family/types'
 import type { LibTranslator } from '@/lib/translator'
@@ -56,6 +56,9 @@ const PEOPLE_COLUMNS = [
 const PARTNERSHIP_COLUMNS = ['person_key', 'partner_key', 'order', 'start_date', 'end_date', 'end_reason']
 
 type Row = Record<string, string>
+
+/** Older than this with no death date, an imported person is assumed to have died. */
+const OLDEST_LIVING = 105
 type Sheet = 'people' | 'partnerships'
 
 function parse(text: string, sheet: Sheet, expected: string[], plan: ImportPlan, t: LibTranslator): Row[] {
@@ -132,6 +135,12 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
     const living = r.is_living ?? ''
     if (living && !yes(living) && !no(living)) plan.errors.push(t('import.badIsLiving', { where }))
 
+    const birth = date(r.birth_date ?? '', where)
+    // A blank "living" means living, unless they'd be impossibly old: a
+    // grandparent's grandparent with no death date isn't having birthdays.
+    const tooOld = !living && !death && birth ? (dateRange(birth)?.[1] ?? Infinity) / 10000 < new Date().getFullYear() - OLDEST_LIVING : false
+    if (tooOld) plan.warnings.push(t('import.assumedNotLiving', { where, name: r.given_name || key }))
+
     plan.people.push({
       key,
       row,
@@ -140,11 +149,11 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
       displayName: optional(r.display_name),
       nicknames: (r.nicknames ?? '').split(';').map((n) => n.trim()).filter(Boolean),
       gender: gender ?? 'unknown',
-      birth: date(r.birth_date ?? '', where),
+      birth,
       death,
       birthOrder: Number.isInteger(birthOrder) ? birthOrder : undefined,
-      // Living unless a death date or an explicit "no" says otherwise.
-      isLiving: living ? yes(living) : !death,
+      // Living unless a death date, an explicit "no" or their age says otherwise.
+      isLiving: living ? yes(living) : !death && !tooOld,
       nativePlace: optional(r.native_place),
       currentLocation: optional(r.current_city),
       phone: optional(r.phone),

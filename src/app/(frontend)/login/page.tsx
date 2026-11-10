@@ -10,6 +10,7 @@ import React from 'react'
 import { googleEnabled } from '@/auth/google'
 import { safeReturnTo } from '@/auth/returnTo'
 import config from '@/payload.config'
+import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { BrandMark } from '../shell/AppFrame'
 import { passwordLogin } from './actions'
 
@@ -39,7 +40,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   if (user && user.status !== 'pending') redirect(returnTo)
 
   const google = googleEnabled()
-  const passwordAllowed = !google || process.env.NODE_ENV !== 'production'
+  const passwordAllowed = passwordLoginAllowed()
 
   return (
     <main className="login">

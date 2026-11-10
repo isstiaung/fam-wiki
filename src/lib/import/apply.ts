@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
-import type { Payload } from 'payload'
+import type { Payload, Where } from 'payload'
 
+import { chunks, MAX_IN } from '@/lib/chunks'
 import type { LibTranslator } from '@/lib/translator'
 import type { User } from '@/payload-types'
 import type { ImportPlan } from './plan'
@@ -92,9 +93,48 @@ async function createAll(payload: Payload, plan: ImportPlan, user: User, changeS
 }
 
 /** Remove everything an import created: links first, then the people. */
+/**
+ * Things added since the import that refer to its people. Undo deletes the
+ * people, so it must refuse while any of these exist rather than strand them.
+ */
+async function laterReferences(payload: Payload, changeSet: string, ids: number[]) {
+  const notThisImport = { or: [{ changeSet: { not_equals: changeSet } }, { changeSet: { exists: false } }] }
+  const found = new Map<'parentLinks' | 'partnerships' | 'entries' | 'articles' | 'discussion' | 'accounts', number>()
+  // Each query lists the chunk twice (parent or child…), so half of D1's budget.
+  for (const part of chunks(ids, MAX_IN / 2)) {
+    const checks = [
+      ['parentLinks' as const, 'parent-links', { and: [notThisImport, { or: [{ parent: { in: part } }, { child: { in: part } }] }] }],
+      ['partnerships', 'partnerships', { and: [notThisImport, { or: [{ personA: { in: part } }, { personB: { in: part } }] }] }],
+      ['entries', 'entries', { or: [{ subjects: { in: part } }, { sourcePerson: { in: part } }] }],
+      ['articles', 'articles', { person: { in: part } }],
+      ['discussion', 'discussion-messages', { person: { in: part } }],
+      ['accounts', 'users', { or: [{ person: { in: part } }, { requestedPerson: { in: part } }] }],
+    ] as const
+    for (const [what, collection, where] of checks) {
+      const { totalDocs } = await payload.count({ collection, where: where as Where, overrideAccess: true })
+      if (totalDocs) found.set(what, (found.get(what) ?? 0) + totalDocs)
+    }
+  }
+  return found
+}
+
 export async function undoImport(payload: Payload, changeSet: string, t: LibTranslator) {
   if (!changeSet.startsWith(IMPORT_PREFIX)) throw new Error(t('import.notAnImport'))
   const where = { changeSet: { equals: changeSet } }
+  const people = await payload.find({
+    collection: 'people',
+    where,
+    pagination: false,
+    depth: 0,
+    select: { changeSet: true },
+    overrideAccess: true,
+  })
+  // Check everything first, so a refused undo changes nothing.
+  const later = await laterReferences(payload, changeSet, people.docs.map((p) => p.id))
+  if (later.size) {
+    const what = [...later].map(([kind, count]) => t(`import.laterKinds.${kind}`, { count })).join(', ')
+    throw new Error(t('import.stillUsed', { what }))
+  }
   await payload.delete({ collection: 'parent-links', where, overrideAccess: true })
   await payload.delete({ collection: 'partnerships', where, overrideAccess: true })
   const result = await payload.delete({ collection: 'people', where, overrideAccess: true })

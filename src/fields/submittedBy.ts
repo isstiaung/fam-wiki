@@ -32,6 +32,15 @@ export const changeSetField: Field = {
     readOnly: true,
     description: 'Changes submitted together are reviewed together.',
   },
+  hooks: {
+    beforeChange: [
+      // 'restored' marks only the version saved when an edit was rejected
+      // (see rejectDraft). Saving that version again, e.g. in the admin panel,
+      // must not copy the marker onto the record: keep the record's own set.
+      ({ value, originalDoc }) =>
+        value === 'restored' ? ((originalDoc as { changeSet?: string } | undefined)?.changeSet ?? null) : value,
+    ],
+  },
 }
 
 /** Fields every moderated collection carries. */

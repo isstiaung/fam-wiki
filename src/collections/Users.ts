@@ -1,12 +1,15 @@
 import {
   APIError,
+  Forbidden,
   type CollectionBeforeChangeHook,
   type CollectionBeforeLoginHook,
+  type CollectionBeforeOperationHook,
   type CollectionConfig,
 } from 'payload'
 
 import { adminOnly, adminOnlyField, isAdmin, selfOrAdmin } from '@/access'
 import { ACCESS_PENDING } from '@/auth/google'
+import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
 
 /** The email allowed to become the first admin (set before the first sign-in). */
@@ -17,20 +20,37 @@ const isBootstrapAdmin = (email: unknown) => {
 
 /**
  * Accounts an admin creates are invitations and start active. Accounts created
- * any other way — an unknown Google sign-in — are access requests and start
- * pending. The one exception is BOOTSTRAP_ADMIN_EMAIL, which becomes an
- * active admin: being the first to sign in must never be enough, or whoever
- * finds a fresh deploy first would own it.
+ * any other way (an unknown Google sign-in, or Payload's first-register
+ * endpoint on an empty site) are access requests: pending members, whatever
+ * role or status the request asked for. The one exception is
+ * BOOTSTRAP_ADMIN_EMAIL, which becomes an active admin: being the first to
+ * sign up must never be enough, or whoever finds a fresh deploy first would
+ * own it. Server-side setup (seed, tests) opts out with `context.trustedSetup`.
  */
 const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, req }) => {
   if (operation !== 'create') return data
-  if (isBootstrapAdmin(data.email)) {
+  // Google sign-in creates accounts with Google's id and no password. A
+  // sign-up with a password (first-register) mustn't claim the bootstrap
+  // email: knowing the owner's address isn't proof of owning it.
+  const viaGoogle = typeof data.sub === 'string' && data.sub !== '' && !data.password
+  if (isAdmin(req.user) || req.context.trustedSetup) {
+    data.status ??= 'active'
+  } else if (isBootstrapAdmin(data.email) && viaGoogle) {
     data.role = 'admin'
     data.status = 'active'
-  } else if (!data.status) {
-    data.status = isAdmin(req.user) ? 'active' : 'pending'
+  } else {
+    data.role = 'member'
+    data.status = 'pending'
   }
   return data
+}
+
+/** Password sign-in is off in production (see passwordLoginAllowed). */
+const blockPasswordLogin: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+  if ((operation === 'login' || operation === 'forgotPassword') && !passwordLoginAllowed()) {
+    throw new Forbidden(req.t)
+  }
+  return args
 }
 
 const blockPending: CollectionBeforeLoginHook = ({ user }) => {
@@ -57,6 +77,7 @@ export const Users: CollectionConfig = {
     delete: adminOnly,
   },
   hooks: {
+    beforeOperation: [blockPasswordLogin],
     beforeChange: [defaultStatus],
     beforeLogin: [blockPending],
     // Keep their comments attributed: set the account to pending instead.

@@ -82,7 +82,9 @@
     "tipWhoSeesTitle": "Who sees this",
     "tipWhoSees": "Only the family can see this. Phone and email show on their page while they’re living.",
     "tipStoryTitle": "Their story",
-    "tipStory": "For anything longer than a fact, <article>edit their article</article> or <memory>share a memory</memory>."
+    "tipStory": "For anything longer than a fact, <article>edit their article</article> or <memory>share a memory</memory>.",
+    "pendingByOther": "{who}’s change to this page is waiting for an admin. You can add yours once it’s been reviewed.",
+    "backToPage": "Back to {name}’s page"
   },
   "personFields": {
     "name": "Name",
