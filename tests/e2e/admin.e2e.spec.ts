@@ -28,7 +28,8 @@ test.describe('Admin Panel', () => {
 
   test('can navigate to list view', async () => {
     await page.goto(`${BASE}/admin/collections/users`)
-    await expect(page).toHaveURL(`${BASE}/admin/collections/users`)
+    // Payload may add its list query (?depth=1&limit=10).
+    await expect(page).toHaveURL(new RegExp(`^${BASE}/admin/collections/users(\\?|$)`))
     const listViewArtifact = page.locator('h1', { hasText: 'Users' }).first()
     await expect(listViewArtifact).toBeVisible()
   })
