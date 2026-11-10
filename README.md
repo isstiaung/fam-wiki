@@ -12,7 +12,8 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 - **What's missing** at `/missing`: for admins, a to-do list of gaps (dates, photos, articles, parents, who-is-older questions for kinship words) and doubtful records (likely duplicates, impossible dates) across the family or one branch; members see a lighter *Help fill in* list for their close family.
 - **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly.
 - **Sign-in**: Google, by invitation (an admin adds the email); uninvited sign-ins become access requests.
-- **Seeding**: spreadsheet import at `/admin/import` (templates in `public/templates/`), and **Tell the wiki** at `/tell` (admins): paste notes or WhatsApp messages, add a scanned document or pick a voice note, and Claude proposes people, relationships, facts and stories to review, apply and undo as one change set.
+- **Seeding**: spreadsheet or GEDCOM import at `/admin/import` (templates in `public/templates/`), and **Tell the wiki** at `/tell` (admins): paste notes or WhatsApp messages, add a scanned document or pick a voice note, and Claude proposes people, relationships, facts and stories to review, apply and undo as one change set.
+- **Backup**: one zip with everything (data, history, pending drafts, files) and restore into an empty site, at `/admin/backup` or from the command line; GEDCOM export for other family tree apps.
 - **Phones**: installable app; on Android, share from WhatsApp straight into "Add a memory".
 - **Search** at `/search`; Claude reads scanned documents and photos when `ANTHROPIC_API_KEY` is set.
 - **Transcripts**: voice notes and short videos are transcribed by Workers AI Whisper and tidied by Claude, in the language spoken (see below). Readers see them under the player; search covers them.
@@ -54,6 +55,51 @@ New audio and video uploads (up to 10 MB: WhatsApp voice notes, short clips) are
 
 Usage counts against Workers AI's free 10,000 neurons a day (about 200 minutes of audio at Whisper turbo's 46.63 neurons a minute); beyond that it needs Workers Paid.
 
+## Backup and restore
+
+A backup is one zip: every record as JSON (accounts without passwords or sessions, Tell the wiki submissions included), the version history (which includes changes waiting for review), the kinship terms and every file from R2 with its photo thumbnail. Restoring recreates all of it in an **empty** site (accounts may exist) with new ids, keeping slugs, dates and pending drafts (a restored Tell the wiki submission can still be undone); it refuses a site that already has people, posts or files, and if anything fails it removes what it added. See docs/spec.md §7a.
+
+- **From the admin panel**: Admin → Backup & restore. Restoring from there sends the zip in small batches from your browser; keep the tab open.
+- **From the command line** (better for big backups):
+
+  ```bash
+  pnpm payload run scripts/backup.ts [family.zip]    # back up the local site
+  pnpm payload run scripts/restore.ts family.zip     # restore into the local site (must be empty)
+  ```
+
+  Both use whatever site the config points at: the local `.wrangler/state` by default, another local folder with `LOCAL_STATE_PATH=/some/folder`, or the live D1 and R2 with `NODE_ENV=production` (needs `wrangler login`). For a restore, `RESTORE_AS=<email>` names the admin who is credited with posts whose author's account isn't restored (created if missing; defaults to `BOOTSTRAP_ADMIN_EMAIL`), and `RESTORE_ACCOUNTS=yes` also creates the backup's accounts (no passwords: they sign in with Google). Dev accounts like `admin@family.local` are never carried over unless you ask for accounts, and even then without their passwords.
+
+### Move your local data to the live site
+
+1. **Back up the local site** (no need to stop `pnpm dev`):
+
+   ```bash
+   pnpm payload run scripts/backup.ts family.zip
+   ```
+
+2. **Check the backup** (optional) by restoring it into a scratch local site:
+
+   ```bash
+   LOCAL_STATE_PATH=/tmp/wiki-check pnpm payload migrate
+   LOCAL_STATE_PATH=/tmp/wiki-check RESTORE_AS=you@gmail.com pnpm payload run scripts/restore.ts family.zip
+   ```
+
+   It prints what it restored. To look around, stop `pnpm dev` and start it with the same `LOCAL_STATE_PATH`, then sign in with Google as `RESTORE_AS` (needs `GOOGLE_CLIENT_ID` in `.env`). Delete the folder afterwards.
+
+3. **Set up the live site** if you haven't: create the D1 database and R2 bucket, put the database id in `wrangler.jsonc`, `wrangler login`, set `BOOTSTRAP_ADMIN_EMAIL` and the other secrets, and deploy (`pnpm run deploy`, which also runs the migrations). Don't add anything on the live site yet; signing in is fine.
+
+4. **Restore into the live site** from your computer, through wrangler's remote bindings to the real D1 and R2:
+
+   ```bash
+   NODE_ENV=production RESTORE_AS=you@gmail.com pnpm payload run scripts/restore.ts family.zip
+   ```
+
+   Add `RESTORE_ACCOUNTS=yes` to bring the accounts across too (relatives you had invited locally). It prints what it restored and anything worth checking. Every record is a request to Cloudflare, so a big family takes a while; if it stops part-way, it removes what it added and you can run it again.
+
+5. **Sign in** on the live site with Google as `RESTORE_AS`. Pending changes are in the review queue as before; check the people and a few photos, then invite the family.
+
+For a small backup you can do step 4 in the browser instead: sign in on the live site, Admin → Backup & restore → Restore.
+
 ## Tests
 
 ```bash
@@ -87,7 +133,10 @@ pnpm payload migrate
 | `src/lib/uploadRules.ts`, `src/lib/directUpload.ts` | Which files go with the form and which straight to R2; the multipart upload behind `/uploads/*` |
 | `src/collections/`, `src/globals/` | Payload schema |
 | `src/app/(frontend)/` | Member-facing pages and server actions |
-| `src/components/admin/` | Review queue and import screens in the admin panel |
+| `src/lib/backup/` | Backup zip (export), restore steps with old→new id mapping, the step runner shared by the admin page and `scripts/restore.ts` |
+| `src/lib/gedcom/` | GEDCOM lines, dates, export (with the neutral view) and import (into the spreadsheet import's plan) |
+| `scripts/` | `backup.ts` and `restore.ts` for the command line |
+| `src/components/admin/` | Review queue, import and backup & restore screens in the admin panel |
 | `src/seed/` | Sample family used by tests and the dev seed |
 
 Note: `next build` runs in production mode and uses the **remote** D1 binding (`"remote": true` in `wrangler.jsonc`), so building needs a real D1 database and a logged-in wrangler.

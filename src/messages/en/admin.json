@@ -2,7 +2,8 @@
   "nav": {
     "reviewQueue": "Review queue",
     "importSpreadsheet": "Import spreadsheet",
-    "tellTheWiki": "Tell the wiki"
+    "tellTheWiki": "Tell the wiki",
+    "backup": "Backup & restore"
   },
   "somethingWentWrong": "Something went wrong.",
   "review": {
@@ -48,7 +49,39 @@
     "found": "Found {people, plural, one {# person} other {# people}}, {links, plural, one {# parent link} other {# parent links}} and {partnerships, plural, one {# partnership} other {# partnerships}}.",
     "fixTheseFirst": "Fix these first:",
     "imported": "Imported {people, plural, one {# person} other {# people}}, {links, plural, one {# parent link} other {# parent links}} and {partnerships, plural, one {# partnership} other {# partnerships}}.",
-    "tooBig": "{file} is over 5 MB.",
-    "removed": "Removed {people, plural, one {# person} other {# people}} and their links."
+    "tooBig": "{file} is over {mb} MB.",
+    "removed": "Removed {people, plural, one {# person} other {# people}} and their links.",
+    "gedcomTitle": "Import from another family tree app (GEDCOM)",
+    "gedcomInstructions": "Export a GEDCOM file (.ged) from Ancestry, MyHeritage, FamilySearch, Gramps or another app, then check and import it here. People, parents, marriages, dates (including approximate ones), places and nicknames come across; everything else in the file is left out. Like a spreadsheet, it goes live straight away and can be undone below.",
+    "gedcomFile": "GEDCOM file (.ged)"
+  },
+  "backup": {
+    "onlyAdmins": "Only admins can back up or restore the site.",
+    "title": "Backup & restore",
+    "intro": "A backup is one zip file with everything in the wiki: people and relationships, articles with their full history, changes still waiting for review, posts, comments, discussion, kinship terms, accounts (never passwords) and every photo, voice note, video and document.",
+    "backupTitle": "Download a backup",
+    "backupText": "Keep a copy somewhere safe, or use it to move the wiki to another site. It can be large if the family has uploaded a lot of video.",
+    "download": "Download backup (.zip)",
+    "backupCli": "For a very large library, make the backup on your computer instead: <code>pnpm payload run scripts/backup.ts</code> (see the README).",
+    "gedcomTitle": "Family tree file (GEDCOM)",
+    "gedcomText": "GEDCOM is the file every genealogy app reads (Ancestry, MyHeritage, Gramps…). It has the published tree: names, nicknames, dates, places, parents and marriages. Living people are listed by name only unless you include their details. To bring a GEDCOM file in, use <link>Import</link>.",
+    "gedcomDownload": "Download GEDCOM",
+    "gedcomDownloadLiving": "Download GEDCOM with living people’s details",
+    "restoreTitle": "Restore a backup",
+    "restoreText": "Only into an empty site: no people, posts or files yet (accounts are fine). The backup is read in this browser and sent in small batches; keep this tab open until it finishes. If anything fails, whatever was added is removed again. For a large backup, the command line is faster: <code>pnpm payload run scripts/restore.ts backup.zip</code>.",
+    "notEmpty": "This site already has content ({list}), so a backup can’t be restored here.",
+    "chooseFile": "Backup file (.zip)",
+    "contains": "Backup from {when}: {people, plural, one {# person} other {# people}}, {posts, plural, one {# post} other {# posts}}, {files, plural, one {# file} other {# files}} and {accounts, plural, one {# account} other {# accounts}}.",
+    "createAccounts": "Also create the backup’s accounts that aren’t on this site yet. They come without passwords and sign in with Google. Otherwise their posts and comments are credited to you.",
+    "restore": "Restore",
+    "blocked": "This site isn’t empty.",
+    "progress": "{stage, select, accounts {Accounts…} files {Uploading files…} records {Restoring {collection}…} finishing {Finishing…} undoing {Something went wrong; removing what was added…} other {Working…}} {percent}%",
+    "failed": "The restore failed and nothing was kept: {error}",
+    "undoFailed": "The restore failed ({error}) and some of what it added couldn’t be removed. Delete it in the admin panel before trying again.",
+    "restored": "Restored {people, plural, one {# person} other {# people}}, {posts, plural, one {# post} other {# posts}} and {files, plural, one {# file} other {# files}}.",
+    "viewSite": "Open the wiki",
+    "accountsCreated": "Accounts created (they sign in with Google; check each one should have access):",
+    "account": "{email} ({role})",
+    "warnings": "Worth checking:"
   }
 }

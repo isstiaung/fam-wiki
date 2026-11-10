@@ -12,7 +12,7 @@ import { recentImports } from '@/lib/import/apply'
 import { undoImportAction } from './importActions'
 import { ImportForm } from './ImportForm'
 
-/** Seed or extend the tree from the template spreadsheet. */
+/** Seed or extend the tree from the template spreadsheet, or a GEDCOM file from another family tree app. */
 export async function ImportView({ initPageResult, params, searchParams, user }: AdminViewServerProps) {
   const { req } = initPageResult
   const t = await getTranslations('admin.import')
@@ -61,6 +61,9 @@ export async function ImportView({ initPageResult, params, searchParams, user }:
       {error && <Banner type="error">{error}</Banner>}
       <NextIntlClientProvider messages={{ admin }}>
         <ImportForm />
+        <h2 id="gedcom">{t('gedcomTitle')}</h2>
+        <p className="fw-lede">{t('gedcomInstructions')}</p>
+        <ImportForm source="gedcom" />
       </NextIntlClientProvider>
 
       {imports.length > 0 && (

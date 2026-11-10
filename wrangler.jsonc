@@ -37,6 +37,9 @@
     {
       "binding": "R2",
       "bucket_name": "family-wiki",
+      // Like D1: `NODE_ENV=production pnpm payload run …` (scripts/restore.ts)
+      // reaches the real bucket. `pnpm dev` always uses the local one.
+      "remote": true,
     },
     // Create a R2 binding with the binding name "NEXT_INC_CACHE_R2_BUCKET"
     // {

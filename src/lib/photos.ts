@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Payload, Where } from 'payload'
 
+import { chunks } from '@/lib/chunks'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { toFuzzyDate, type PersonSummary } from '@/lib/family/load'
 import type { FuzzyDate } from '@/lib/family/types'
@@ -178,16 +179,14 @@ export async function wasEverPublished(payload: Payload, collection: 'entries' |
   return totalDocs > 0
 }
 
-/** D1 takes at most 100 bound parameters a query, so long id lists go in chunks. */
-const CHUNK = 90
-
 /** Which of these photos have ever been published. */
 export async function everPublishedIds(payload: Payload, ids: number[]): Promise<Set<number>> {
   const found = new Set<number>()
-  for (let i = 0; i < ids.length; i += CHUNK) {
+  // D1 takes at most 100 bound parameters a query, so long id lists go in chunks.
+  for (const part of chunks(ids)) {
     const { docs } = await payload.findVersions({
       collection: 'entries',
-      where: { and: [{ parent: { in: ids.slice(i, i + CHUNK) } }, { 'version._status': { equals: 'published' } }] },
+      where: { and: [{ parent: { in: part } }, { 'version._status': { equals: 'published' } }] },
       pagination: false,
       depth: 0,
       select: { parent: true } as never,
