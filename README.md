@@ -34,6 +34,20 @@ pnpm dev
 
 Open http://localhost:3000 and sign in as `admin@family.local` / `family` (admin, Arjun) or `member@family.local` / `member` (member, Priya). Dev only. The admin panel is at `/admin`.
 
+This is the **test site**: a made-up family that the automated tests add to and delete from, and that gets wiped and reseeded. Never put real family information in it.
+
+### Your real family, on this laptop
+
+Load your real family into a separate wiki with its own database and files, kept in `~/FamilyWiki` (outside the project folder, so nothing here can delete it; set `FAMILY_WIKI_DATA` to keep it somewhere else):
+
+```bash
+pnpm family admin you@gmail.com   # once: create your admin account (asks for a password)
+pnpm family                       # start it at http://localhost:4000
+pnpm family backup family.zip     # a backup zip of it, any time
+```
+
+It starts empty, is never seeded, and the tests refuse to run against it. It can run alongside the test site. Use the same email you'll sign in with on the live site; when you deploy, its backup restores into the live site (below).
+
 Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos, tidying transcripts and Tell the wiki (`TELL_WIKI_FIXTURE=1` instead makes Tell the wiki answer with a built-in sample, in development only), `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
 
 **Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough). The live site is Google sign-in only: password sign-in is refused in production unless you set `ALLOW_PASSWORD_LOGIN=true` (for example before Google sign-in is configured).
@@ -74,7 +88,7 @@ A backup is one zip: every record as JSON (accounts without passwords or session
 
 ### Move your local data to the live site
 
-1. **Back up the local site** (no need to stop `pnpm dev`):
+1. **Back up the local site** (no need to stop it). For your family wiki that's `pnpm family backup family.zip`; for the test site:
 
    ```bash
    pnpm payload run scripts/backup.ts family.zip
