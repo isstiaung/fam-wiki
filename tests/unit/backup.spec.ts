@@ -1,6 +1,8 @@
+import type { Payload } from 'payload'
+import { ValidationError } from 'payload'
 import { describe, expect, it } from 'vitest'
 
-import type { BackupArchive } from '@/lib/backup/archive'
+import { recordBatches, type BackupArchive } from '@/lib/backup/archive'
 import { objectKeyOf, REFS, thumbnailFilename, type BackupSlug, type Doc } from '@/lib/backup/format'
 import {
   mapped,
@@ -11,9 +13,10 @@ import {
   versionsInOrder,
   type IdMap,
 } from '@/lib/backup/remap'
-import { restoreThumbnail, type RestoreState } from '@/lib/backup/restore'
-import { runRestore, UndoFailed, type RestoreTransport } from '@/lib/backup/run'
+import { newRestoreState, restoreRecords, restoreThumbnail, restoreUsers, type RestoreState } from '@/lib/backup/restore'
+import { runRestore, StepFailed, UndoFailed, type RestoreTransport } from '@/lib/backup/run'
 import { chunks, MAX_IN } from '@/lib/chunks'
+import { t } from './translator'
 
 describe('remapRecord', () => {
   const ids: IdMap = { people: { '1': 101, '2': 102 }, users: { '7': 507 }, media: { '3': 303 } }
@@ -61,6 +64,51 @@ describe('remapRecord', () => {
     const result = remapRecord('comments', comment, { ...ids, entries: { '4': 404 } }, { fallbackUser: 1 })
     expect(result.data).toEqual({ entry: 404, author: 1, body: 'Lovely' })
     expect(result.unusable).toBeUndefined()
+  })
+
+  it('skips a photo whose file wasn’t restored', () => {
+    const photo = remapRecord('entries', { id: 1, type: 'photo', subjects: [1], media: [99], place: 'Madurai' }, ids)
+    expect(photo.unusable).toBe('media')
+    // A post keeps its words without the file.
+    expect(remapRecord('entries', { id: 2, type: 'news', subjects: [1], media: [99], body: 'Hi' }, ids).unusable).toBeUndefined()
+  })
+
+  it('points ids inside an article’s rich text at the new records', () => {
+    const text = (value: string) => ({ type: 'text', text: value })
+    const body = {
+      root: {
+        type: 'root',
+        children: [
+          { type: 'paragraph', children: [text('See '), { type: 'link', fields: { linkType: 'internal', doc: { relationTo: 'people', value: 2 } }, children: [text('Kavya')] }] },
+          { type: 'upload', relationTo: 'media', value: 3, fields: null as unknown },
+          { type: 'relationship', relationTo: 'people', value: { id: 1 } },
+          { type: 'upload', relationTo: 'media', value: 98 },
+          { type: 'paragraph', children: [{ type: 'link', fields: { linkType: 'internal', doc: { relationTo: 'people', value: 97 } }, children: [text('Gone')] }] },
+          { type: 'paragraph', children: [{ type: 'link', fields: { linkType: 'custom', url: '/p/kavya' }, children: [text('By slug')] }] },
+        ],
+      },
+    }
+    const result = remapRecord('articles', { id: 41, person: 1, body }, ids)
+    expect((result.data.body as typeof body).root.children).toEqual([
+      { type: 'paragraph', children: [text('See '), { type: 'link', fields: { linkType: 'internal', doc: { relationTo: 'people', value: 102 } }, children: [text('Kavya')] }] },
+      { type: 'upload', relationTo: 'media', value: 303, fields: null },
+      { type: 'relationship', relationTo: 'people', value: 101 },
+      // An image that wasn't restored goes; a link to someone who wasn't keeps its words.
+      { type: 'paragraph', children: [text('Gone')] },
+      { type: 'paragraph', children: [{ type: 'link', fields: { linkType: 'custom', url: '/p/kavya' }, children: [text('By slug')] }] },
+    ])
+    expect(result.dropped).toEqual([
+      { field: 'body', id: '98' },
+      { field: 'body', id: '97' },
+    ])
+    expect(body.root.children[1]).toMatchObject({ value: 3 }) // the backup's copy is left alone
+  })
+
+  it('follows a photo batch to its uploader’s new account', () => {
+    expect(remapRecord('entries', { id: 1, type: 'photo', changeSet: 'photos-7-abcdef12', submittedBy: 7 }, ids).data.changeSet).toBe('photos-507-abcdef12')
+    // Not restored: the restoring admin, like submittedBy.
+    expect(remapRecord('entries', { id: 1, changeSet: 'photos-8-abcdef12' }, ids, { fallbackUser: 1 }).data.changeSet).toBe('photos-1-abcdef12')
+    expect(remapRecord('people', { id: 1, changeSet: 'tell-abc' }, ids).data.changeSet).toBe('tell-abc')
   })
 
   it('knows every relationship field of every collection it restores', () => {
@@ -160,6 +208,21 @@ describe('thumbnails', () => {
     expect(await restoreThumbnail(bucket, { _objectKey: 'x' }, { id: 4 }, new Uint8Array([1]))).toBeUndefined()
     expect(puts).toHaveLength(1)
   })
+
+  it('only restores JPEG thumbnails, served as JPEG whatever the backup says', async () => {
+    const puts: string[] = []
+    const bucket = {
+      put: async (_key: string, _value: unknown, options?: R2PutOptions): Promise<null> => {
+        puts.push((options?.httpMetadata as { contentType: string }).contentType)
+        return null
+      },
+    } as unknown as Pick<R2Bucket, 'put'>
+    const html = { ...doc, sizes: { thumbnail: { ...doc.sizes.thumbnail, mimeType: 'text/html' } } }
+    expect(await restoreThumbnail(bucket, { _objectKey: 'x' }, html, new TextEncoder().encode('<script>'))).toBeUndefined()
+    const sizes = await restoreThumbnail(bucket, { _objectKey: 'x' }, html, new Uint8Array([0xff, 0xd8, 0xff, 1]))
+    expect(sizes?.thumbnail.mimeType).toBe('image/jpeg')
+    expect(puts).toEqual(['image/jpeg'])
+  })
 })
 
 describe('restore order helpers', () => {
@@ -183,6 +246,21 @@ describe('restore order helpers', () => {
     expect(slices.map((s) => s.length)).toEqual([40, 40, 40, 40, 40])
   })
 
+  it('spreads a long history over several steps, oldest first', () => {
+    const versions = Array.from({ length: 100 }, (_, i) => ({ id: 1000 - i, parent: 5, version: {}, createdAt: '', updatedAt: `2026-01-01T00:00:${String(99 - i).padStart(3, '0')}` }))
+    const history = {
+      records: { people: [{ id: 4 }, { id: 5 }, { id: 6 }] },
+      versions: { people: [...versions, { id: 1, parent: 4, version: {}, createdAt: '', updatedAt: '2026' }] },
+    } as unknown as BackupArchive
+    const batches = recordBatches(history, 'people')
+    const weight = (batch: ReturnType<typeof recordBatches>[number]) => batch.reduce((w, i) => w + (i.continued ? 0 : 1) + (i.versions?.length ?? 0), 0)
+    expect(batches.every((b) => weight(b) <= 40)).toBe(true)
+    const five = batches.flat().filter((i) => i.doc.id === 5)
+    expect(five.map((i) => Boolean(i.continued))).toEqual([false, true, true])
+    expect(five.flatMap((i) => i.versions!.map((v) => v.id))).toEqual(versions.map((v) => v.id).reverse())
+    expect(batches.flat().map((i) => i.doc.id)).toEqual([4, 5, 5, 5, 6])
+  })
+
   it('finds a media file where the R2 plugin stores it', () => {
     expect(objectKeyOf({ filename: 'a.png' })).toBe('a.png')
     expect(objectKeyOf({ filename: 'a.mp4', _objectKey: 'uuid', prefix: null })).toBe('uuid/a.mp4')
@@ -190,7 +268,7 @@ describe('restore order helpers', () => {
 })
 
 /** A site in memory: new ids start at 1000, so any id that wasn't remapped stands out. */
-function memorySite({ failOn }: { failOn?: BackupSlug } = {}) {
+function memorySite({ failOn, partial }: { failOn?: BackupSlug; partial?: boolean } = {}) {
   const tables: Partial<Record<BackupSlug, Map<number, Record<string, unknown>>>> = {}
   let next = 1000
   const insert = (slug: BackupSlug, data: Record<string, unknown>) => {
@@ -211,7 +289,17 @@ function memorySite({ failOn }: { failOn?: BackupSlug } = {}) {
     start: async () => ({ ids: {}, createdUsers: [], fallbackUser: insert('users', { email: 'admin' }), warnings: [] }),
     users: async (users, state) => ({ state: restoreItems('users', users, state), created: [] }),
     media: async (doc, _file, _archive, state) => restoreItems('media', [doc], state),
-    records: async (slug, items, state) => restoreItems(slug, items.map((i) => i.doc), state),
+    records: async (slug, items, state) => {
+      if (partial && slug === failOn) {
+        // Like the admin page, where the state crosses the network: the step
+        // creates its first record, then fails, handing back what it did.
+        const sent = structuredClone(state)
+        const { data } = remapRecord(slug, items[0].doc, sent.ids, { fallbackUser: sent.fallbackUser })
+        setMapped(sent.ids, slug, items[0].doc.id, insert(slug, data))
+        throw new StepFailed('boom', sent)
+      }
+      return restoreItems(slug, items.map((i) => i.doc), state)
+    },
     finish: async (users, _kinship, state) => {
       for (const u of users) {
         const id = mapped(state.ids, 'users', u.id)
@@ -231,8 +319,12 @@ function memorySite({ failOn }: { failOn?: BackupSlug } = {}) {
       }
       return { state, done: true }
     },
+    end: async () => {
+      ended++
+    },
   }
-  return { tables, transport }
+  let ended = 0
+  return { tables, transport, ended: () => ended }
 }
 
 const docs = {
@@ -270,12 +362,14 @@ const archive = {
   records: { ...docs, comments: repliesAfterParents(docs.comments) },
   versions: { people: [], 'parent-links': [], partnerships: [], articles: [], entries: [] },
   kinship: null,
+  file: (path: string) => (path === 'media/3/p.png' ? {} : undefined),
 } as unknown as BackupArchive
 
 describe('runRestore', () => {
   it('recreates every record with its relationships pointing at the new ids', async () => {
-    const { tables, transport } = memorySite()
-    const summary = await runRestore(archive, transport)
+    const { tables, transport, ended } = memorySite()
+    const summary = await runRestore(archive, transport, t)
+    expect(ended()).toBe(1)
     expect(summary.counts).toMatchObject({ users: 1, media: 1, people: 3, 'parent-links': 1, comments: 2 })
 
     const name = (id: unknown) => tables.people!.get(id as number)?.givenName
@@ -306,9 +400,29 @@ describe('runRestore', () => {
   })
 
   it('removes everything it added when a step fails', async () => {
-    const { tables, transport } = memorySite({ failOn: 'comments' })
-    await expect(runRestore(archive, transport)).rejects.toThrow('boom')
+    const { tables, transport, ended } = memorySite({ failOn: 'comments' })
+    await expect(runRestore(archive, transport, t)).rejects.toThrow('boom')
     for (const slug of ['media', 'people', 'parent-links', 'entries'] as BackupSlug[]) expect(tables[slug]?.size ?? 0).toBe(0)
+    expect(ended()).toBe(1)
+  })
+
+  it('also removes what a step created before it failed', async () => {
+    const { tables, transport } = memorySite({ failOn: 'comments', partial: true })
+    await expect(runRestore(archive, transport, t)).rejects.toThrow('boom')
+    for (const slug of ['media', 'people', 'entries', 'comments'] as BackupSlug[]) expect(tables[slug]?.size ?? 0).toBe(0)
+  })
+
+  it('goes on without a file that isn’t in the backup, and says so', async () => {
+    const photo = { id: 52, type: 'photo', subjects: [11], media: [4] }
+    const missing = {
+      ...archive,
+      records: { ...archive.records, media: [...archive.records.media, { id: 4, filename: 'gone.jpg' }], entries: [...archive.records.entries, photo] },
+    } as unknown as BackupArchive
+    const { tables, transport } = memorySite()
+    const summary = await runRestore(missing, transport, t)
+    expect(summary.warnings).toContain(t('backup.fileMissing', { file: 'gone.jpg' }))
+    expect(summary.counts).toMatchObject({ media: 1, people: 3, entries: 1, comments: 2 })
+    expect([...tables.entries!.values()].map((e) => e.type)).not.toContain('photo')
   })
 
   it('says so when the undo fails too', async () => {
@@ -316,6 +430,68 @@ describe('runRestore', () => {
     transport.undo = async () => {
       throw new Error('undo broke')
     }
-    await expect(runRestore(archive, transport)).rejects.toBeInstanceOf(UndoFailed)
+    await expect(runRestore(archive, transport, t)).rejects.toBeInstanceOf(UndoFailed)
+  })
+})
+
+type CreateArgs = { collection: string; data: Record<string, unknown>; context?: Record<string, unknown> }
+
+/** Just enough of Payload for one restore step: `create` runs `onCreate`. */
+function fakePayload(onCreate: (args: CreateArgs) => unknown) {
+  let next = 500
+  return {
+    find: async () => ({ docs: [] as unknown[] }),
+    create: async (args: CreateArgs) => {
+      onCreate(args)
+      return { id: next++, ...args.data }
+    },
+  } as unknown as Payload
+}
+
+describe('restore steps', () => {
+  it('skips a record that fails validation, naming it, and goes on', async () => {
+    const created: unknown[] = []
+    const payload = fakePayload(({ data }) => {
+      if (!data.body) throw new ValidationError({ collection: 'entries', errors: [{ path: 'body', message: 'Add some words or a file.' }] })
+      created.push(data.body)
+    })
+    const state: RestoreState = { ...newRestoreState(1), ids: { people: { '11': 111 } } }
+    const items = [{ doc: { id: 51, type: 'news', subjects: [11] } }, { doc: { id: 52, type: 'news', subjects: [11], body: 'Kept' } }]
+    await restoreRecords(payload, 'entries', items as never, state, t)
+    expect(created).toEqual(['Kept'])
+    expect(state.ids.entries).toEqual({ '52': 500 })
+    expect(state.warnings).toHaveLength(1)
+    expect(state.warnings[0]).toMatch(/^Skipped entries 51: .*invalid/)
+  })
+
+  it('fails the step on anything else', async () => {
+    const payload = fakePayload(() => {
+      throw new Error('D1 is down')
+    })
+    const state: RestoreState = { ...newRestoreState(1), ids: { people: { '11': 111 } } }
+    await expect(restoreRecords(payload, 'entries', [{ doc: { id: 51, subjects: [11], body: 'x' } }] as never, state, t)).rejects.toThrow('D1 is down')
+  })
+
+  it('creates accounts with the role and status they had, but never the dev seed’s', async () => {
+    const created: CreateArgs[] = []
+    const payload = fakePayload((args) => created.push(args))
+    const users = [
+      { id: 1, email: 'admin@family.local', role: 'admin', status: 'active' },
+      { id: 2, email: 'Owner@Example.com', role: 'admin', status: 'active' },
+      { id: 3, email: 'cousin@example.com', role: 'member', status: 'pending' },
+    ]
+    const { state, created: accounts } = await restoreUsers(payload, users as never, newRestoreState(1), { createAccounts: true }, t)
+    expect(accounts).toEqual([
+      { email: 'owner@example.com', role: 'admin' },
+      { email: 'cousin@example.com', role: 'member' },
+    ])
+    expect(created.map((c) => [c.data.role, c.data.status])).toEqual([
+      ['admin', 'active'],
+      ['member', 'pending'],
+    ])
+    // Without it, Users' defaultStatus makes every account a script creates a pending member.
+    expect(created.every((c) => c.context?.trustedSetup === true)).toBe(true)
+    expect(state.warnings).toEqual([t('backup.devAccountSkipped', { email: 'admin@family.local' })])
+    expect(state.ids.users).toEqual({ '2': 500, '3': 501 })
   })
 })

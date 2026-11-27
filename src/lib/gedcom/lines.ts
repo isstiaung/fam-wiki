@@ -5,6 +5,11 @@
 // maintained for years (`parse-gedcom`, `read-gedcom`), and none write
 // GEDCOM, so the line format is read and written here; it's small.
 
+/** HEAD.SOUR of the files this wiki writes. */
+export const OUR_SOURCE = 'FAMILY_WIKI'
+/** On a family whose two parents aren't partners; only read back from our own files. */
+export const NO_PARTNERSHIP = '_NOPARTNERSHIP'
+
 export interface GedcomNode {
   tag: string
   xref?: string
@@ -28,7 +33,8 @@ export function parseGedcom(text: string): { records: GedcomNode[]; badLines: nu
     if (!match) return badLines.push(i + 1)
     const level = Number(match[1])
     const tag = match[3].toUpperCase()
-    const value = match[4] ?? ''
+    // A value starting with "@" is written "@@" so it can't be read as a pointer.
+    const value = (match[4] ?? '').replace(/^@@/, '@')
     const parent = stack[level - 1]
     if (level > 0 && !parent) return badLines.push(i + 1)
 
@@ -61,11 +67,18 @@ const MAX_VALUE = 200
 export class GedcomWriter {
   private out: string[] = []
 
+  /** A line with a text value (or none). */
   line(level: number, tag: string, value?: string | number | null, xref?: string) {
     const text = value == null ? '' : String(value)
     const [first, ...rest] = text.split(/\r\n|\r|\n/)
     this.chunked(`${level} ${xref ? `${xref} ` : ''}${tag}`, first, level + 1)
     for (const more of rest) this.chunked(`${level + 1} CONT`, more, level + 1)
+    return this
+  }
+
+  /** A line pointing at a record (`1 HUSB @I1@`): not escaped like text. */
+  pointer(level: number, tag: string, xref: string | undefined) {
+    this.out.push(`${level} ${tag}${xref ? ` ${xref}` : ''}`)
     return this
   }
 
@@ -77,7 +90,8 @@ export class GedcomWriter {
       let cut = Math.min(rest.length, MAX_VALUE)
       while (cut < rest.length && cut > 1 && (rest[cut] === ' ' || rest[cut - 1] === ' ')) cut--
       const piece = rest.slice(0, cut)
-      this.out.push(`${head}${piece ? ` ${piece}` : ''}`)
+      // Text starting with "@" would read as a pointer: double it, as the standard says.
+      this.out.push(`${head}${piece ? ` ${piece.startsWith('@') ? `@${piece}` : piece}` : ''}`)
       head = `${concLevel} CONC`
       rest = rest.slice(cut)
     } while (rest)

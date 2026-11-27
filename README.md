@@ -57,17 +57,20 @@ Usage counts against Workers AI's free 10,000 neurons a day (about 200 minutes o
 
 ## Backup and restore
 
-A backup is one zip: every record as JSON (accounts without passwords or sessions, Tell the wiki submissions included), the version history (which includes changes waiting for review), the kinship terms and every file from R2 with its photo thumbnail. Restoring recreates all of it in an **empty** site (accounts may exist) with new ids, keeping slugs, dates and pending drafts (a restored Tell the wiki submission can still be undone); it refuses a site that already has people, posts or files, and if anything fails it removes what it added. See docs/spec.md §7a.
+A backup is one zip: every record as JSON (accounts without passwords or sessions, Tell the wiki submissions included), the version history (which includes changes waiting for review), the kinship terms and every file from R2 with its photo thumbnail. Restoring recreates all of it in an **empty** site (accounts may exist) with new ids, keeping slugs, dates and pending drafts (a restored Tell the wiki submission can still be undone); it refuses a site that already has people, posts or files, and if anything fails it removes what it added. A record that can't be restored (a photo whose file was missing from storage when the backup was made, say) is skipped with a warning naming it; everything else is restored. See docs/spec.md §7a.
 
-- **From the admin panel**: Admin → Backup & restore. Restoring from there sends the zip in small batches from your browser; keep the tab open.
-- **From the command line** (better for big backups):
+**Keep the zip private.** It holds everything, including changes waiting for review and rejected ones, hidden comments, the text of Tell the wiki notes, voice note transcripts, every account's email and private uploads not yet in any post.
+
+- **From the admin panel**: Admin → Backup & restore. The download is made in one request to the server, which can fail for a big library (thousands of photos, or many gigabytes of video): use the command line then. Restoring from there sends the zip in small batches from your browser; keep the tab open. If the tab closes mid-restore, the page offers to clear the partial restore next time.
+- **From the command line** (better for big backups; zips over 4 GB are fine):
 
   ```bash
   pnpm payload run scripts/backup.ts [family.zip]    # back up the local site
   pnpm payload run scripts/restore.ts family.zip     # restore into the local site (must be empty)
+  pnpm payload run scripts/restore.ts clear          # remove what a restore that stopped part-way left
   ```
 
-  Both use whatever site the config points at: the local `.wrangler/state` by default, another local folder with `LOCAL_STATE_PATH=/some/folder`, or the live D1 and R2 with `NODE_ENV=production` (needs `wrangler login`). For a restore, `RESTORE_AS=<email>` names the admin who is credited with posts whose author's account isn't restored (created if missing; defaults to `BOOTSTRAP_ADMIN_EMAIL`), and `RESTORE_ACCOUNTS=yes` also creates the backup's accounts (no passwords: they sign in with Google). Dev accounts like `admin@family.local` are never carried over unless you ask for accounts, and even then without their passwords.
+  Both use whatever site the config points at: the local `.wrangler/state` by default, another local folder with `LOCAL_STATE_PATH=/some/folder`, or the live D1 and R2 with `NODE_ENV=production` (needs `wrangler login`). For a restore, `RESTORE_AS=<email>` names the admin who is credited with posts whose author's account isn't restored (created if missing, and made an active admin if it isn't one; defaults to `BOOTSTRAP_ADMIN_EMAIL`), and `RESTORE_ACCOUNTS=yes` also creates the backup's accounts with the role and status they had (no passwords: they sign in with Google). The dev seed's `@family.local` accounts are never created by a restore; their posts are credited to `RESTORE_AS`.
 
 ### Move your local data to the live site
 
@@ -94,7 +97,7 @@ A backup is one zip: every record as JSON (accounts without passwords or session
    NODE_ENV=production RESTORE_AS=you@gmail.com pnpm payload run scripts/restore.ts family.zip
    ```
 
-   Add `RESTORE_ACCOUNTS=yes` to bring the accounts across too (relatives you had invited locally). It prints what it restored and anything worth checking. Every record is a request to Cloudflare, so a big family takes a while; if it stops part-way, it removes what it added and you can run it again.
+   Add `RESTORE_ACCOUNTS=yes` to bring the accounts across too (relatives you had invited locally). It prints what it restored and anything worth checking. Every record is a request to Cloudflare, so a big family takes a while; if it fails, it removes what it added and you can run it again. If it was killed (or the computer slept) before it could, run it with `clear` instead of the zip first: that empties the site again, keeping accounts.
 
 5. **Sign in** on the live site with Google as `RESTORE_AS`. Pending changes are in the review queue as before; check the people and a few photos, then invite the family.
 

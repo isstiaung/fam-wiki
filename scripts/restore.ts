@@ -14,18 +14,29 @@
  * RESTORE_ACCOUNTS=yes   also create the backup's accounts (no passwords;
  *                        they sign in with Google). Otherwise only accounts
  *                        already on the site, matched by email, are linked.
+ *                        The dev seed's @family.local accounts never are.
+ *
+ *   pnpm payload run scripts/restore.ts clear
+ *
+ * removes what a restore that stopped part-way (killed, or its machine went
+ * to sleep) left on the site: all people, posts, files and the rest, as the
+ * site was empty when it started. Accounts stay.
  */
 import { randomBytes } from 'node:crypto'
-import fs from 'node:fs'
 
 import { Uint8ArrayWriter } from '@zip.js/zip.js/index-native.js'
 import { createTranslator } from 'next-intl'
 import { getPayload, type Payload } from 'payload'
 
 import { openBackup, type BackupArchive } from '@/lib/backup/archive'
+import { FileReader } from '@/lib/backup/fileReader'
 import type { MediaFile } from '@/lib/backup/format'
 import {
+  accountContext,
+  clearPartialRestore,
+  endRestore,
   finishRestore,
+  markRestoreStarted,
   newRestoreState,
   restoreMediaFile,
   restoreProblem,
@@ -39,24 +50,51 @@ import config, { mediaBucket } from '@/payload.config'
 
 const file = process.argv[2]
 if (!file) {
-  console.error('Usage: pnpm payload run scripts/restore.ts <backup.zip>')
+  console.error('Usage: pnpm payload run scripts/restore.ts <backup.zip> | clear')
   process.exit(1)
 }
 
 const t = createTranslator({ locale: 'en', messages, namespace: 'lib' })
 const payload = await getPayload({ config })
-const archive = await openBackup(await fs.openAsBlob(file), t)
+
+// A word, not a --flag: `payload run` passes a script only its plain arguments.
+if (file === 'clear') {
+  try {
+    for (let done = false; !done; ) ({ done } = await clearPartialRestore(payload, mediaBucket, t, 200))
+    payload.logger.info('Removed what the unfinished restore had added. The site is empty again; accounts were kept.')
+    process.exit(0)
+  } catch (error) {
+    payload.logger.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  }
+}
+
+const zipFile = new FileReader(file)
+const archive = await openBackup(zipFile, t)
+for (const missing of archive.manifest.missing ?? []) {
+  payload.logger.warn(`${missing.filename}${missing.thumbnail ? ' (its thumbnail)' : ''} was missing from storage when this backup was made.`)
+}
 
 /** The account that stands in for authors whose accounts aren't restored. */
 async function restoringAdmin(payload: Payload) {
   const email = (process.env.RESTORE_AS || process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim().toLowerCase()
   if (email) {
     const found = await payload.find({ collection: 'users', where: { email: { equals: email } }, limit: 1, depth: 0, overrideAccess: true })
-    if (found.docs[0]) return found.docs[0].id
+    const account = found.docs[0]
+    if (account) {
+      // Say an earlier restore (or a sign-in before access was granted) left it a pending member.
+      if (account.role !== 'admin' || account.status !== 'active') {
+        await payload.update({ collection: 'users', id: account.id, data: { role: 'admin', status: 'active' }, overrideAccess: true, context: accountContext })
+        payload.logger.info(`Made ${email} an active admin.`)
+      }
+      return account.id
+    }
     const created = await payload.create({
       collection: 'users',
       data: { email, role: 'admin', status: 'active', password: randomBytes(32).toString('hex') },
       overrideAccess: true,
+      // Without it, an account made with nobody signed in is a pending access request.
+      context: accountContext,
     })
     payload.logger.info(`Created admin account ${email} (signs in with Google).`)
     return created.id
@@ -76,15 +114,13 @@ const transport: RestoreTransport = {
   async start() {
     const problem = await restoreProblem(payload, archive.manifest.schema, t)
     if (problem) throw new Error(problem)
-    return newRestoreState(await restoringAdmin(payload))
+    const admin = await restoringAdmin(payload)
+    await markRestoreStarted(mediaBucket, admin)
+    return newRestoreState(admin)
   },
   users: (users, state) => restoreUsers(payload, users, state, { createAccounts: process.env.RESTORE_ACCOUNTS === 'yes' }, t),
   async media(doc, entry, archive, state) {
-    const zipped = archive.file(entry.path)
-    if (!zipped) {
-      state.warnings.push(t('backup.fileMissing', { file: entry.filename }))
-      return state
-    }
+    const zipped = archive.file(entry.path)!
     return restoreMediaFile(
       payload,
       mediaBucket,
@@ -102,11 +138,12 @@ const transport: RestoreTransport = {
   records: (slug, items, state) => restoreRecords(payload, slug, items, state, t),
   finish: (users, kinship, state) => finishRestore(payload, users, kinship, state),
   undo: (state) => undoRestore(payload, state, t, 200),
+  end: () => endRestore(mediaBucket),
 }
 
 let lastStage = ''
 try {
-  const summary = await runRestore(archive, transport, ({ done, total, stage, collection }) => {
+  const summary = await runRestore(archive, transport, t, ({ done, total, stage, collection }) => {
     const label = collection ? `${stage} (${collection})` : stage
     if (label !== lastStage) payload.logger.info(`Restoring ${label}… ${done}/${total}`)
     lastStage = label
@@ -121,12 +158,14 @@ try {
 } catch (error) {
   if (error instanceof UndoFailed) {
     payload.logger.error({ err: error.cause }, 'Restore failed.')
-    payload.logger.error({ err: error.undoError }, 'Some of what it added could not be removed; delete it before trying again.')
+    payload.logger.error({ err: error.undoError }, 'Some of what it added could not be removed. Run `pnpm payload run scripts/restore.ts clear` before trying again.')
   } else {
     payload.logger.error(`Restore failed; nothing was kept. ${error instanceof Error ? error.message : error}`)
   }
   await archive.close()
+  await zipFile.close()
   process.exit(1)
 }
 await archive.close()
+await zipFile.close()
 process.exit(0)

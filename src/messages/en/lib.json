@@ -161,10 +161,14 @@
     "newerSchema": "This backup comes from a newer version of the wiki than this site. Deploy the latest version first.",
     "notEmpty": "This site already has content ({list}). A backup can only be restored into an empty site, so nothing was changed.",
     "accountSkipped": "Account {email} isn’t on this site; their posts and comments are credited to you.",
-    "recordSkipped": "Skipped {collection} {id}: its {field} isn’t in the backup.",
+    "devAccountSkipped": "Account {email} is a dev account from the local seed, so it wasn’t created; its posts and comments are credited to you.",
+    "recordSkipped": "Skipped {collection} {id}: its {field} isn’t in the backup or couldn’t be restored.",
+    "recordInvalid": "Skipped {collection} {id}: {error}",
     "linkDropped": "{collection} {id}: dropped a link ({field}) to something that isn’t in the backup.",
-    "fileMissing": "{file} is listed in the backup but its file is missing.",
+    "fileMissing": "The file {file} isn’t in the backup (it was missing when the backup was made), so it wasn’t restored.",
     "undoFailed": "Couldn’t remove everything: {errors}",
+    "nothingToClear": "There’s no unfinished restore to clear.",
+    "markerLeft": "Everything was restored, but the site still has its note that a restore is under way, so the Backup page will offer to clear an unfinished restore. Don’t: that would delete what was just restored.",
     "onlyAdmins": "Only admins can back up or restore the site.",
     "badRequest": "That request wasn’t understood."
   },
@@ -177,6 +181,7 @@
     "unreadableDate": "{where}: couldn’t read the date “{value}”, so it was left empty.",
     "vagueDate": "{where}: the date “{value}” was kept as an approximate year.",
     "missingPerson": "{where}: points to {xref}, who isn’t in the file.",
-    "samePartners": "{where}: this couple already has a family in the file; their partnership is imported once."
+    "samePartners": "{where}: this couple already has a family in the file; their partnership is imported once.",
+    "tooManyParents": "{where}: this family has more than two parents. Each is imported as the children’s parent, but no partnership is."
   }
 }

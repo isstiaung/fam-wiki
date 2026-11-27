@@ -1,14 +1,17 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 
-import { createLocalReq, type CollectionSlug, type Payload } from 'payload'
+import { createLocalReq, ValidationError, type CollectionSlug, type Payload } from 'payload'
 
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { TRUSTED_IMPORT } from '@/lib/import/apply'
+import { isJpeg } from '@/lib/photos'
 import type { LibTranslator } from '@/lib/translator'
 import { planParts } from '@/lib/uploadRules'
 import type { RecordItem } from './archive'
 import {
+  addWarning as warn,
   CONTENT,
+  isDevAccount,
   isVersioned,
   MAX_THUMBNAIL_BYTES,
   objectKeyOf,
@@ -35,17 +38,16 @@ export interface RestoreState {
 
 export const newRestoreState = (adminId: number): RestoreState => ({ ids: {}, createdUsers: [], fallbackUser: adminId, warnings: [] })
 
-/** Stop listing individual problems after this many; the count still goes up. */
-const MAX_WARNINGS = 50
-
-function warn(state: RestoreState, message: string) {
-  if (state.warnings.length < MAX_WARNINGS) state.warnings.push(message)
-  else if (state.warnings.length === MAX_WARNINGS) state.warnings.push('…')
-}
-
 /** Restored records skip checks that only make sense for new edits, and Claude/Whisper (no req.file). */
 const context = { [TRUSTED_IMPORT]: true, restoring: true }
 const write = { depth: 0, overrideAccess: true, context } as const
+
+/**
+ * Restored accounts keep the role and status they had. Without
+ * `trustedSetup`, an account created without a signed-in admin is an access
+ * request (a pending member; see Users' defaultStatus).
+ */
+export const accountContext = { ...context, trustedSetup: true }
 
 /** Content already on the site, by collection; a restore needs all of it empty. Accounts don't count. */
 export async function existingContent(payload: Payload): Promise<Record<string, number>> {
@@ -108,9 +110,13 @@ export async function restoreUsers(
     const match = existing.get(email)
     if (match !== undefined) {
       setMapped(state.ids, 'users', user.id, match)
+    } else if (createAccounts && email && isDevAccount(email)) {
+      // The dev seed's accounts have well-known passwords: never carry them to another site.
+      warn(state, t('backup.devAccountSkipped', { email }))
     } else if (createAccounts && email) {
       const doc = await payload.create({
         ...write,
+        context: accountContext,
         collection: 'users',
         data: {
           email,
@@ -148,7 +154,9 @@ type Bucket = Pick<R2Bucket, 'put' | 'createMultipartUpload'>
 /**
  * Put a photo's thumbnail back next to its file, under the name it had, and
  * return the `sizes` that describe it (so avatars and galleries find it).
- * Undefined when the backup has no usable thumbnail for it.
+ * Undefined when the backup has no usable thumbnail for it. Thumbnails are
+ * JPEGs the browser made (see storeThumbnail); anything else in the archive
+ * is left out rather than served as an image.
  */
 export async function restoreThumbnail(
   bucket: Pick<R2Bucket, 'put'>,
@@ -157,9 +165,9 @@ export async function restoreThumbnail(
   bytes: Uint8Array | undefined,
 ) {
   const filename = thumbnailFilename(doc)
-  if (!filename || !bytes?.length || bytes.length > MAX_THUMBNAIL_BYTES) return undefined
+  if (!filename || !bytes?.length || bytes.length > MAX_THUMBNAIL_BYTES || !isJpeg(bytes)) return undefined
   const thumb = (doc.sizes as { thumbnail: Record<string, unknown> }).thumbnail
-  const mimeType = typeof thumb.mimeType === 'string' ? thumb.mimeType : 'image/jpeg'
+  const mimeType = 'image/jpeg'
   const dimension = (n: unknown) => (typeof n === 'number' && n > 0 ? n : null)
   // A Blob, not a Uint8Array: Miniflare's proxy mangles Buffers (cloudflare/workers-sdk#6047).
   await bucket.put(objectKeyOf({ ...item, filename }), new Blob([bytes as BlobPart]), { httpMetadata: { contentType: mimeType } })
@@ -266,11 +274,19 @@ export async function restoreMediaFile(
  * draft like the original, keeping its creation date. Then its versions are
  * replaced by the original ones, with their dates and authors, so the
  * History tab, Recent changes and any draft still waiting for review come
- * back as they were. Already-restored records are skipped, so a step can be
- * retried.
+ * back as they were (a long history arrives over several steps, as
+ * `continued` items). Already-restored records are skipped, so a step can be
+ * retried. A record that fails validation (a post whose only file couldn't
+ * be restored, say) is skipped with a warning rather than failing the
+ * whole restore.
  */
 export async function restoreRecords(payload: Payload, slug: BackupSlug, items: RecordItem[], state: RestoreState, t: LibTranslator) {
-  for (const { doc, versions } of items) {
+  for (const { doc, versions, continued } of items) {
+    if (continued) {
+      const id = mapped(state.ids, slug, doc.id)
+      if (id !== undefined && versions?.length) await addVersions(payload, slug, id, versions, state)
+      continue
+    }
     if (mapped(state.ids, slug, doc.id) !== undefined) continue
     const { data, dropped, unusable } = remapRecord(slug, doc, state.ids, { fallbackUser: state.fallbackUser })
     if (unusable) {
@@ -284,21 +300,32 @@ export async function restoreRecords(payload: Payload, slug: BackupSlug, items: 
       }
     }
     const status = doc._status === 'draft' ? 'draft' : doc._status === 'published' ? 'published' : undefined
-    const created = await payload.create({
-      ...write,
-      collection: slug as CollectionSlug,
-      data: { ...data, createdAt: doc.createdAt, ...(status ? { _status: status } : {}) } as never,
-      draft: status === 'draft',
-    })
+    let created
+    try {
+      created = await payload.create({
+        ...write,
+        collection: slug as CollectionSlug,
+        data: { ...data, createdAt: doc.createdAt, ...(status ? { _status: status } : {}) } as never,
+        draft: status === 'draft',
+      })
+    } catch (error) {
+      if (!(error instanceof ValidationError)) throw error
+      warn(state, t('backup.recordInvalid', { collection: slug, id: String(doc.id), error: error.message }))
+      continue
+    }
     setMapped(state.ids, slug, doc.id, created.id as number)
-    if (isVersioned(slug) && versions?.length) await replaceVersions(payload, slug, created.id as number, versions, state)
+    if (isVersioned(slug) && versions?.length) {
+      const req = await createLocalReq({ context }, payload)
+      await payload.db.deleteVersions({ collection: slug as CollectionSlug, where: { parent: { equals: created.id } }, req })
+      await addVersions(payload, slug, created.id as number, versions, state)
+    }
   }
   return state
 }
 
-async function replaceVersions(payload: Payload, slug: BackupSlug, id: number, versions: VersionDoc[], state: RestoreState) {
+/** Put a record's original versions back, oldest first, so the newest ends up marked as the latest. */
+async function addVersions(payload: Payload, slug: BackupSlug, id: number, versions: VersionDoc[], state: RestoreState) {
   const req = await createLocalReq({ context }, payload)
-  await payload.db.deleteVersions({ collection: slug as CollectionSlug, where: { parent: { equals: id } }, req })
   for (const v of versionsInOrder(versions)) {
     // Old versions may point at people since deleted: those links become empty.
     const { data } = remapRecord(slug, v.version, state.ids)
@@ -382,6 +409,66 @@ export async function undoRestore(payload: Payload, state: RestoreState, t: LibT
   }
   delete state.ids.users
   return { state, done: state.createdUsers.length === 0 }
+}
+
+/**
+ * Where a restore notes that it started (in the media bucket, outside any
+ * file's folder: media keys are `<uuid>/<name>` or a bare file name). It's
+ * removed when the restore finishes or its undo does, so if it's still there
+ * with content on the site, a restore stopped part-way (a closed tab, a lost
+ * response, a killed script) and what's on the site came from it: the site
+ * was checked empty before it was written.
+ */
+const MARKER = '_restore/in-progress.json'
+
+export interface RestoreMarker {
+  startedAt: string
+  by: number
+}
+
+export async function markRestoreStarted(bucket: Pick<R2Bucket, 'put'>, by: number) {
+  const marker: RestoreMarker = { startedAt: new Date().toISOString(), by }
+  await bucket.put(MARKER, JSON.stringify(marker), { httpMetadata: { contentType: 'application/json' } })
+}
+
+export async function restoreMarker(bucket: Pick<R2Bucket, 'get'>): Promise<RestoreMarker | null> {
+  const object = await bucket.get(MARKER)
+  return object ? ((await object.json()) as RestoreMarker) : null
+}
+
+export async function endRestore(bucket: Pick<R2Bucket, 'delete'>) {
+  await bucket.delete(MARKER)
+}
+
+/**
+ * Remove everything a restore that stopped part-way left behind, `budget`
+ * records per call (call again until `done`): all content, since the site
+ * had none when it started. Only while its marker is there. Accounts stay
+ * (a new restore matches them by email); their "this is me" links to
+ * removed people are cleared.
+ */
+export async function clearPartialRestore(payload: Payload, bucket: Pick<R2Bucket, 'get' | 'delete'>, t: LibTranslator, budget = 25) {
+  if (!(await restoreMarker(bucket))) throw new Error(t('backup.nothingToClear'))
+  let left = budget
+  for (const slug of UNDO_ORDER) {
+    while (left > 0) {
+      const found = await payload.find({
+        collection: slug as CollectionSlug,
+        limit: Math.min(left, MAX_IN),
+        depth: 0,
+        overrideAccess: true,
+      })
+      const ids = found.docs.map((d) => d.id as number)
+      if (!ids.length) break
+      if (slug === 'people') await unlinkAccounts(payload, ids)
+      const result = await payload.delete({ collection: slug as CollectionSlug, where: { id: { in: ids } }, overrideAccess: true, context })
+      if (result.errors.length) throw new Error(t('backup.undoFailed', { errors: result.errors.map((e) => e.message).join('; ') }))
+      left -= ids.length
+    }
+    if (left <= 0) return { done: false }
+  }
+  await endRestore(bucket)
+  return { done: true }
 }
 
 /** Accounts that say they are a restored person would block deleting them. */

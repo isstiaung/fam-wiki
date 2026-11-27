@@ -111,7 +111,14 @@ export default buildConfig({
   globals: [KinshipTerms],
   // Unused, and every extra read path is one more place access rules must hold.
   graphQL: { disable: true },
-  editor: lexicalEditor(),
+  // Without the upload and relationship blocks: they store record ids inside the
+  // text, which the wiki's own editor never writes (people are linked as
+  // /p/<slug> URLs), files embedded there would stay private to members, and
+  // the ids would need remapping on every restore (see src/lib/backup/remap.ts).
+  // Internal links are already off: no collection sets enableRichTextLink.
+  editor: lexicalEditor({
+    features: ({ defaultFeatures }) => defaultFeatures.filter((f) => f.key !== 'upload' && f.key !== 'relationship'),
+  }),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
