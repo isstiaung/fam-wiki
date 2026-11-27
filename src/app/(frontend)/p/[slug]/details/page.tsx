@@ -78,7 +78,7 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
       )}
 
       <div className="form-layout">
-        <form action={proposePersonEdit} className="form" encType="multipart/form-data">
+        <form action={proposePersonEdit} className="form">
           <input type="hidden" name="person" value={person.id} />
 
           <section className="form-section" id="photo">

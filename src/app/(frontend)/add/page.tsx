@@ -74,7 +74,7 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
       <Notice error={query.error} />
 
       <div className="form-layout">
-        <form action={submitEntry} className="form" encType="multipart/form-data">
+        <form action={submitEntry} className="form">
           <input type="hidden" name="back" value={back} />
           <input type="hidden" name="person" value={preselected ?? ''} />
 
