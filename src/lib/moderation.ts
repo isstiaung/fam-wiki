@@ -373,6 +373,35 @@ export const notRestored: Where = {
   or: [{ 'version.changeSet': { not_equals: RESTORED } }, { 'version.changeSet': { exists: false } }],
 }
 
+/**
+ * Marks the versions saved by merging two people (src/lib/merge): moving a
+ * memory or an article onto the person who stays isn't an edit to it, so
+ * Recent changes shows the merge as one change instead.
+ */
+export const MERGED = 'merged'
+
+export const notMerged: Where = {
+  or: [{ 'version.changeSet': { not_equals: MERGED } }, { 'version.changeSet': { exists: false } }],
+}
+
+/** Tag only the latest version of a record (never the record itself) with a marker. */
+export async function markLatestVersion(payload: Payload, collection: ModeratedSlug, id: string | number, marker: string) {
+  const { docs } = await payload.findVersions({
+    collection,
+    where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  })
+  const latest = docs[0]
+  if (!latest) return
+  await payload.db.updateVersion({
+    collection,
+    id: latest.id,
+    versionData: { ...latest, version: { ...(latest.version as object), changeSet: marker } } as never,
+  })
+}
+
 export async function rejectDraft(payload: Payload, collection: ModeratedSlug, id: string) {
   const live = (await payload.findByID({
     collection,
@@ -390,21 +419,7 @@ export async function rejectDraft(payload: Payload, collection: ModeratedSlug, i
     } as Parameters<Payload['update']>[0])
     // Mark only the version this saved, so history and recent changes skip
     // it; the record itself keeps its change set (e.g. the import it came from).
-    const { docs } = await payload.findVersions({
-      collection,
-      where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
-      limit: 1,
-      depth: 0,
-      overrideAccess: true,
-    })
-    const restore = docs[0]
-    if (restore) {
-      await payload.db.updateVersion({
-        collection,
-        id: restore.id,
-        versionData: { ...restore, version: { ...(restore.version as object), changeSet: RESTORED } } as never,
-      })
-    }
+    await markLatestVersion(payload, collection, id, RESTORED)
   } else if (await everPublished(payload, collection, id)) {
     // Unpublished by an admin after this edit was submitted: drop the edit by
     // restoring the most recent published version, still unpublished.

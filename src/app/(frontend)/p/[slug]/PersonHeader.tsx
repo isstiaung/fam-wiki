@@ -1,4 +1,4 @@
-import { Eye, PenLine, UserPlus } from 'lucide-react'
+import { Eye, Merge, PenLine, UserPlus } from 'lucide-react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import React from 'react'
@@ -19,6 +19,7 @@ const ageLink = (slug: string) =>
 export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonTab }) {
   const t = useTranslations('person.header')
   const tLib = useTranslations('lib')
+  const tMerge = useTranslations('merge')
   const { person, base, viewer, kinshipTo, talkCount, photoCount, index } = data
   const relation = kinshipTo(person.id)
   const ageUnknown = relation.primary?.ageUnknown
@@ -70,6 +71,12 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
               {t('viewAs', { name: person.displayName })}
             </button>
           </form>
+        )}
+        {viewer.role === 'admin' && (
+          <Link className="button secondary" href={`/people/merge?a=${person.id}&keep=first`}>
+            <Merge aria-hidden="true" />
+            {tMerge('personAction')}
+          </Link>
         )}
       </div>
       <nav className="tabs" aria-label={t('tabsLabel')}>

@@ -19,6 +19,9 @@ export const submittedByField: Field = {
   },
 }
 
+/** Markers on single versions (see src/lib/moderation.ts), never a record's own change set. */
+const isMarker = (value: unknown) => value === 'restored' || value === 'merged'
+
 /**
  * Drafts submitted together — a new person and their parent links, or a
  * spreadsheet import — share a change set and are reviewed as one.
@@ -35,10 +38,22 @@ export const changeSetField: Field = {
   hooks: {
     beforeChange: [
       // 'restored' marks only the version saved when an edit was rejected
-      // (see rejectDraft). Saving that version again, e.g. in the admin panel,
+      // (see rejectDraft), 'merged' one saved by merging two people (see
+      // src/lib/merge). Saving that version again, e.g. in the admin panel,
       // must not copy the marker onto the record: keep the record's own set.
-      ({ value, originalDoc }) =>
-        value === 'restored' ? ((originalDoc as { changeSet?: string } | undefined)?.changeSet ?? null) : value,
+      // Not originalDoc's: with drafts on, Payload starts every save from the
+      // latest version, which is the one carrying the marker. So the record
+      // itself is read from the main table.
+      async ({ value, originalDoc, collection, req }) => {
+        if (!isMarker(value)) return value
+        const id = (originalDoc as { id?: number | string } | undefined)?.id
+        if (!collection || id == null) return null
+        const record = (await req.payload.db.findOne({ collection: collection.slug, where: { id: { equals: id } }, req })) as {
+          changeSet?: string | null
+        } | null
+        const own = record?.changeSet ?? null
+        return isMarker(own) ? null : own
+      },
     ],
   },
 }

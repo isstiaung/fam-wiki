@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
+import { nameKey } from '@/lib/family/gaps'
 import { loadPeopleIndex } from '@/lib/family/load'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Notice } from '../../components'
@@ -35,6 +36,13 @@ export default async function NewPersonPage({ searchParams }: PageProps<'/people
   const name = typeof query.name === 'string' ? query.name : ''
   const back = currentPath('/people/new', { relative, relation, name: name || undefined })
   const of = index.get(relative)
+  // Following a red link: say if someone with that name is already here.
+  const wanted = name ? nameKey(name) : ''
+  const lookalikes = wanted
+    ? people
+        .filter((p) => [p.displayName, p.displayName.split(/\s+/)[0], ...p.nicknames].some((n) => nameKey(n) === wanted))
+        .slice(0, 5)
+    : []
 
   return (
     <Shell viewer={viewer} path={currentPath('/people/new', query)} active="new-person">
@@ -47,6 +55,17 @@ export default async function NewPersonPage({ searchParams }: PageProps<'/people
       <h1 className="page-title">{name ? t('headingNamed', { name }) : t('heading')}</h1>
       <p className="lede form-intro">{viewer.role === 'admin' ? t('introAdmin') : t('intro')}</p>
       <Notice error={query.error} />
+      {lookalikes.length > 0 && (
+        <div className="notice pending lookalikes">
+          {t('lookalikes', { count: lookalikes.length, name })}{' '}
+          {lookalikes.map((p, i) => (
+            <React.Fragment key={p.id}>
+              {i > 0 && ', '}
+              <Link href={`/p/${p.slug}`}>{p.displayName}</Link>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
 
       <div className="form-layout">
         <form action={proposeRelative} className="form">

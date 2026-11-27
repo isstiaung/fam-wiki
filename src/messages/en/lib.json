@@ -43,7 +43,29 @@
     "sharedNews": "{hasTitle, select, yes {Shared news about {name}: {title}} other {Shared news about {name}}}",
     "editedMemory": "{hasTitle, select, yes {Edited a memory about {name}: {title}} other {Edited a memory about {name}}}",
     "editedNews": "{hasTitle, select, yes {Edited news about {name}: {title}} other {Edited news about {name}}}",
-    "photos": "{count, plural, one {Added or tagged a photo} other {Added or tagged # photos}}"
+    "photos": "{count, plural, one {Added or tagged a photo} other {Added or tagged # photos}}",
+    "merged": "Merged {removed} into {kept}",
+    "unmerged": "Undid the merge of {removed} into {kept}"
+  },
+  "merge": {
+    "samePerson": "Choose two different people.",
+    "pending": "{count, plural, one {A change} other {# changes}} involving them {count, plural, one {is} other {are}} waiting for review ({changes}). Publish or reject {count, plural, one {it} other {them}} in the review queue first: merging now would bury {count, plural, one {it} other {them}}.",
+    "parentAndChild": "{parent} is recorded as {child}’s parent, so they can’t be the same person. If that link is a mistake, remove it first.",
+    "partners": "{a} and {b} are recorded as partners, so they can’t be the same person. If that is a mistake, remove the partnership first.",
+    "ancestor": "{removed} is recorded as {relation, select, ancestor {an ancestor} other {a descendant}} of {kept}: merging them would make {kept} their own ancestor. Check those parent links first.",
+    "ownAncestor": "Merging would make {name} their own ancestor through their parent links. Check the links first.",
+    "tooManyParents": "{name} would have {count} birth parents ({parents}). Remove the wrong parent link first.",
+    "sameGenderParents": "{name} would have two birth {gender, select, male {fathers} other {mothers}} ({parents}). Remove the wrong parent link, or check their genders, first.",
+    "partnerLinkClash": "{name} and {partner} would be recorded as partners and also as siblings or parent and child. Check those links first.",
+    "twoAccounts": "Both have an account ({a} is {kept}, {b} is {removed}). Unlink one in the admin panel first: one person can only be one account.",
+    "tooMany": "This merge would change {count} records; one request can safely change {max}. Move some of {name}’s photos or memories to the other person first, then merge.",
+    "linkKindDiffers": "Both record {parent} as {name}’s parent, as {kept, select, biological {a birth parent} adoptive {an adoptive parent} step {a step-parent} other {a guardian}} and as {removed, select, biological {a birth parent} adoptive {an adoptive parent} step {a step-parent} other {a guardian}}. The first is kept.",
+    "partnershipDiffers": "Both record a partnership between {name} and {partner}, with different details. The kept person’s are kept and blanks filled from the other.",
+    "claimTaken": "{email} asked to be {name}, who already has an account ({owner}). Check the request in the review queue.",
+    "fixFirst": "Fix the problems listed first.",
+    "articleHeading": "From the page for {name}",
+    "alreadyUndone": "This merge has already been undone.",
+    "keptGone": "{name} has been deleted since, so this merge can’t be undone."
   },
   "moderation": {
     "collection": {

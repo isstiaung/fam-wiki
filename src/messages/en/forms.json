@@ -37,6 +37,7 @@
     "metaTitle": "Add someone",
     "breadcrumb": "Add a relative",
     "headingNamed": "Add {name}",
+    "lookalikes": "{count, plural, one {Someone called {name} may already be here. If it’s them, choose them under “Someone already in the tree” instead:} other {People called {name} may already be here. If it’s one of them, choose them under “Someone already in the tree” instead:}}",
     "heading": "Add a relative",
     "intro": "Everyone joins the tree through someone already in it. An admin checks new people before they appear.",
     "introAdmin": "Everyone joins the tree through someone already in it.",
