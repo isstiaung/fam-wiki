@@ -8,6 +8,9 @@ import config from '../../src/payload.config.js'
  * pointed at real family data by mistake.
  */
 export default async function requireSeed() {
+  if (process.env.FAMILY_WIKI || process.env.LOCAL_STATE_PATH) {
+    throw new Error('e2e tests only run against the test site, never a separate database like your family wiki.')
+  }
   const payload = await getPayload({ config })
   const [accounts, sample] = await Promise.all([
     payload.count({

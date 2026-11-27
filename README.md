@@ -10,6 +10,7 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 - **Photos**: bulk upload (many photos or a whole folder) with thumbnails made in the browser, a fast keyboard-driven tagging screen (who's in it, caption, rough date, place), a *Photos* tab per person and a site-wide `/photos` with a lightbox and "Set as profile photo".
 - **Content**: a shared article per person, news and memories with photos, voice notes, video and PDFs (files too big for the form upload straight to R2 in parts, up to 2 GB each), filed "on behalf of" someone; comments and a discussion thread per person.
 - **What's missing** at `/missing`: for admins, a to-do list of gaps (dates, photos, articles, parents, who-is-older questions for kinship words) and doubtful records (likely duplicates, impossible dates) across the family or one branch; members see a lighter *Help fill in* list for their close family.
+- **Merge two people** at `/people/merge` (admins; also from a duplicate on What's missing or *Merge with…* on a person page): compare the two side by side, choose which details to keep, and everything about the copy (relatives, memories, photo tags, article, discussion, accounts) moves to the person who stays. Refused, with the reason, if it would make an impossible tree or bury a change waiting for review; each merge is recorded and can be undone.
 - **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly. Admins' own changes from the wiki's forms go live straight away (or to the queue if they tick *Send to the review queue instead*), and *View as a member* in the sidebar shows the wiki the way the family sees it (view-only).
 - **Sign-in**: Google, by invitation (an admin adds the email); uninvited sign-ins become access requests.
 - **Seeding**: spreadsheet (uploaded CSVs, or straight from a private Google Sheet) or GEDCOM import at `/admin/import` (templates in `public/templates/`); importing the same sheet again updates the people it added, with a preview of every change, and keeps edits made in the wiki since unless you choose the sheet's value, and **Tell the wiki** at `/tell` (admins): paste notes or WhatsApp messages, add a scanned document or pick a voice note, and Claude proposes people, relationships, facts and stories to review, apply and undo as one change set.
@@ -33,6 +34,20 @@ pnpm dev
 ```
 
 Open http://localhost:3000 and sign in as `admin@family.local` / `family` (admin, Arjun) or `member@family.local` / `member` (member, Priya). Dev only. The admin panel is at `/admin`.
+
+This is the **test site**: a made-up family that the automated tests add to and delete from, and that gets wiped and reseeded. Never put real family information in it.
+
+### Your real family, on this laptop
+
+Load your real family into a separate wiki with its own database and files, kept in `~/FamilyWiki` (outside the project folder, so nothing here can delete it; set `FAMILY_WIKI_DATA` to keep it somewhere else):
+
+```bash
+pnpm family admin you@gmail.com   # once: create your admin account (asks for a password)
+pnpm family                       # start it at http://localhost:4000
+pnpm family backup family.zip     # a backup zip of it, any time
+```
+
+It starts empty, is never seeded, and the tests refuse to run against it. It can run alongside the test site. Use the same email you'll sign in with on the live site; when you deploy, its backup restores into the live site (below).
 
 Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos, tidying transcripts and Tell the wiki (`TELL_WIKI_FIXTURE=1` instead makes Tell the wiki answer with a built-in sample, in development only), `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `GOOGLE_SERVICE_ACCOUNT_EMAIL` / `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` for importing straight from a Google Sheet (below), `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
 
@@ -90,7 +105,7 @@ A backup is one zip: every record as JSON (accounts without passwords or session
 
 ### Move your local data to the live site
 
-1. **Back up the local site** (no need to stop `pnpm dev`):
+1. **Back up the local site** (no need to stop it). For your family wiki that's `pnpm family backup family.zip`; for the test site:
 
    ```bash
    pnpm payload run scripts/backup.ts family.zip

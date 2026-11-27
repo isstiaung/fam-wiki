@@ -4,7 +4,8 @@ import { toFuzzyDate, type PersonSummary } from '@/lib/family/load'
 import type { FuzzyDate } from '@/lib/family/types'
 import type { LibTranslator } from '@/lib/translator'
 import { chunks } from '@/lib/chunks'
-import { notRestored } from '@/lib/moderation'
+import { mergeLogs } from '@/lib/merge/apply'
+import { notMerged, notRestored } from '@/lib/moderation'
 import { excerpt, type EditorState } from '@/lib/wikiLinks'
 import type { Entry, Media, Person, User } from '@/payload-types'
 
@@ -201,8 +202,9 @@ const BATCH_WINDOW = 10 * 60_000
  */
 export async function recentChanges(payload: Payload, t: LibTranslator, limit = 12): Promise<Change[]> {
   const name = (user: unknown) => userName(user) ?? t('changes.someone')
-  // Restores after a rejected edit aren't changes anyone made.
-  const where: Where = { and: [{ 'version._status': { equals: 'published' } }, notRestored] }
+  // Restores after a rejected edit aren't changes anyone made; what a merge
+  // of two people moved shows as the merge itself (below).
+  const where: Where = { and: [{ 'version._status': { equals: 'published' } }, notRestored, notMerged] }
   // People are fetched generously so a big import collapses into one row
   // rather than crowding out everything else.
   // Photos likewise: a scanned album arrives a few hundred at a time.
@@ -359,6 +361,14 @@ export async function recentChanges(payload: Payload, t: LibTranslator, limit = 
           at: v.createdAt,
         },
       ]
+    }),
+    // Merges of two people, and their undoing, each as one change by the admin.
+    ...(await mergeLogs(payload)).slice(0, limit).flatMap((log) => {
+      const names = { removed: log.removed.name, kept: log.kept.name }
+      const merged = { id: `merge-${log.id}`, what: t('changes.merged', names), href: `/p/${log.kept.slug}`, by: log.by.name, at: log.at }
+      if (!log.undone) return [merged]
+      const { at, by, slug } = log.undone
+      return [merged, { id: `unmerge-${log.id}`, what: t('changes.unmerged', names), href: `/p/${slug}`, by: by.name, at }]
     }),
   ]
   return changes.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)
