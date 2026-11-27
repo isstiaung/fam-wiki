@@ -26,6 +26,10 @@ const DEV_USERS = [
 if (process.env.NODE_ENV === 'production') {
   throw new Error('Refusing to seed in production.')
 }
+// Never put the made-up family into your real family's database (pnpm family).
+if (process.env.FAMILY_WIKI) {
+  throw new Error('Refusing to seed your family wiki: the sample family only belongs in the test site.')
+}
 
 const payload = await getPayload({ config })
 
