@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { getPayload } from 'payload'
 
+import { objectKeyOf } from '../../src/lib/backup/format.js'
+import { endRestore, markRestoreStarted } from '../../src/lib/backup/restore.js'
 import { saveDraft } from '../../src/lib/moderation.js'
 import { storeThumbnail } from '../../src/lib/photos.js'
 import config, { mediaBucket } from '../../src/payload.config.js'
@@ -16,8 +18,12 @@ import { ADMIN, BASE, MEMBER, signIn, signedIn } from '../helpers/session'
 
 // Needs the dev seed (`pnpm seed`). Adds a few records of every kind the
 // seed lacks (a file, comments with a reply, discussion, a pending edit, a
-// never-published draft, photos with a thumbnail and an applied Tell the
-// wiki submission), and removes them afterwards.
+// never-published draft, photos with a thumbnail, an applied Tell the wiki
+// submission, an article whose rich text points at records by id, accounts
+// that aren't the dev seed's, and a photo whose file has gone from
+// storage), and removes them afterwards. A person and a file are created
+// first and deleted again, so the probe's ids have a gap and a restore that
+// forgot to remap an id would point at the wrong record.
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -25,6 +31,11 @@ const PROBE = 'Backupprobe'
 /** Starts like a JPEG, which is all storeThumbnail checks. */
 const THUMB = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('backup probe thumbnail'), Buffer.from([0xff, 0xd9])])
 const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+/** Accounts a real site would have (not the dev seed's, which a restore never creates). */
+const OWNER = 'backup-probe-owner@example.com'
+const PENDING = 'backup-probe-pending@example.com'
+/** A media item whose file is missing from storage: a backup lists it, a restore goes on without it. */
+const LOST = 'backup-probe-lost.png'
 
 async function removeProbe() {
   const payload = await getPayload({ config })
@@ -35,15 +46,24 @@ async function removeProbe() {
   if (ids.length) {
     await payload.delete({ collection: 'discussion-messages', where: { person: { in: ids } } })
     await payload.delete({ collection: 'entries', where: { subjects: { in: ids } } }) // takes its comments and files with it
+    await payload.delete({ collection: 'articles', where: { person: { in: ids } } })
     await payload.delete({ collection: 'people', where: { id: { in: ids } } })
   }
   await payload.delete({ collection: 'media', where: { filename: { like: 'backup-probe' } } })
+  await payload.delete({ collection: 'users', where: { email: { in: [OWNER, PENDING] } } })
 }
 
 async function addProbe() {
   const payload = await getPayload({ config })
   const member = (await payload.find({ collection: 'users', where: { email: { equals: MEMBER.email } } })).docs[0]
   const data = fs.readFileSync(fixture('photo.png'))
+  // Deleted at the end: everything after them gets a new id in a restore.
+  const gapPerson = await payload.create({ collection: 'people', data: { givenName: `${PROBE}gap`, gender: 'male', _status: 'published' } })
+  const gapMedia = await payload.create({
+    collection: 'media',
+    data: { uploadedBy: member.id },
+    file: { data, mimetype: 'image/png', name: 'backup-probe-gap.png', size: data.length },
+  })
   const media = await payload.create({
     collection: 'media',
     data: { alt: 'A probe photo', uploadedBy: member.id, extractedText: 'Text Claude read', transcript: 'As heard' },
@@ -124,10 +144,70 @@ async function addProbe() {
       createdBy: admin.id,
     },
   })
+
+  // An article whose rich text points at records by id (as the admin editor's
+  // upload and relationship blocks and internal links used to).
+  const text = (value: string) => ({ type: 'text', text: value, version: 1, format: 0, detail: 0, mode: 'normal', style: '' })
+  const block = { version: 1, format: '', indent: 0, direction: null as string | null }
+  await payload.create({
+    collection: 'articles',
+    data: {
+      person: person.id,
+      _status: 'published',
+      body: {
+        root: {
+          ...block,
+          type: 'root',
+          children: [
+            {
+              ...block,
+              type: 'paragraph',
+              children: [
+                text(`${PROBE} article about `),
+                { ...block, type: 'link', fields: { linkType: 'internal', doc: { relationTo: 'people', value: subject.id } }, children: [text('her')] },
+              ],
+            },
+            { ...block, type: 'upload', relationTo: 'media', value: media.id, fields: null },
+            { ...block, type: 'relationship', relationTo: 'people', value: subject.id },
+          ],
+        },
+      } as never,
+    },
+  })
+
+  // Accounts with roles and statuses to keep.
+  await payload.create({ collection: 'users', data: { email: OWNER, role: 'admin', status: 'active', password: randomUUID() }, context: { trustedSetup: true } })
+  await payload.create({ collection: 'users', data: { email: PENDING, role: 'member', status: 'pending', password: randomUUID() }, context: { trustedSetup: true } })
+
+  // A published photo whose file has gone from storage.
+  const lost = await payload.create({
+    collection: 'media',
+    data: { uploadedBy: member.id },
+    file: { data, mimetype: 'image/png', name: LOST, size: data.length },
+  })
+  await mediaBucket.delete(objectKeyOf(lost))
+  await payload.create({
+    collection: 'entries',
+    data: { type: 'photo', subjects: [person.id], media: [lost.id], place: `${PROBE} lost`, submittedBy: member.id, _status: 'published' },
+  })
+
+  await payload.delete({ collection: 'people', id: gapPerson.id })
+  await payload.delete({ collection: 'media', id: gapMedia.id })
 }
 
 const run = (args: string[], env: Record<string, string>) =>
   execFileSync('pnpm', args, { cwd: root, env: { ...process.env, ...env }, stdio: 'pipe' }).toString()
+
+/** What a command that should fail printed. */
+function runFailing(args: string[], env: Record<string, string>) {
+  try {
+    run(args, env)
+  } catch (error) {
+    const { stdout, stderr } = error as { stdout: Buffer; stderr: Buffer }
+    return `${stdout}${stderr}`
+  }
+  throw new Error(`${args.join(' ')} should have failed`)
+}
 
 test.describe('Backup and restore', () => {
   test.beforeAll(async () => {
@@ -155,14 +235,43 @@ test.describe('Backup and restore', () => {
       const env = { LOCAL_STATE_PATH: path.join(dir, 'state'), RESTORE_AS: ADMIN.email, RESTORE_ACCOUNTS: 'yes' }
       run(['payload', 'migrate'], env)
       const log = run(['payload', 'run', 'scripts/restore.ts', source], env)
-      expect(log).toContain(`Created account ${MEMBER.email} (member)`)
+      expect(log).toContain(`Created account ${OWNER} (admin)`)
+      expect(log).toContain(`Created account ${PENDING} (member)`)
+      // The dev seed's accounts never come across; their posts are credited to RESTORE_AS.
+      expect(log).not.toContain(`Created account ${MEMBER.email}`)
+      expect(log).toContain(`Account ${MEMBER.email} is a dev account`)
+      // The photo whose file was gone: listed in the backup, warned about and skipped; everything else restored.
+      expect(log).toContain(`The file ${LOST} isn’t in the backup`)
+      expect(log).toMatch(/Skipped entries \d+: its media/)
       const copy = path.join(dir, 'copy.zip')
       run(['payload', 'run', 'scripts/backup.ts', copy], env)
 
       // Same people, links, posts, comments, history and files, with new ids.
       const before = await backupSummary(source)
       const after = await backupSummary(copy)
-      expect(after.summary).toEqual(before.summary)
+      expect(before.manifest.missing).toEqual([expect.objectContaining({ filename: LOST })])
+      expect(after.manifest.missing).toEqual([])
+      const withoutLost = <T>(rows: T[]) => rows.filter((r) => !String(r).includes(LOST) && !String(r).includes(`${PROBE} lost`))
+      expect(after.summary).toEqual({ ...before.summary, entries: withoutLost(before.summary.entries), media: withoutLost(before.summary.media) })
+      expect(before.summary.entries.join()).toContain(`${PROBE} lost`)
+
+      // Ids really changed (the probe's came after a deleted person and file), and the article's rich text followed them.
+      const probeId = (records: typeof before.records) => records.people.find((p) => p.givenName === PROBE)!.id
+      expect(probeId(after.records)).not.toBe(probeId(before.records))
+      const article = after.summary.articles.map((a) => JSON.parse(a)).find((a) => String(a[1]).startsWith(`${PROBE} article`))
+      const subjectSlug = after.records.people.find((p) => p.givenName === `${PROBE}subject`)!.slug
+      expect(article[3]).toEqual([
+        ['link', 'people', subjectSlug],
+        ['upload', 'media', 'backup-probe.png'],
+        ['relationship', 'people', subjectSlug],
+      ])
+
+      // Accounts keep their role and status; RESTORE_AS is an admin who can sign in.
+      const account = (email: string) => after.records.users.find((u) => u.email === email)
+      expect(account(ADMIN.email)).toMatchObject({ role: 'admin', status: 'active' })
+      expect(account(OWNER)).toMatchObject({ role: 'admin', status: 'active' })
+      expect(account(PENDING)).toMatchObject({ role: 'member', status: 'pending' })
+      expect(account(MEMBER.email)).toBeUndefined()
       expect(before.summary.people.join()).toContain(PROBE)
       expect(before.summary.people.join()).toContain(`${PROBE}draft`)
       expect(before.summary.versions.join()).toContain(`${PROBE} pending edit`)
@@ -181,7 +290,6 @@ test.describe('Backup and restore', () => {
 
       // The submission's Undo and matches point at the restored people.
       const tell = after.summary.tell.map((s) => JSON.parse(s)).find((s) => s.title === `${PROBE} telling`)
-      const subjectSlug = after.records.people.find((p) => p.givenName === `${PROBE}subject`)!.slug
       expect(tell).toMatchObject({
         status: 'applied',
         source: 'backup-probe.png',
@@ -198,6 +306,17 @@ test.describe('Backup and restore', () => {
       const users = before.records.users
       expect(users.length).toBeGreaterThanOrEqual(2)
       for (const u of users) expect(Object.keys(u).sort()).not.toEqual(expect.arrayContaining(['hash', 'salt', 'sessions']))
+
+      // A restore that stopped part-way (simulated: the note it leaves while it runs) can be cleared:
+      // all content goes, accounts stay. Without that note, there's nothing to clear.
+      expect(runFailing(['payload', 'run', 'scripts/restore.ts', 'clear'], env)).toContain('no unfinished restore')
+      run(['payload', 'run', 'tests/helpers/markRestore.ts'], env)
+      expect(run(['payload', 'run', 'scripts/restore.ts', 'clear'], env)).toContain('The site is empty again')
+      const cleared = path.join(dir, 'cleared.zip')
+      run(['payload', 'run', 'scripts/backup.ts', cleared], env)
+      const { manifest } = await backupSummary(cleared)
+      expect(Object.entries(manifest.counts).filter(([key, n]) => key !== 'users' && n > 0)).toEqual([])
+      expect(manifest.counts.users).toBeGreaterThanOrEqual(3)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -224,7 +343,21 @@ test.describe('Backup and restore', () => {
       expect(response.status()).toBe(409)
       expect((await response.json()).error).toMatch(/already has content/)
       expect((await payload.count({ collection: 'people', where: { givenName: { equals: PROBE } } })).totalDocs).toBe(1)
+
+      // Clearing is only for what an unfinished restore left: with no restore under way, the route refuses.
+      const clear = await page.request.post(`${BASE}/backup/restore`, { data: { step: 'clear' }, headers: { Origin: BASE } })
+      expect(clear.ok()).toBe(false)
+      expect((await clear.json()).error).toMatch(/no unfinished restore/)
+      expect((await payload.count({ collection: 'people', where: { givenName: { equals: PROBE } } })).totalDocs).toBe(1)
+
+      // With a restore's note left behind, the page offers to clear it instead of restoring (not clicked: it would empty this site).
+      await markRestoreStarted(mediaBucket, 1)
+      await page.reload()
+      await expect(page.getByText(/A restore started on .* didn’t finish/)).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Clear the unfinished restore' })).toBeEnabled({ timeout: 15_000 })
+      await expect(page.getByText(/This site already has content/)).toHaveCount(0)
     } finally {
+      await endRestore(mediaBucket)
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })

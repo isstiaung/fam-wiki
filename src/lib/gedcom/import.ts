@@ -1,17 +1,14 @@
 import { NAKSHATRA_OPTIONS, optionValue, RASI_OPTIONS } from '@/lib/family/traditional'
 import type { FuzzyDate, Gender, ParentKind, PartnershipEnd } from '@/lib/family/types'
-import { checkAncestry, type ImportPerson, type ImportPlan } from '@/lib/import/plan'
+import { checkAncestry, OLDEST_LIVING, type ImportPerson, type ImportPlan } from '@/lib/import/plan'
 import type { LibTranslator } from '@/lib/translator'
 import { fromGedcomDate } from './dates'
-import { child, childrenOf, parseGedcom, valueOf, type GedcomNode } from './lines'
+import { child, childrenOf, NO_PARTNERSHIP, OUR_SOURCE, parseGedcom, valueOf, type GedcomNode } from './lines'
 
 // A GEDCOM file (from Ancestry, MyHeritage, Gramps, FamilySearch… or this
 // wiki) turned into the same import plan as the spreadsheet, so it goes
 // through the same check, preview, import and undo (src/lib/import/*).
 // Reads GEDCOM 5.5.1 and the parts of 7.0 that are the same.
-
-/** People born longer ago than this, with no death recorded, are taken to have died. */
-const MAX_AGE = 110
 
 const REL: Record<string, ParentKind> = {
   natural: 'biological',
@@ -45,6 +42,8 @@ export function planGedcom(text: string, t: LibTranslator, now = new Date()): Im
   }
   if (badLines.length) plan.warnings.push(t('gedcom.badLines', { count: badLines.length, line: String(badLines[0]) }))
   if (/ANSEL/i.test(valueOf(head, 'CHAR') ?? '')) plan.warnings.push(t('gedcom.ansel'))
+  // Our own underscore tags mean what we meant only in our own files.
+  const ours = valueOf(head, 'SOUR') === OUR_SOURCE
 
   const where = (node: GedcomNode) => t('gedcom.where', { line: String(node.line), xref: node.xref ?? node.tag })
   const date = (event: GedcomNode | undefined, owner: GedcomNode): FuzzyDate | null => {
@@ -80,7 +79,8 @@ export function planGedcom(text: string, t: LibTranslator, now = new Date()): Im
     const birth = date(birthEvent, indi)
     const death = date(deathEvent, indi)
     const bornYear = birth ? Number(birth.value.slice(0, 4)) : undefined
-    const isLiving = !deathEvent && !(bornYear && bornYear < now.getUTCFullYear() - MAX_AGE)
+    // Born longer ago than anyone lives, with no death recorded: taken to have died (as in the spreadsheet import).
+    const isLiving = !deathEvent && !(bornYear && bornYear < now.getUTCFullYear() - OLDEST_LIVING)
 
     const events = childrenOf(indi, 'EVEN')
     const native = events.find((e) => /native/i.test(valueOf(e, 'TYPE') ?? ''))
@@ -128,8 +128,19 @@ export function planGedcom(text: string, t: LibTranslator, now = new Date()): Im
   }
 
   for (const fam of records.filter((r) => r.tag === 'FAM')) {
-    const husb = pointer(child(fam, 'HUSB'), fam)
-    const wife = pointer(child(fam, 'WIFE'), fam)
+    // Usually a HUSB and a WIFE; some apps write a same-sex couple as two HUSB or two WIFE lines.
+    const parents: { key: string; rel: '_FREL' | '_MREL' }[] = []
+    for (const [tag, rel] of [
+      ['HUSB', '_FREL'],
+      ['WIFE', '_MREL'],
+    ] as const) {
+      for (const node of childrenOf(fam, tag)) {
+        const key = pointer(node, fam)
+        if (key && !parents.some((p) => p.key === key)) parents.push({ key, rel })
+      }
+    }
+    // More than two can't be told apart as a couple: each is still the children's parent.
+    if (parents.length > 2) plan.warnings.push(t('gedcom.tooManyParents', { where: where(fam) }))
 
     for (const chil of childrenOf(fam, 'CHIL')) {
       const childKey = pointer(chil, fam)
@@ -137,19 +148,18 @@ export function planGedcom(text: string, t: LibTranslator, now = new Date()): Im
       // The pedigree the child's own record gives for this family, if any.
       const famc = childrenOf(byXref.get(childKey), 'FAMC').find((f) => f.value.trim() === fam.xref)
       const pedigree = relKind(valueOf(famc, 'PEDI'))
-      for (const [parentKey, rel] of [
-        [husb, valueOf(chil, '_FREL')],
-        [wife, valueOf(chil, '_MREL')],
-      ] as const) {
-        if (!parentKey || parentKey === childKey) continue
+      for (const { key: parentKey, rel } of parents) {
+        if (parentKey === childKey) continue
         const key = `${parentKey}>${childKey}`
         if (links.has(key)) continue
         links.add(key)
-        plan.parentLinks.push({ parentKey, childKey, kind: relKind(rel) ?? pedigree ?? 'biological' })
+        plan.parentLinks.push({ parentKey, childKey, kind: relKind(valueOf(chil, rel)) ?? pedigree ?? 'biological' })
       }
     }
 
-    if (husb && wife && husb !== wife) {
+    // Two parents are a couple, unless our own export said they aren't partners.
+    if (parents.length === 2 && !(ours && valueOf(fam, NO_PARTNERSHIP) === 'Y')) {
+      const [husb, wife] = parents.map((p) => p.key)
       const pair = [husb, wife].sort().join('|')
       if (pairs.has(pair)) {
         plan.warnings.push(t('gedcom.samePartners', { where: where(fam) }))

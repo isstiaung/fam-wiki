@@ -1,6 +1,7 @@
 import { chunks } from '@/lib/chunks'
+import type { LibTranslator } from '@/lib/translator'
 import { recordBatches, type BackupArchive, type RecordItem } from './archive'
-import { RESTORE_ORDER, type Doc, type MediaFile } from './format'
+import { addWarning, RESTORE_ORDER, type Doc, type MediaFile } from './format'
 import type { RestoreState } from './restore'
 
 /**
@@ -16,6 +17,22 @@ export interface RestoreTransport {
   records(slug: (typeof RESTORE_ORDER)[number], items: RecordItem[], state: RestoreState): Promise<RestoreState>
   finish(users: Doc[], kinship: BackupArchive['kinship'], state: RestoreState): Promise<RestoreState>
   undo(state: RestoreState): Promise<{ state: RestoreState; done: boolean }>
+  /** The restore finished, or its undo did: the site no longer holds a restore stopped part-way. */
+  end(): Promise<void>
+}
+
+/**
+ * A step that failed part-way. `state` includes whatever it had created
+ * before failing (records of a batch before the one that failed), so the
+ * undo removes those too.
+ */
+export class StepFailed extends Error {
+  constructor(
+    message: string,
+    readonly state?: RestoreState,
+  ) {
+    super(message)
+  }
 }
 
 const ACCOUNTS_PER_STEP = 20
@@ -47,12 +64,15 @@ export interface RestoreSummary {
 /**
  * Restore a whole backup, step by step: accounts, media files, then records
  * in an order where everything a record points at already exists, then
- * account links and kinship terms. If any step fails, everything this
- * restore created is removed again before the error is passed on.
+ * account links and kinship terms. A file missing from the backup is a
+ * warning (what needed it is skipped or loses that link); if a step fails,
+ * everything this restore created is removed again before the error is
+ * passed on.
  */
 export async function runRestore(
   archive: BackupArchive,
   transport: RestoreTransport,
+  t: LibTranslator,
   onProgress: (progress: RestoreProgress) => void = () => {},
 ): Promise<RestoreSummary> {
   const media = new Map(archive.manifest.media.map((m) => [String(m.id), m]))
@@ -78,7 +98,8 @@ export async function runRestore(
     for (const doc of archive.records.media) {
       step('files')
       const file = media.get(String(doc.id))
-      if (file) state = await transport.media(doc, file, archive, state)
+      if (file && archive.file(file.path)) state = await transport.media(doc, file, archive, state)
+      else addWarning(state, t('backup.fileMissing', { file: String(doc.filename ?? doc.id) }))
     }
 
     for (const [slug, batches] of plan) {
@@ -96,6 +117,7 @@ export async function runRestore(
     state = await transport.finish([], archive.kinship, state)
     onProgress({ done: total, total, stage: 'finishing' })
   } catch (error) {
+    if (error instanceof StepFailed && error.state) state = error.state
     try {
       for (let finished = false; !finished; ) {
         onProgress({ done, total, stage: 'undoing' })
@@ -104,7 +126,15 @@ export async function runRestore(
     } catch (undoError) {
       throw new UndoFailed(error, undoError)
     }
+    // The site is empty again; a marker left behind is overwritten by the next restore.
+    await transport.end().catch(() => {})
     throw error
+  }
+  try {
+    await transport.end()
+  } catch {
+    // Everything is restored; only the note that a restore is under way is left.
+    addWarning(state, t('backup.markerLeft'))
   }
 
   const counts = Object.fromEntries(Object.entries(state.ids).map(([slug, ids]) => [slug, Object.keys(ids ?? {}).length]))

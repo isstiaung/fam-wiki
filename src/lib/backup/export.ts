@@ -13,6 +13,7 @@ import {
   USER_FIELDS,
   type Manifest,
   type MediaFile,
+  type MissingFile,
 } from './format'
 
 // Native CompressionStream, no WebAssembly and no web workers: the same code
@@ -92,7 +93,7 @@ export async function writeBackup(
     const kinship = await payload.findGlobal({ slug: 'kinship-terms', depth: 0, overrideAccess: true })
     await zip.add('globals/kinship-terms.json', new TextReader(JSON.stringify(kinship)))
 
-    const media = await addMedia(payload, bucket, zip)
+    const { files: media, missing } = await addMedia(payload, bucket, zip)
     counts.mediaFiles = media.length
 
     const migration = await payload.find({
@@ -110,6 +111,7 @@ export async function writeBackup(
       schema: (migration.docs[0]?.name as string | undefined) ?? null,
       counts,
       media,
+      missing,
     }
     await zip.add('manifest.json', new TextReader(JSON.stringify(manifest, null, 2)))
     await zip.close()
@@ -123,10 +125,12 @@ export async function writeBackup(
 
 /**
  * Each media item's original file and its thumbnail, if it has one, stored
- * uncompressed (photos and video are compressed already).
+ * uncompressed (photos and video are compressed already). Files missing from
+ * R2 are listed in the manifest, so whoever restores the backup sees them.
  */
-async function addMedia(payload: Payload, bucket: Bucket, zip: ZipWriter<unknown>): Promise<MediaFile[]> {
+async function addMedia(payload: Payload, bucket: Bucket, zip: ZipWriter<unknown>) {
   const files: MediaFile[] = []
+  const missing: MissingFile[] = []
   for (let page = 1, more = true; more; page++) {
     const result = await payload.find({
       collection: 'media',
@@ -143,6 +147,7 @@ async function addMedia(payload: Payload, bucket: Bucket, zip: ZipWriter<unknown
       const object = await bucket.get(objectKeyOf(doc))
       if (!object) {
         payload.logger.warn({ media: doc.id, filename }, 'Backup: media file missing from R2')
+        missing.push({ id: doc.id as number, filename })
         continue
       }
       const path = mediaPath(doc.id as number, filename)
@@ -162,11 +167,12 @@ async function addMedia(payload: Payload, bucket: Bucket, zip: ZipWriter<unknown
         await zip.add(file.thumbnail.path, thumb.body as ReadableStream, { level: 0, uncompressedSize: thumb.size })
       } else if (thumbName) {
         payload.logger.warn({ media: doc.id, filename: thumbName }, 'Backup: thumbnail missing from R2')
+        missing.push({ id: doc.id as number, filename, thumbnail: true })
       }
       files.push(file)
     }
   }
-  return files
+  return { files, missing }
 }
 
 /** `family-wiki-backup-2026-11-10.zip` */

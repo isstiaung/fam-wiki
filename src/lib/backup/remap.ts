@@ -1,4 +1,4 @@
-import { REFS, type BackupSlug } from './format'
+import { REFS, RESTORE_ORDER, type BackupSlug } from './format'
 
 /** Old id → new id, per collection, for everything restored so far. */
 export type IdMap = Partial<Record<BackupSlug, Record<string, number>>>
@@ -82,7 +82,71 @@ export function remapRecord(slug: BackupSlug, source: Record<string, unknown>, i
     }
     data[ref.field] = id ?? null
   }
+
+  // Ids inside an article's rich text: images, embedded records and internal links.
+  if (slug === 'articles' && isEditorState(source.body)) {
+    const drop = (old: Value) => result.dropped.push({ field: 'body', id: String(idOf(old)) })
+    data.body = { ...source.body, root: { ...source.body.root, children: remapNodes(source.body.root.children ?? [], ids, drop) } }
+  }
+
+  // A photo upload batch is named after its uploader (photos-<userId>-<batch>, see photoChangeSet),
+  // and the tagging page only opens a member's own batches: follow the account to its new id.
+  const batch = typeof data.changeSet === 'string' ? /^photos-([^-]+)-(.+)$/.exec(data.changeSet) : null
+  if (batch) {
+    const user = mapped(ids, 'users', batch[1]) ?? options.fallbackUser
+    if (user !== undefined) data.changeSet = `photos-${user}-${batch[2]}`
+  }
   return result
+}
+
+/** A Lexical node as stored: only the parts that can hold a record id matter here. */
+interface LexicalNode {
+  type?: string
+  children?: LexicalNode[]
+  relationTo?: unknown
+  value?: unknown
+  fields?: { linkType?: unknown; doc?: { relationTo?: unknown; value?: unknown } | null } | null
+  [key: string]: unknown
+}
+
+const isEditorState = (value: unknown): value is { root: LexicalNode } =>
+  typeof value === 'object' && value !== null && typeof (value as { root?: unknown }).root === 'object'
+
+const isSlug = (value: unknown): value is BackupSlug => (RESTORE_ORDER as readonly unknown[]).includes(value)
+
+/**
+ * Rich text with its record ids pointed at the new site. Upload and
+ * relationship nodes whose record wasn't restored are removed; an internal
+ * link to one keeps its text without the link. Nothing the wiki's own
+ * editors write has ids (links to people are /p/<slug> URLs), but the
+ * Payload admin editor could add them before its upload and relationship
+ * features were turned off.
+ */
+function remapNodes(nodes: LexicalNode[], ids: IdMap, drop: (old: Value) => void): LexicalNode[] {
+  const out: LexicalNode[] = []
+  for (const node of nodes) {
+    let next = node
+    if ((node.type === 'upload' || node.type === 'relationship') && isSlug(node.relationTo)) {
+      const id = mapped(ids, node.relationTo, node.value)
+      if (id === undefined) {
+        drop(node.value)
+        continue
+      }
+      next = { ...node, value: id }
+    } else if ((node.type === 'link' || node.type === 'autolink') && node.fields?.linkType === 'internal') {
+      const doc = node.fields.doc
+      const id = doc && isSlug(doc.relationTo) ? mapped(ids, doc.relationTo, doc.value) : undefined
+      if (id === undefined) {
+        drop(doc?.value)
+        out.push(...remapNodes(node.children ?? [], ids, drop))
+        continue
+      }
+      next = { ...node, fields: { ...node.fields, doc: { ...doc, value: id } } }
+    }
+    if (Array.isArray(next.children)) next = { ...next, children: remapNodes(next.children, ids, drop) }
+    out.push(next)
+  }
+  return out
 }
 
 /**

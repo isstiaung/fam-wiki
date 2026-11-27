@@ -5,7 +5,7 @@ import { refId, toFuzzyDate } from '@/lib/family/load'
 import type { FuzzyDate, Gender, ParentKind, PartnershipEnd, ViewerRole } from '@/lib/family/types'
 import { visibleFamily } from '@/lib/family/visibility'
 import { toGedcomDate } from './dates'
-import { GedcomWriter } from './lines'
+import { GedcomWriter, NO_PARTNERSHIP, OUR_SOURCE } from './lines'
 
 // The published tree as GEDCOM 5.5.1, the format every genealogy app reads.
 // GEDCOM groups people into families (a couple and their children) where the
@@ -14,7 +14,9 @@ import { GedcomWriter } from './lines'
 // without a partnership. Fields GEDCOM has no tag for use underscore tags,
 // which other apps ignore: _NAKSHATRAM, _RASI, _BIRTHORDER, _PLACEHOLDER;
 // non-birth parents use the widely read _FREL/_MREL (father's/mother's
-// relationship) next to the standard PEDI.
+// relationship) next to the standard PEDI. A family of two parents who
+// aren't partners is marked _NOPARTNERSHIP, so importing the file again
+// doesn't invent a partnership (other apps ignore it; see import.ts).
 
 export interface GedcomPerson {
   id: string
@@ -75,8 +77,7 @@ export function buildFamilies(tree: GedcomTree): Family[] {
   const gender = new Map(tree.people.map((p) => [p.id, p.gender]))
   const families = new Map<string, Family>()
   const pairKey = (a: string, b?: string) => (b === undefined ? `${a}|` : [a, b].sort().join('|'))
-  const family = (a: string, b?: string) => {
-    const key = pairKey(a, b)
+  const family = (a: string, b?: string, key = pairKey(a, b)) => {
     let f = families.get(key)
     if (!f) {
       // Husband and wife by gender; otherwise in the order given.
@@ -87,7 +88,13 @@ export function buildFamilies(tree: GedcomTree): Family[] {
     return f
   }
 
-  for (const p of tree.partnerships) family(p.aId, p.bId).partnership ??= p
+  // A couple's children go in its first family; a second partnership between
+  // the same two people (rare: the wiki keeps one per couple) gets its own.
+  for (const p of tree.partnerships) {
+    let f = family(p.aId, p.bId)
+    for (let n = 2; f.partnership; n++) f = family(p.aId, p.bId, `${pairKey(p.aId, p.bId)}#${n}`)
+    f.partnership = p
+  }
 
   const parentsOf = new Map<string, { parentId: string; kind: ParentKind }[]>()
   for (const l of tree.parentLinks) parentsOf.set(l.childId, [...(parentsOf.get(l.childId) ?? []), l])
@@ -110,9 +117,10 @@ export function buildFamilies(tree: GedcomTree): Family[] {
         }
       }
     }
-    // …then the rest pair up by kind (two birth parents, two adoptive), or stand alone.
-    left.sort((a, b) => a.kind.localeCompare(b.kind))
-    while (left.length) place(left.slice(0, 2))
+    // …then the rest pair up within a kind (two birth parents, two adoptive), or stand alone.
+    const byKind = new Map<ParentKind, typeof parents>()
+    for (const l of [...left].sort((a, b) => a.kind.localeCompare(b.kind))) byKind.set(l.kind, [...(byKind.get(l.kind) ?? []), l])
+    for (const group of byKind.values()) while (group.length) place(group.splice(0, 2))
   }
   return [...families.values()]
 }
@@ -146,9 +154,9 @@ export function buildGedcom(tree: GedcomTree, { labelKinds, livingDetails, now =
 
   const g = new GedcomWriter()
   g.line(0, 'HEAD')
-  g.line(1, 'SOUR', 'FAMILY_WIKI').line(2, 'NAME', 'Family Wiki')
+  g.line(1, 'SOUR', OUR_SOURCE).line(2, 'NAME', 'Family Wiki')
   g.line(1, 'DATE', gedcomDay(now))
-  g.line(1, 'SUBM', '@SUBM@')
+  g.pointer(1, 'SUBM', '@SUBM@')
   g.line(1, 'GEDC').line(2, 'VERS', '5.5.1').line(2, 'FORM', 'LINEAGE-LINKED')
   g.line(1, 'CHAR', 'UTF-8')
   g.line(0, 'SUBM', undefined, '@SUBM@').line(1, 'NAME', 'Family Wiki')
@@ -182,11 +190,11 @@ export function buildGedcom(tree: GedcomTree, { labelKinds, livingDetails, now =
     const spouseIn = families
       .filter((f) => f.husb === p.id || f.wife === p.id)
       .sort((a, b) => (a.partnership?.order ?? Infinity) - (b.partnership?.order ?? Infinity) || (compareFuzzyDates(a.partnership?.start, b.partnership?.start) ?? 0))
-    for (const f of spouseIn) g.line(1, 'FAMS', fam.get(f.key))
+    for (const f of spouseIn) g.pointer(1, 'FAMS', fam.get(f.key))
     for (const f of families) {
       const entry = f.children.find((c) => c.id === p.id)
       if (!entry) continue
-      g.line(1, 'FAMC', fam.get(f.key))
+      g.pointer(1, 'FAMC', fam.get(f.key))
       const kinds = new Set(entry.kinds.values())
       const only = kinds.size === 1 ? [...kinds][0] : undefined
       if (labelKinds && only && PEDI[only]) g.line(2, 'PEDI', PEDI[only])
@@ -195,10 +203,10 @@ export function buildGedcom(tree: GedcomTree, { labelKinds, livingDetails, now =
 
   for (const f of families) {
     g.line(0, 'FAM', undefined, fam.get(f.key))
-    if (f.husb) g.line(1, 'HUSB', indi.get(f.husb))
-    if (f.wife) g.line(1, 'WIFE', indi.get(f.wife))
+    if (f.husb) g.pointer(1, 'HUSB', indi.get(f.husb))
+    if (f.wife) g.pointer(1, 'WIFE', indi.get(f.wife))
     for (const c of f.children) {
-      g.line(1, 'CHIL', indi.get(c.id))
+      g.pointer(1, 'CHIL', indi.get(c.id))
       if (!labelKinds) continue
       const father = f.husb ? REL[c.kinds.get(f.husb) ?? 'biological'] : undefined
       const mother = f.wife ? REL[c.kinds.get(f.wife) ?? 'biological'] : undefined
@@ -206,7 +214,10 @@ export function buildGedcom(tree: GedcomTree, { labelKinds, livingDetails, now =
       if (mother) g.line(2, '_MREL', mother)
     }
     const p = f.partnership
-    if (!p) continue
+    if (!p) {
+      if (f.husb && f.wife) g.line(1, NO_PARTNERSHIP, 'Y')
+      continue
+    }
     // Marriage dates are about both partners; leave them out while either is living, unless asked.
     const details = livingDetails || ![p.aId, p.bId].some((id) => byId.get(id)?.isLiving)
     const start = details ? toGedcomDate(p.start) : undefined

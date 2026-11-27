@@ -84,7 +84,8 @@ export const REFS: Record<BackupSlug, Ref[]> = {
     // A photo may have nobody tagged yet; a post is always about someone.
     { field: 'subjects', to: 'people', many: true, required: (doc) => doc.type !== 'photo' },
     { field: 'sourcePerson', to: 'people' },
-    { field: 'media', to: 'media', many: true },
+    // A photo is its file: without it there's nothing to show.
+    { field: 'media', to: 'media', many: true, required: (doc) => doc.type === 'photo' },
     { field: 'submittedBy', to: 'users' },
   ],
   comments: [
@@ -138,11 +139,39 @@ export interface Manifest {
   schema: string | null
   counts: Record<string, number>
   media: MediaFile[]
+  /**
+   * Files that should have been in the backup but weren't in storage when it
+   * was made (a media item whose R2 object is gone, or its thumbnail). Older
+   * backups lack it.
+   */
+  missing?: MissingFile[]
+}
+
+export interface MissingFile {
+  id: number | string
+  filename: string
+  /** Only the thumbnail is missing; the original file is in the backup. */
+  thumbnail?: boolean
 }
 
 /** Where a media item's file sits in R2: `[prefix/][_objectKey/]filename`, as @payloadcms/storage-r2 stores it. */
 export const objectKeyOf = (doc: { prefix?: unknown; _objectKey?: unknown; filename?: unknown }) =>
   [doc.prefix, doc._objectKey, doc.filename].filter((part) => typeof part === 'string' && part).join('/')
+
+/** Stop listing individual problems after this many; the restore still goes on. */
+const MAX_WARNINGS = 50
+
+/** Add a restore warning, keeping the list readable when a backup has many problems. */
+export function addWarning(state: { warnings: string[] }, message: string) {
+  if (state.warnings.length < MAX_WARNINGS) state.warnings.push(message)
+  else if (state.warnings.length === MAX_WARNINGS) state.warnings.push('…')
+}
+
+/**
+ * Accounts from the dev seed (`pnpm seed`): they have well-known passwords,
+ * so a restore never creates them, wherever the backup came from.
+ */
+export const isDevAccount = (email: string) => email.toLowerCase().endsWith('@family.local')
 
 export const mediaPath = (id: number | string, filename: string) => `media/${id}/${filename}`
 export const thumbnailPath = (id: number | string, filename: string) => `media/${id}/thumbnail/${filename}`

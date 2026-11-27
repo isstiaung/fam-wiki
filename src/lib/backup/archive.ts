@@ -1,4 +1,4 @@
-import { BlobReader, configure, TextWriter, ZipReader, type Entry, type FileEntry } from '@zip.js/zip.js/index-native.js'
+import { BlobReader, configure, Reader, TextWriter, ZipReader, type Entry, type FileEntry } from '@zip.js/zip.js/index-native.js'
 
 import type { LibTranslator } from '@/lib/translator'
 import {
@@ -12,7 +12,7 @@ import {
   type VersionDoc,
   type VersionedSlug,
 } from './format'
-import { repliesAfterParents } from './remap'
+import { repliesAfterParents, versionsInOrder } from './remap'
 
 configure({ useWebWorkers: false })
 
@@ -31,11 +31,12 @@ const isFile = (entry: Entry): entry is FileEntry => !entry.directory
 
 /**
  * Open a backup zip. Reads the central directory and the JSON; media stays in
- * the zip until it's uploaded. Works on a browser File, or in Node on
- * `fs.openAsBlob()`, which reads from disk as needed.
+ * the zip until it's uploaded. Works on a browser File, or in Node on a
+ * reader that reads from disk as needed (see scripts/restore.ts; not
+ * `fs.openAsBlob()`, whose size wraps around past 4 GB).
  */
-export async function openBackup(blob: Blob, t: LibTranslator): Promise<BackupArchive> {
-  const reader = new ZipReader(new BlobReader(blob))
+export async function openBackup(source: Blob | Reader<unknown>, t: LibTranslator): Promise<BackupArchive> {
+  const reader = new ZipReader(source instanceof Reader ? source : new BlobReader(source))
   let entries: Entry[]
   try {
     entries = await reader.getEntries()
@@ -80,12 +81,16 @@ export async function openBackup(blob: Blob, t: LibTranslator): Promise<BackupAr
 export interface RecordItem {
   doc: Doc
   versions?: VersionDoc[]
+  /** More versions of a record an earlier step created: a long history is split across steps. */
+  continued?: boolean
 }
 
 /**
  * Records with their versions, in requests small enough for a Worker (which
  * may make 1,000 D1 queries a request): creating a record costs ten or so
- * queries, each version a few more.
+ * queries, each version a few more. A record with a long history (people
+ * and articles keep up to 100 versions) has its versions spread over
+ * several steps, oldest first.
  */
 export function recordBatches(archive: BackupArchive, slug: BackupSlug, { maxRecords = 10, maxWeight = 40 } = {}): RecordItem[][] {
   const versions = new Map<string, VersionDoc[]>()
@@ -95,12 +100,12 @@ export function recordBatches(archive: BackupArchive, slug: BackupSlug, { maxRec
       versions.set(key, [...(versions.get(key) ?? []), v])
     }
   }
+  const perStep = Math.max(1, maxWeight - 1)
   const batches: RecordItem[][] = []
   let batch: RecordItem[] = []
   let weight = 0
-  for (const doc of archive.records[slug]) {
-    const item: RecordItem = { doc, versions: versions.get(String(doc.id)) }
-    const w = 1 + (item.versions?.length ?? 0)
+  const add = (item: RecordItem) => {
+    const w = (item.continued ? 0 : 1) + (item.versions?.length ?? 0)
     if (batch.length && (batch.length >= maxRecords || weight + w > maxWeight)) {
       batches.push(batch)
       batch = []
@@ -108,6 +113,17 @@ export function recordBatches(archive: BackupArchive, slug: BackupSlug, { maxRec
     }
     batch.push(item)
     weight += w
+  }
+  for (const doc of archive.records[slug]) {
+    const all = versions.get(String(doc.id))
+    if (!all || all.length <= perStep) {
+      add({ doc, versions: all })
+      continue
+    }
+    const ordered = versionsInOrder(all)
+    for (let i = 0; i < ordered.length; i += perStep) {
+      add({ doc, versions: ordered.slice(i, i + perStep), ...(i ? { continued: true } : {}) })
+    }
   }
   if (batch.length) batches.push(batch)
   return batches

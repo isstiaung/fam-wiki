@@ -26,6 +26,20 @@ export async function backupSummary(file: string) {
   const users = byId(records.users)
   const email = (id: unknown) => (id == null ? null : (users.get(String(id))?.email ?? `missing:${id}`))
   const articles = byId(records.articles)
+  /** The records an article's rich text points at, by who they are. */
+  const richTextRefs = (body: unknown) => {
+    const refs: unknown[][] = []
+    const name = (to: unknown, id: unknown) => (to === 'people' ? slug(id) : to === 'media' ? filename(id) : `${to}:${id}`)
+    const walk = (node: Row) => {
+      if (node.type === 'upload' || node.type === 'relationship') refs.push([node.type, node.relationTo, name(node.relationTo, node.value)])
+      const doc = (node.fields as { linkType?: string; doc?: Row } | null)?.doc
+      if (node.type === 'link' && doc) refs.push(['link', doc.relationTo, name(doc.relationTo, doc.value)])
+      for (const child of (node.children as Row[] | undefined) ?? []) walk(child)
+    }
+    const root = (body as { root?: Row } | null)?.root
+    if (root) walk(root)
+    return refs
+  }
   const changed = (c: Row) => [c.collection, c.collection === 'articles' ? slug(articles.get(String(c.id))?.person) : slug(c.id), c.before, c.after]
 
   const files: Record<string, string> = {}
@@ -53,7 +67,7 @@ export async function backupSummary(file: string) {
     ),
     parentLinks: sorted(records['parent-links'].map((l: Row) => [slug(l.parent), slug(l.child), l.kind, l._status])),
     partnerships: sorted(records.partnerships.map((p: Row) => [slug(p.personA), slug(p.personB), p.endReason, p.start])),
-    articles: sorted(records.articles.map((a: Row) => [slug(a.person), a.searchText, a._status])),
+    articles: sorted(records.articles.map((a: Row) => [slug(a.person), a.searchText, a._status, richTextRefs(a.body)])),
     entries: sorted(
       records.entries.map((e: Row) => [
         e.type,

@@ -8,7 +8,8 @@ import { getMessages, getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { isAdmin } from '@/access'
-import { existingContent } from '@/lib/backup/restore'
+import { existingContent, restoreMarker } from '@/lib/backup/restore'
+import { mediaBucket } from '@/payload.config'
 import { RestoreForm } from './RestoreForm'
 
 /** Download a full backup or a GEDCOM file, and restore a backup into an empty site. */
@@ -34,6 +35,9 @@ export async function BackupView({ initPageResult, params, searchParams, user }:
   if (!isAdmin(user)) return template(<p>{t('onlyAdmins')}</p>)
 
   const existing = await existingContent(req.payload)
+  const blocked = Object.keys(existing).length > 0
+  // A restore that stopped part-way: the content here is what it left.
+  const unfinished = blocked ? (await restoreMarker(mediaBucket))?.startedAt : undefined
   const { admin, lib } = await getMessages()
 
   return template(
@@ -48,6 +52,7 @@ export async function BackupView({ initPageResult, params, searchParams, user }:
           {t('download')}
         </Button>
         <p className="fw-kind fw-note">{t.rich('backupCli', { code: (chunks) => <code>{chunks}</code> })}</p>
+        <p className="fw-kind fw-note">{t('backupPrivate')}</p>
       </section>
 
       <section className="fw-panel">
@@ -68,7 +73,7 @@ export async function BackupView({ initPageResult, params, searchParams, user }:
       <section className="fw-panel">
         <h2>{t('restoreTitle')}</h2>
         <p className="fw-lede">{t.rich('restoreText', { code: (chunks) => <code>{chunks}</code> })}</p>
-        {Object.keys(existing).length > 0 && (
+        {blocked && !unfinished && (
           <Banner type="info">
             {t('notEmpty', {
               list: Object.entries(existing)
@@ -79,7 +84,7 @@ export async function BackupView({ initPageResult, params, searchParams, user }:
         )}
         {/* Payload's admin layout has no NextIntlClientProvider, so hand the form its strings here. */}
         <NextIntlClientProvider messages={{ admin, lib }}>
-          <RestoreForm blocked={Object.keys(existing).length > 0} />
+          <RestoreForm blocked={blocked} unfinished={unfinished} />
         </NextIntlClientProvider>
       </section>
     </>,

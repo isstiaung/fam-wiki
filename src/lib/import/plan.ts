@@ -60,7 +60,7 @@ const PARTNERSHIP_COLUMNS = ['person_key', 'partner_key', 'order', 'start_date',
 type Row = Record<string, string>
 
 /** Older than this with no death date, an imported person is assumed to have died. */
-const OLDEST_LIVING = 105
+export const OLDEST_LIVING = 105
 type Sheet = 'people' | 'partnerships'
 
 function parse(text: string, sheet: Sheet, expected: string[], plan: ImportPlan, t: LibTranslator): Row[] {

@@ -11,9 +11,7 @@ import { openBackup, type BackupArchive } from '@/lib/backup/archive'
 import { MAX_THUMBNAIL_BYTES } from '@/lib/backup/format'
 import { setMapped } from '@/lib/backup/remap'
 import type { RestoreState } from '@/lib/backup/restore'
-import { runRestore, UndoFailed, type RestoreProgress, type RestoreSummary, type RestoreTransport } from '@/lib/backup/run'
-
-class StepFailed extends Error {}
+import { runRestore, StepFailed, UndoFailed, type RestoreProgress, type RestoreSummary, type RestoreTransport } from '@/lib/backup/run'
 
 /** A thumbnail rides along in the JSON step as base64 (it's tens of kilobytes). */
 function toBase64(bytes: Uint8Array) {
@@ -28,22 +26,19 @@ async function step<T>(body: Record<string, unknown>): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  const data = (await response.json().catch(() => ({}))) as { error?: string }
-  if (!response.ok) throw new StepFailed(data.error ?? response.statusText)
+  const data = (await response.json().catch(() => ({}))) as { error?: string; state?: RestoreState }
+  // A failed step hands back what it had done, so the undo can remove that too.
+  if (!response.ok) throw new StepFailed(data.error ?? response.statusText, data.state)
   return data as T
 }
 
 /** The restore's steps as requests to /backup/restore; files go up through the direct upload routes. */
-function webTransport(schema: string | null, createAccounts: boolean, skipped: (file: string) => string): RestoreTransport {
+function webTransport(schema: string | null, createAccounts: boolean): RestoreTransport {
   return {
     start: async () => (await step<{ state: RestoreState }>({ step: 'start', schema })).state,
     users: (users, state) => step({ step: 'users', users, createAccounts, state }),
     async media(doc, entry, archive, state) {
-      const zipped = archive.file(entry.path)
-      if (!zipped) {
-        state.warnings.push(skipped(entry.filename))
-        return state
-      }
+      const zipped = archive.file(entry.path)!
       const blob = await zipped.getData(new BlobWriter(entry.mimeType))
       let id: number
       try {
@@ -65,19 +60,23 @@ function webTransport(schema: string | null, createAccounts: boolean, skipped: (
     records: async (slug, items, state) => (await step<{ state: RestoreState }>({ step: 'records', slug, items, state })).state,
     finish: async (users, kinship, state) => (await step<{ state: RestoreState }>({ step: 'finish', users, kinship, state })).state,
     undo: (state) => step({ step: 'undo', state }),
+    end: async () => {
+      await step({ step: 'end' })
+    },
   }
 }
 
-type Phase = 'idle' | 'ready' | 'restoring' | 'done' | 'failed'
+type Phase = 'idle' | 'ready' | 'restoring' | 'done' | 'failed' | 'clearing' | 'cleared'
 
 const noSubscribe = () => () => {}
 
 /**
  * Restore a backup from this browser: the zip is read here, and its records
  * and files go to the site a small batch at a time, so a large backup never
- * hits a Worker's request or CPU limits.
+ * hits a Worker's request or CPU limits. `unfinished` is when a restore that
+ * stopped part-way started: what it left can be cleared from here.
  */
-export function RestoreForm({ blocked }: { blocked: boolean }) {
+export function RestoreForm({ blocked, unfinished }: { blocked: boolean; unfinished?: string }) {
   const t = useTranslations('admin.backup')
   const tLib = useTranslations('lib')
   const [archive, setArchive] = useState<BackupArchive>()
@@ -92,7 +91,7 @@ export function RestoreForm({ blocked }: { blocked: boolean }) {
 
   // Leaving mid-restore would strand half a site.
   useEffect(() => {
-    if (phase !== 'restoring') return
+    if (phase !== 'restoring' && phase !== 'clearing') return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
@@ -121,7 +120,7 @@ export function RestoreForm({ blocked }: { blocked: boolean }) {
     setPhase('restoring')
     setError(undefined)
     try {
-      const result = await runRestore(archive, webTransport(archive.manifest.schema, createAccounts, (file) => tLib('backup.fileMissing', { file })), setProgress)
+      const result = await runRestore(archive, webTransport(archive.manifest.schema, createAccounts), tLib, setProgress)
       setSummary(result)
       setPhase('done')
     } catch (e) {
@@ -131,11 +130,49 @@ export function RestoreForm({ blocked }: { blocked: boolean }) {
     }
   }
 
+  /** Remove what an unfinished restore left, a batch per request. */
+  const clear = async () => {
+    if (!window.confirm(t('clearConfirm'))) return
+    setPhase('clearing')
+    setError(undefined)
+    try {
+      while (!(await step<{ done: boolean }>({ step: 'clear' })).done);
+      setPhase('cleared')
+    } catch (e) {
+      setError(t('clearFailed', { error: e instanceof Error ? e.message : String(e) }))
+      setPhase('failed')
+    }
+  }
+
   const counts = archive?.manifest.counts ?? {}
+  const missing = archive?.manifest.missing ?? []
   const percent = progress ? Math.round((progress.done / Math.max(progress.total, 1)) * 100) : 0
+
+  if (unfinished && phase !== 'cleared') {
+    return (
+      <div className="fw-import-form">
+        <Banner type="error">{t('unfinished', { when: new Date(unfinished).toLocaleString() })}</Banner>
+        <div className="fw-decide">
+          <Button type="button" buttonStyle="error" margin={false} disabled={!ready || phase === 'clearing'} onClick={clear}>
+            {phase === 'clearing' ? t('clearing') : t('clear')}
+          </Button>
+        </div>
+        {error && (
+          <div role="alert">
+            <Banner type="error">{error}</Banner>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="fw-import-form">
+      {phase === 'cleared' && (
+        <div role="status">
+          <Banner type="success">{t('cleared')}</Banner>
+        </div>
+      )}
       <label className="fw-file">
         <span>{t('chooseFile')}</span>
         <input type="file" name="backup" accept=".zip,application/zip" onChange={choose} disabled={!ready || phase === 'restoring'} />
@@ -153,6 +190,18 @@ export function RestoreForm({ blocked }: { blocked: boolean }) {
         </Banner>
       )}
 
+      {missing.length > 0 && (
+        <Banner type="warning">
+          <strong>{t('missingFiles', { count: missing.length })}</strong>
+          <ul>
+            {missing.slice(0, 20).map((m) => (
+              <li key={`${m.id}-${m.thumbnail ? 't' : 'f'}`}>{m.thumbnail ? t('missingThumbnail', { file: m.filename }) : m.filename}</li>
+            ))}
+            {missing.length > 20 && <li>{t('andMore', { count: missing.length - 20 })}</li>}
+          </ul>
+        </Banner>
+      )}
+
       {archive && phase !== 'done' && (
         <>
           <label className="fw-check">
@@ -165,10 +214,10 @@ export function RestoreForm({ blocked }: { blocked: boolean }) {
             <span>{t('createAccounts')}</span>
           </label>
           <div className="fw-decide">
-            <Button type="button" buttonStyle="primary" margin={false} disabled={blocked || phase === 'restoring'} onClick={restore}>
+            <Button type="button" buttonStyle="primary" margin={false} disabled={(blocked && phase !== 'cleared') || phase === 'restoring'} onClick={restore}>
               {t('restore')}
             </Button>
-            {blocked && <span className="fw-kind">{t('blocked')}</span>}
+            {blocked && phase !== 'cleared' && <span className="fw-kind">{t('blocked')}</span>}
           </div>
         </>
       )}

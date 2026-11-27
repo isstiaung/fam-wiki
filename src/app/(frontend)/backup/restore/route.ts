@@ -6,7 +6,10 @@ import { isAdmin } from '@/access'
 import type { RecordItem } from '@/lib/backup/archive'
 import { RESTORE_ORDER, type BackupSlug, type Doc } from '@/lib/backup/format'
 import {
+  clearPartialRestore,
+  endRestore,
   finishRestore,
+  markRestoreStarted,
   newRestoreState,
   restoreMediaDetails,
   restoreProblem,
@@ -20,9 +23,12 @@ import type { User } from '@/payload-types'
 
 /**
  * One step of a restore from the admin page (see src/lib/backup/run.ts):
- * `{ step, state, ... }` → `{ state, ... }` or `{ error }`. Each step is a
- * small batch, so a big backup never meets a Worker's limits in one request.
- * Admins only; JSON only, so another site can't make a browser call it.
+ * `{ step, state, ... }` → `{ state, ... }` or `{ error, state }`, where a
+ * failed step's state includes what it created before failing, so the
+ * browser's undo removes that too. Each step is a small batch, so a big
+ * backup never meets a Worker's limits in one request. `clear` removes what
+ * a restore that stopped part-way left (see clearPartialRestore). Admins
+ * only; JSON only, so another site can't make a browser call it.
  */
 export async function POST(request: NextRequest) {
   const payload = await getPayload({ config })
@@ -40,6 +46,7 @@ export async function POST(request: NextRequest) {
       case 'start': {
         const problem = await restoreProblem(payload, (body.schema as string | null) ?? null, t)
         if (problem) return Response.json({ error: problem }, { status: 409 })
+        await markRestoreStarted(mediaBucket, (user as User).id)
         return Response.json({ state: newRestoreState((user as User).id) })
       }
       case 'users':
@@ -55,11 +62,17 @@ export async function POST(request: NextRequest) {
         return Response.json({ state: await finishRestore(payload, body.users as Doc[], body.kinship as never, state) })
       case 'undo':
         return Response.json(await undoRestore(payload, state, t))
+      case 'end':
+        await endRestore(mediaBucket)
+        return Response.json({})
+      case 'clear':
+        return Response.json(await clearPartialRestore(payload, mediaBucket, t))
       default:
         return Response.json({ error: t('backup.badRequest') }, { status: 400 })
     }
   } catch (error) {
     payload.logger.error({ err: error, step: body.step }, 'Restore step failed')
-    return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 })
+    // The steps update `state` as they go: hand back what this one did before it failed.
+    return Response.json({ error: error instanceof Error ? error.message : String(error), state }, { status: 500 })
   }
 }
