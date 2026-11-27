@@ -2,6 +2,13 @@
   "optional": "(optional)",
   "cancel": "Cancel",
   "sendForReview": "Send for review",
+  "publish": "Publish",
+  "publishChoice": {
+    "live": "Goes live straight away.",
+    "review": "Send to the review queue instead",
+    "reviewHint": "So another admin can check it before it goes live."
+  },
+  "heldForReview": "{who}’s change to this is waiting for review, so yours will join it in the review queue. To publish straight away, <link>review theirs first</link>.",
   "breadcrumb": "Breadcrumb",
   "everyone": "Everyone",
   "tips": "Tips",

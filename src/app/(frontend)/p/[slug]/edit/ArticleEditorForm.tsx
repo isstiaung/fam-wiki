@@ -1,11 +1,11 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import React, { useState } from 'react'
 
 import { saveArticle } from '../../../actions'
+import { PublishChoice } from '../../../PublishChoice'
 
 // BlockNote needs the browser; until it loads (or without JavaScript) the
 // form still submits the article unchanged.
@@ -21,10 +21,12 @@ export function ArticleEditorForm({
   personId,
   initialMarkdown,
   cancelHref,
+  canPublish,
 }: {
   personId: string
   initialMarkdown: string
   cancelHref: string
+  canPublish: boolean
 }) {
   const t = useTranslations('editor.edit')
   // Kept in step with the editor, so the form always submits what's on screen.
@@ -38,12 +40,7 @@ export function ArticleEditorForm({
       <div className="editor-frame">
         <BlockEditor initialMarkdown={initialMarkdown} onChange={setMarkdown} />
       </div>
-      <div className="form-actions">
-        <button type="submit" className="button">
-          {t('sendForReview')}
-        </button>
-        <Link href={cancelHref}>{t('cancel')}</Link>
-      </div>
+      <PublishChoice canPublish={canPublish} cancelHref={cancelHref} />
     </form>
   )
 }

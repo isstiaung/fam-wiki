@@ -16,6 +16,14 @@
   "helpFillIn": "Help fill in",
   "tellTheWiki": "Tell the wiki",
   "adminPanel": "Admin panel",
+  "viewAsMember": "View as a member",
+  "viewingAs": {
+    "member": "You’re seeing the wiki as a family member sees it.",
+    "person": "You’re seeing the wiki as {name} sees it.",
+    "detail": "Hidden relationships, changes waiting for review and admin links are left out. Nothing can be changed from this view.",
+    "refused": "Nothing was saved: this view is look-only. Go back to the admin view to make changes.",
+    "back": "Back to admin view"
+  },
   "relationshipNamesIn": "Relationship names in",
   "account": "Account",
   "yourAccount": "Your account",

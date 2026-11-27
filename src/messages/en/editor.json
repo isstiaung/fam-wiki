@@ -7,8 +7,6 @@
     "pendingEdit": "There’s an edit waiting for review. You’re editing on top of it.",
     "loading": "Loading the editor…",
     "help": "Type / for headings, lists and quotes. Type @ to link a relative.",
-    "sendForReview": "Send for review",
-    "cancel": "Cancel",
     "pendingByOther": "{who}’s change to this page is waiting for an admin. You can add yours once it’s been reviewed.",
     "backToPage": "Back to {name}’s page",
     "someone": "Someone"

@@ -53,7 +53,8 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
 
   return (
     <div className="app">
-      <aside className="sidebar" data-open={menuOpen} aria-label={t('site')}>
+      {/* A form in the menu (e.g. View as a member) may come back to this same page: close it. */}
+      <aside className="sidebar" data-open={menuOpen} aria-label={t('site')} onSubmit={() => setMenuOpen(false)}>
         <Brand />
         <button type="button" className="search-launch" onClick={() => setSearchOpen(true)}>
           <Search size={16} aria-hidden="true" />

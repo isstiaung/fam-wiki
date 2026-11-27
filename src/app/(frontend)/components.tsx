@@ -13,6 +13,22 @@ export function Notice({ message, error }: { message?: string; error?: string | 
   return <p className={`notice${typeof error === 'string' ? ' error' : ''}`}>{text}</p>
 }
 
+/**
+ * For an admin on an edit form when a change to the record is already
+ * waiting: theirs will join it in the review queue (see heldForReview).
+ */
+export function HeldNotice({ who }: { who: string }) {
+  const t = useTranslations('common')
+  return (
+    <p className="notice pending">
+      {t.rich('heldForReview', {
+        who: who || t('someone'),
+        link: (chunks) => <Link href="/admin/review">{chunks}</Link>,
+      })}
+    </p>
+  )
+}
+
 /** "Periyappa" or "பெரியப்பா (Periyappa)". */
 export function termText(label: KinshipLabel): string {
   return label.latin ? `${label.native} (${label.latin})` : label.native

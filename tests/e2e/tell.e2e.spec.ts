@@ -50,7 +50,8 @@ test.describe('Tell the wiki', () => {
 
     await page.getByLabel('Notes or messages').fill(`${FIXTURE_TEXT}\n${MARK}`)
     await page.getByRole('button', { name: 'Read it' }).click()
-    await expect(page).toHaveURL(/\/tell\/\d+$/)
+    // Reading takes a while by design ("this can take a minute or two").
+    await expect(page).toHaveURL(/\/tell\/\d+$/, { timeout: 60_000 })
     const submission = page.url()
     await expect(page.getByRole('heading', { name: /A WhatsApp message from Paati/ })).toBeVisible()
 

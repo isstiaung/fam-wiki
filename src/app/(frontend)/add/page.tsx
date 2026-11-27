@@ -14,6 +14,7 @@ import { submitEntry } from '../actions'
 import { Notice } from '../components'
 import { MediaFiles } from '../MediaFiles'
 import { PeoplePicker } from '../PeoplePicker'
+import { PublishChoice } from '../PublishChoice'
 import { Shell } from '../shell/Shell'
 import { WhoseMemory } from '../WhoseMemory'
 
@@ -50,6 +51,7 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
       ).docs
     : []
   const sharedText = typeof query.text === 'string' ? query.text : ''
+  const admin = viewer.role === 'admin'
 
   return (
     <Shell viewer={viewer} path={currentPath('/add', query)} active="add">
@@ -60,11 +62,19 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
         </nav>
       )}
       <h1 className="page-title">{t('heading')}</h1>
-      <p className="lede form-intro">{about ? t('introAbout', { name: about.displayName }) : t('intro')}</p>
+      <p className="lede form-intro">
+        {admin
+          ? about
+            ? t('introAboutAdmin', { name: about.displayName })
+            : t('introAdmin')
+          : about
+            ? t('introAbout', { name: about.displayName })
+            : t('intro')}
+      </p>
       <Notice error={query.error} />
 
       <div className="form-layout">
-        <form action={submitEntry} className="form" encType="multipart/form-data">
+        <form action={submitEntry} className="form">
           <input type="hidden" name="back" value={back} />
           <input type="hidden" name="person" value={preselected ?? ''} />
 
@@ -151,12 +161,7 @@ export default async function AddPage({ searchParams }: PageProps<'/add'>) {
             />
           </section>
 
-          <div className="form-actions">
-            <button type="submit" className="button">
-              {tc('sendForReview')}
-            </button>
-            <Link href={about ? `/p/${about.slug}` : '/'}>{tc('cancel')}</Link>
-          </div>
+          <PublishChoice canPublish={admin} cancelHref={about ? `/p/${about.slug}` : '/'} />
         </form>
 
         <aside className="form-aside" aria-label={tc('tips')}>

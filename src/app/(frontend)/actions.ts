@@ -8,11 +8,11 @@ import { getTranslations } from 'next-intl/server'
 import { safeReturnTo } from '@/auth/returnTo'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { LANGUAGES } from '@/lib/family/kinship/terms'
-import { pendingEditByOther, saveDraft } from '@/lib/moderation'
+import { pendingEditByOther, saveChange } from '@/lib/moderation'
 import { saveUploads } from '@/lib/uploads'
 import { requireViewer, type Viewer } from '@/lib/viewer'
 import config from '@/payload.config'
-import { fail, ids, oneOf, publishedPeople, text, withMedia } from './formInput'
+import { askedForReview, fail, ids, oneOf, publishedPeople, savedQuery, text, withMedia } from './formInput'
 
 // Every action here re-checks the viewer and whitelists its input: render-time
 // gating is not a security boundary, and writes run with overrideAccess.
@@ -73,20 +73,26 @@ export async function submitEntry(formData: FormData) {
     fail(back, e instanceof Error ? e.message : t('uploadFailed'))
   }
 
-  await saveDraft(viewer.payload, 'entries', viewer.user, {
-    type,
-    title: title || undefined,
-    body: body || undefined,
-    subjects: subjects.map((s) => s.id),
-    sourcePerson: source?.id,
-    occurredOn: occurredOn ?? undefined,
-    media: [...shared, ...media],
-  })
+  const saved = await saveChange(
+    viewer.payload,
+    'entries',
+    viewer.user,
+    {
+      type,
+      title: title || undefined,
+      body: body || undefined,
+      subjects: subjects.map((s) => s.id),
+      sourcePerson: source?.id,
+      occurredOn: occurredOn ?? undefined,
+      media: [...shared, ...media],
+    },
+    { review: askedForReview(formData) },
+  )
 
   // Back to the person the post was started from, if they're one of its subjects.
   const startedFrom = subjects.find((s) => String(s.id) === text(formData, 'person')) ?? subjects[0]
   revalidatePath('/me')
-  redirect(`/p/${startedFrom.slug}?submitted=entry`)
+  redirect(`/p/${startedFrom.slug}?${savedQuery('entry', saved)}`)
 }
 
 export async function saveArticle(formData: FormData) {
@@ -110,16 +116,16 @@ export async function saveArticle(formData: FormData) {
   })
   const blocked = await pendingEditByOther(viewer.payload, 'articles', existing.docs[0]?.id, viewer.user)
   if (blocked) fail(`/p/${person.slug}/edit`, t('pendingByOther', { who: blocked.name || t('someone') }))
-  await saveDraft(
+  const saved = await saveChange(
     viewer.payload,
     'articles',
     viewer.user,
     { person: person.id, body },
-    existing.docs[0]?.id,
+    { id: existing.docs[0]?.id, review: askedForReview(formData) },
   )
 
   revalidatePath('/me')
-  redirect(`/p/${person.slug}?submitted=article`)
+  redirect(`/p/${person.slug}?${savedQuery('article', saved)}`)
 }
 
 export async function addComment(formData: FormData) {

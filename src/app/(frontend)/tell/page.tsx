@@ -72,7 +72,7 @@ export default async function TellPage({ searchParams }: PageProps<'/tell'>) {
       {tellFixtureMode() && <p className="notice pending">{t('fixtureMode')}</p>}
 
       <div className="form-layout">
-        <form action={startTelling} className="form" encType="multipart/form-data">
+        <form action={startTelling} className="form">
           <fieldset className="tell-fields" disabled={!enabled}>
             <section className="form-section">
               <h2>{t('form.whatDoYouKnow')}</h2>

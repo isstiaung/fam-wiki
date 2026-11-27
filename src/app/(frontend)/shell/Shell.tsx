@@ -1,5 +1,6 @@
 import {
   ClipboardCheck,
+  Eye,
   History,
   ListTodo,
   Home,
@@ -20,8 +21,10 @@ import { useTranslations } from 'next-intl'
 import React from 'react'
 
 import { LANGUAGE_NAMES, LANGUAGES, type Language } from '@/lib/family/kinship/terms'
+import { VIEW_ONLY_PARAM } from '@/lib/viewAs'
 import type { Viewer } from '@/lib/viewer'
 import { signOut } from '../login/actions'
+import { startViewingAs, stopViewingAs } from '../viewAsActions'
 import { AppFrame } from './AppFrame'
 
 export type NavKey =
@@ -99,6 +102,13 @@ export function Shell({
           <NavLink href="/admin/review" icon={<ClipboardCheck />} label={t('reviewQueue')} />
           <NavLink href="/tell" icon={<Sparkles />} label={t('tellTheWiki')} current={active === 'tell'} />
           <NavLink href="/admin" icon={<Settings />} label={t('adminPanel')} />
+          <form action={startViewingAs}>
+            <input type="hidden" name="back" value={path} />
+            <button type="submit">
+              <Eye aria-hidden="true" />
+              {t('viewAsMember')}
+            </button>
+          </form>
         </nav>
       )}
       <div className="sidebar-foot">
@@ -127,7 +137,30 @@ export function Shell({
 
   return (
     <AppFrame nav={nav}>
+      {viewer.viewingAs && <ViewingAsBanner viewingAs={viewer.viewingAs} path={path} />}
       <div className={narrow ? 'page narrow' : 'page'}>{children}</div>
     </AppFrame>
+  )
+}
+
+/** On every page while an admin views the wiki as a member, with the way back. */
+function ViewingAsBanner({ viewingAs, path }: { viewingAs: NonNullable<Viewer['viewingAs']>; path: string }) {
+  const t = useTranslations('shell.viewingAs')
+  const refused = new URL(path, 'http://x').searchParams.has(VIEW_ONLY_PARAM)
+  return (
+    <div className="viewing-as" role="status">
+      <Eye aria-hidden="true" />
+      <div>
+        <strong>{viewingAs.name ? t('person', { name: viewingAs.name }) : t('member')}</strong>{' '}
+        <span>{t('detail')}</span>
+        {refused && <p className="viewing-as-refused">{t('refused')}</p>}
+      </div>
+      <form action={stopViewingAs}>
+        <input type="hidden" name="back" value={path} />
+        <button type="submit" className="button">
+          {t('back')}
+        </button>
+      </form>
+    </div>
   )
 }
