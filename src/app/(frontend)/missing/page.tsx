@@ -135,7 +135,7 @@ export default async function WhatsMissingPage({ searchParams }: PageProps<'/mis
       case 'memories':
         return `/add?person=${p.id}`
       case 'duplicate':
-        return `/admin/collections/people/${p.id}`
+        return `/people/merge?a=${p.id}&b=${issue.other}`
       case 'partnerLinkClash':
       case 'ownAncestor':
         return `/tree?main=${p.id}`

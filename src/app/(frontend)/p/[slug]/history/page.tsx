@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { formatDateTime } from '@/lib/dates'
+import { mergeLogs } from '@/lib/merge/apply'
 import { notRestored } from '@/lib/moderation'
 import type { User } from '@/payload-types'
 import { Shell } from '../../../shell/Shell'
@@ -72,6 +73,9 @@ export default async function HistoryPage({ params, searchParams }: PageProps<'/
   const before = selected >= 0 ? revisions[selected + 1] : undefined
   const changes = compared ? diffWords(before?.text ?? '', compared.text) : []
   const current = revisions.find((r) => r.published)
+  // Copies of this person merged into the page (src/lib/merge).
+  const merges = (await mergeLogs(viewer.payload)).filter((log) => log.status === 'done' && log.kept.id === Number(person.id))
+  const tMerge = await getTranslations('merge.history')
 
   return (
     <Shell viewer={viewer} path={data.here}>
@@ -131,6 +135,21 @@ export default async function HistoryPage({ params, searchParams }: PageProps<'/
             ))}
           </ol>
         </>
+      )}
+
+      {merges.length > 0 && (
+        <section>
+          <h2 className="section-title">{tMerge('heading')}</h2>
+          <ul className="history">
+            {merges.map((log) => (
+              <li key={log.id}>
+                <span>{tMerge('item', { removed: log.removed.name, at: formatDateTime(log.at) })}</span>
+                <span className="muted">{log.by.name}</span>
+                {isAdmin && <Link href={`/people/merge/${log.id}`}>{tMerge('details')}</Link>}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </Shell>
   )
