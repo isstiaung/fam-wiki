@@ -101,7 +101,79 @@
       "discussion": "{count, plural, one {# discussion message} other {# discussion messages}}",
       "accounts": "{count, plural, one {# account} other {# accounts}}"
     },
-    "assumedNotLiving": "{where}: {name} would be over 105 with no death date, so they’re marked as not living. Put “yes” in is_living if that’s wrong."
+    "assumedNotLiving": "{where}: {name} would be over 105 with no death date, so they’re marked as not living. Put “yes” in is_living if that’s wrong.",
+    "notChecked": "That isn’t what was checked. Check the sheet again.",
+    "loopWithWiki": "Making {parent} a parent of {child} would make someone their own ancestor, with the links already in the wiki.",
+    "skippedPending": "{name} was skipped: they have a change waiting for review. Review it, then import again.",
+    "changedSinceCheck": "{name}: {field} was edited in the wiki after the check, so that edit was kept.",
+    "laterImport": "Can’t undo this import: a later import updated some of the same people. Undo that one first.",
+    "undoPending": "Can’t undo this import yet: changes to {names} are waiting for review. Review them first.",
+    "empty": "(empty)",
+    "living": "Living",
+    "notLiving": "Not living",
+    "yes": "Yes",
+    "no": "No",
+    "fields": {
+      "givenName": "Given name",
+      "familyName": "Family name",
+      "displayName": "Display name",
+      "nicknames": "Nicknames",
+      "gender": "Gender",
+      "birth": "Born",
+      "death": "Died",
+      "birthOrder": "Birth order",
+      "isLiving": "Living",
+      "isPlaceholder": "Placeholder",
+      "nativePlace": "Native place",
+      "currentLocation": "Current city",
+      "phone": "Phone",
+      "email": "Email",
+      "occupation": "Occupation",
+      "education": "Education",
+      "nakshatram": "Nakshatram",
+      "rasi": "Rasi",
+      "kind": "Kind",
+      "order": "Order",
+      "start": "Start",
+      "end": "End",
+      "endReason": "End reason"
+    },
+    "genders": {
+      "male": "Male",
+      "female": "Female",
+      "unknown": "Unknown"
+    },
+    "kinds": {
+      "biological": "birth",
+      "adoptive": "adoptive",
+      "step": "step",
+      "guardian": "guardian"
+    },
+    "endReasons": {
+      "death": "Death",
+      "divorce": "Divorce",
+      "separation": "Separation"
+    },
+    "skipped": {
+      "pending": "has a change waiting for review. Review it, then import again.",
+      "unpublished": "is unpublished in the wiki. Publish them (or leave them out of the sheet) and import again."
+    },
+    "linkAdded": "{child}: {kind} child of {parent}",
+    "partnershipAdded": "{a} & {b}: partners",
+    "linkDiffers": "{a} → {b}: the sheet says {sheet}, the wiki says {wiki}. Change it in the wiki if the sheet is right.",
+    "partnershipDiffers": "{a} & {b}: {field} is {sheet} in the sheet, {wiki} in the wiki. Change it in the wiki if the sheet is right.",
+    "linkNotInSheet": "{b}: child of {a}",
+    "partnershipNotInSheet": "{a} & {b}: partners",
+    "google": {
+      "badLink": "That doesn’t look like a Google Sheet link. Copy it from the browser’s address bar while the sheet is open.",
+      "badKey": "The Google service account’s private key can’t be read. Check GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY (see the README).",
+      "tokenRefused": "Google turned down the service account’s sign-in. Check its email and key, and that the key hasn’t been deleted (see the README).",
+      "notShared": "The wiki can’t open that sheet. Share it with {email} (Viewer) and try again.",
+      "apiDisabled": "The Google Sheets API isn’t turned on in the service account’s Google Cloud project. Enable it (see the README), wait a few minutes and try again.",
+      "notFound": "There’s no sheet at that link. Check the link, or whether the sheet was deleted.",
+      "googleError": "Google Sheets didn’t answer properly. Try again in a minute.",
+      "noPeopleTab": "The sheet has no tab called “People”. Rename the tab with the people in it (the template’s tabs are People and Partnerships)."
+    }
   },
   "tell": {
     "field": {

@@ -4,6 +4,7 @@ import * as migration_20261025_142733_article_search from './20261025_142733_art
 import * as migration_20261025_143337_kinship_terms from './20261025_143337_kinship_terms';
 import * as migration_20261110_063849_tell_the_wiki from './20261110_063849_tell_the_wiki';
 import * as migration_20261110_070000_photos from './20261110_070000_photos';
+import * as migration_20261110_084900_reimport from './20261110_084900_reimport';
 
 export const migrations = [
   {
@@ -35,5 +36,10 @@ export const migrations = [
     up: migration_20261110_070000_photos.up,
     down: migration_20261110_070000_photos.down,
     name: '20261110_070000_photos',
+  },
+  {
+    up: migration_20261110_084900_reimport.up,
+    down: migration_20261110_084900_reimport.down,
+    name: '20261110_084900_reimport'
   },
 ];

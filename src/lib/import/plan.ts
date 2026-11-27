@@ -5,6 +5,7 @@ import { dateRange, parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { NAKSHATRA_OPTIONS, optionValue, RASI_OPTIONS } from '@/lib/family/traditional'
 import type { FuzzyDate, Gender, ParentKind, PartnershipEnd } from '@/lib/family/types'
 import type { LibTranslator } from '@/lib/translator'
+import { IMPORT_FIELDS, type ImportField } from './values'
 
 /**
  * Spreadsheet import (docs/spec.md §7). Two CSVs exported from the template
@@ -48,6 +49,12 @@ export interface ImportPlan {
   }[]
   errors: string[]
   warnings: string[]
+  /**
+   * The person fields this kind of file has columns for. A re-import compares
+   * and updates only these, so a field the sheet can't hold (education, say)
+   * isn't reported as "missing from the sheet" or cleared.
+   */
+  fields?: ImportField[]
 }
 
 const PEOPLE_COLUMNS = [
@@ -55,6 +62,8 @@ const PEOPLE_COLUMNS = [
   'birth_order', 'death_date', 'is_living', 'father_key', 'mother_key', 'parent_kind',
   'native_place', 'current_city', 'phone', 'email', 'occupation', 'nakshatram', 'rasi',
 ]
+/** The template has no education or placeholder columns. */
+const SHEET_FIELDS = IMPORT_FIELDS.filter((f) => f !== 'education' && f !== 'isPlaceholder')
 const PARTNERSHIP_COLUMNS = ['person_key', 'partner_key', 'order', 'start_date', 'end_date', 'end_reason']
 
 type Row = Record<string, string>
@@ -96,7 +105,7 @@ const optional = (v: string | undefined) => (v ? v : undefined)
 
 /** Problems are reported in the reader's language, so `t` is the 'lib' translator. */
 export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv = ''): ImportPlan {
-  const plan: ImportPlan = { people: [], parentLinks: [], partnerships: [], errors: [], warnings: [] }
+  const plan: ImportPlan = { people: [], parentLinks: [], partnerships: [], errors: [], warnings: [], fields: SHEET_FIELDS }
   // Row numbers go in as text: as numbers they'd be formatted "1,234".
   const peopleRow = (row: number) => t('import.where', { sheet: 'people', row: String(row) })
   const rows = parse(peopleCsv, 'people', PEOPLE_COLUMNS, plan, t)

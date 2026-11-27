@@ -5,6 +5,7 @@ import type { CollectionSlug, Payload, Where } from 'payload'
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId, toFuzzyDate } from '@/lib/family/load'
 import { createAll, removeChangeSet } from '@/lib/import/apply'
+import { comparable, same, storable } from '@/lib/import/values'
 import { pendingChanges } from '@/lib/moderation'
 import type { LibTranslator } from '@/lib/translator'
 import type { Person, TellSubmission, User } from '@/payload-types'
@@ -100,25 +101,6 @@ export interface Applied {
 }
 
 type Doc = Record<string, unknown>
-
-/** A field's value in a form that compares reliably (no array ids, no missing-vs-null). */
-function comparable(field: string, value: unknown): unknown {
-  if (field === 'nicknames') return ((value as { name: string }[] | null) ?? []).map((n) => n.name)
-  if (field === 'birth' || field === 'death') {
-    const d = value as { value?: string | null; precision?: string | null; circa?: boolean | null } | null
-    return d?.value ? { value: d.value, precision: d.precision ?? 'year', circa: Boolean(d.circa) } : null
-  }
-  return value ?? null
-}
-
-/** Back into what Payload takes. */
-function storable(field: string, value: unknown): unknown {
-  if (field === 'nicknames') return (value as string[]).map((name) => ({ name }))
-  if ((field === 'birth' || field === 'death') && value === null) return { value: null, precision: null, circa: false }
-  return value
-}
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * Write a checked plan, published, as one change set: an admin approving

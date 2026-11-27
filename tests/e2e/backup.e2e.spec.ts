@@ -373,6 +373,13 @@ test.describe('Backup and restore', () => {
 })
 
 test.describe('GEDCOM', () => {
+  // The import remembers the file's name for re-imports.
+  test.afterAll(async () => {
+    const payload = await getPayload({ config })
+    await payload.delete({ collection: 'import-sources', where: { name: { equals: 'E2E GEDCOM' } }, overrideAccess: true })
+    await payload.delete({ collection: 'imports', where: { source: { equals: 'E2E GEDCOM' } }, overrideAccess: true })
+  })
+
   test('a member downloads the tree without hidden relationships or living people’s details', async ({ browser }) => {
     const page = await signedIn(browser, MEMBER)
     await page.goto(`${BASE}/tree`)
@@ -401,11 +408,13 @@ test.describe('GEDCOM', () => {
     await signIn(page, ADMIN)
     await expect(page).toHaveURL(`${BASE}/admin/import`, { timeout: 30_000 })
     const form = page.locator('form', { has: page.locator('input[name=gedcom]') })
+    await expect(form.getByRole('button', { name: 'Check' })).toBeEnabled()
+    await form.getByLabel('Name for this file').fill('E2E GEDCOM')
     await form.locator('input[name=gedcom]').setInputFiles(fixture('import.ged'))
     await form.getByRole('button', { name: 'Check' }).click()
     await expect(form.getByText('Found 3 people, 2 parent links and 1 partnership.')).toBeVisible()
-    await form.getByRole('button', { name: 'Import' }).click()
-    await expect(form.getByText('Imported 3 people, 2 parent links and 1 partnership.')).toBeVisible()
+    await form.getByRole('button', { name: 'Import', exact: true }).click()
+    await expect(form.getByText('Done: 3 people added, 0 updated, 2 parent links and 1 partnership added.')).toBeVisible({ timeout: 30_000 })
 
     await page.goto(`${BASE}/people`)
     await page.getByRole('link', { name: /Gedcomc/ }).click()
@@ -413,7 +422,7 @@ test.describe('GEDCOM', () => {
     await expect(page.locator('section', { hasText: 'Parents' })).toContainText('Gedcomb')
 
     await page.goto(`${BASE}/admin/import`)
-    await page.locator('tr', { hasText: '3 people' }).first().getByRole('button', { name: 'Undo' }).click()
-    await expect(page.getByText('Removed 3 people and their links.')).toBeVisible()
+    await page.locator('tr', { hasText: '3 people added' }).first().getByRole('button', { name: 'Undo' }).click()
+    await expect(page.getByText('Removed 3 people and their links.')).toBeVisible({ timeout: 30_000 })
   })
 })

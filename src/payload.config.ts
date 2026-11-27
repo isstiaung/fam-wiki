@@ -19,6 +19,8 @@ import { ParentLinks } from './collections/ParentLinks'
 import { Partnerships } from './collections/Partnerships'
 import { People } from './collections/People'
 import { TellSubmissions } from './collections/TellSubmissions'
+import { Imports } from './collections/Imports'
+import { ImportSources } from './collections/ImportSources'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -107,6 +109,8 @@ export default buildConfig({
     Media,
     Users,
     TellSubmissions,
+    ImportSources,
+    Imports,
   ],
   globals: [KinshipTerms],
   // Unused, and every extra read path is one more place access rules must hold.

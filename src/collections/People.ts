@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { adminOnly } from '@/access'
+import { adminOnly, adminOnlyField } from '@/access'
 import { moderationFields } from '@/fields/submittedBy'
 import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
 import { NAKSHATRA_OPTIONS, RASI_OPTIONS } from '@/lib/family/traditional'
@@ -183,6 +183,34 @@ export const People: CollectionConfig = {
       unique: true,
       index: true,
       admin: { position: 'sidebar', description: 'Used in the page address.' },
+    },
+    // Where a re-import finds this person again (src/lib/import/diff.ts).
+    // Only imports (and admins) set these: a member's draft can't move
+    // someone to another sheet's key.
+    {
+      name: 'importSource',
+      type: 'text',
+      index: true,
+      access: { create: adminOnlyField, update: adminOnlyField },
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'The sheet or GEDCOM file they were imported from. Importing it again updates them.',
+      },
+    },
+    {
+      name: 'importKey',
+      type: 'text',
+      access: { create: adminOnlyField, update: adminOnlyField },
+      admin: { position: 'sidebar', readOnly: true, description: 'Their key in that sheet.' },
+    },
+    {
+      // What the sheet said at the last import, to tell the sheet's changes
+      // from edits made in the wiki since.
+      name: 'importedValues',
+      type: 'json',
+      access: { create: adminOnlyField, update: adminOnlyField },
+      admin: { hidden: true },
     },
     ...moderationFields,
   ],
