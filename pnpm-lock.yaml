@@ -68,6 +68,9 @@ importers:
       graphql:
         specifier: ^16.8.1
         version: 16.14.2
+      jose:
+        specifier: 5.10.0
+        version: 5.10.0
       lucide-react:
         specifier: ^1.61.0
         version: 1.61.0(@types/react@19.2.14)(react@19.2.6)

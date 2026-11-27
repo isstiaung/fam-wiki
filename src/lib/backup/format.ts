@@ -26,6 +26,11 @@ export const RESTORE_ORDER = [
   'comments',
   'discussion-messages',
   'tell-submissions',
+  // Remembered Google Sheet links, by sheet name. Import records themselves
+  // (imports) aren't kept: an import from before a restore can't be undone
+  // after it, but people keep their sheet name, key and imported values, so
+  // re-importing the sheet still updates them.
+  'import-sources',
 ] as const
 export type BackupSlug = (typeof RESTORE_ORDER)[number]
 
@@ -104,6 +109,7 @@ export const REFS: Record<BackupSlug, Ref[]> = {
     { field: 'toldBy', to: 'people' },
     { field: 'createdBy', to: 'users' },
   ],
+  'import-sources': [],
 }
 
 export type Doc = Record<string, unknown> & { id: number | string }

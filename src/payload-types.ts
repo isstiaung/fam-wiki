@@ -77,6 +77,8 @@ export interface Config {
     media: Media;
     users: User;
     'tell-submissions': TellSubmission;
+    'import-sources': ImportSource;
+    imports: Import;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -94,6 +96,8 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     'tell-submissions': TellSubmissionsSelect<false> | TellSubmissionsSelect<true>;
+    'import-sources': ImportSourcesSelect<false> | ImportSourcesSelect<true>;
+    imports: ImportsSelect<false> | ImportsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -250,6 +254,23 @@ export interface Person {
    * Used in the page address.
    */
   slug?: string | null;
+  /**
+   * The sheet or GEDCOM file they were imported from. Importing it again updates them.
+   */
+  importSource?: string | null;
+  /**
+   * Their key in that sheet.
+   */
+  importKey?: string | null;
+  importedValues?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   submittedBy?: (number | null) | User;
   /**
    * Changes submitted together are reviewed together.
@@ -580,6 +601,56 @@ export interface TellSubmission {
   createdAt: string;
 }
 /**
+ * Sheets and GEDCOM files the family is imported from (see Import).
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "import-sources".
+ */
+export interface ImportSource {
+  id: number;
+  /**
+   * How the wiki recognises this sheet when it is imported again. Can’t be changed later.
+   */
+  name: string;
+  /**
+   * Shared (Viewer) with the wiki’s Google service account.
+   */
+  sheetUrl?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "imports".
+ */
+export interface Import {
+  id: number;
+  changeSet: string;
+  source?: string | null;
+  status: 'applying' | 'done' | 'undoing';
+  createdBy?: (number | null) | User;
+  created?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  changed?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -642,6 +713,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'tell-submissions';
         value: number | TellSubmission;
+      } | null)
+    | ({
+        relationTo: 'import-sources';
+        value: number | ImportSource;
+      } | null)
+    | ({
+        relationTo: 'imports';
+        value: number | Import;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -735,6 +814,9 @@ export interface PeopleSelect<T extends boolean = true> {
   nakshatram?: T;
   rasi?: T;
   slug?: T;
+  importSource?: T;
+  importKey?: T;
+  importedValues?: T;
   submittedBy?: T;
   changeSet?: T;
   updatedAt?: T;
@@ -938,6 +1020,30 @@ export interface TellSubmissionsSelect<T extends boolean = true> {
   changeSet?: T;
   applied?: T;
   createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "import-sources_select".
+ */
+export interface ImportSourcesSelect<T extends boolean = true> {
+  name?: T;
+  sheetUrl?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "imports_select".
+ */
+export interface ImportsSelect<T extends boolean = true> {
+  changeSet?: T;
+  source?: T;
+  status?: T;
+  createdBy?: T;
+  created?: T;
+  changed?: T;
   updatedAt?: T;
   createdAt?: T;
 }

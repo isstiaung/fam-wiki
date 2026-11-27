@@ -1,6 +1,7 @@
 import { NAKSHATRA_OPTIONS, optionValue, RASI_OPTIONS } from '@/lib/family/traditional'
 import type { FuzzyDate, Gender, ParentKind, PartnershipEnd } from '@/lib/family/types'
 import { checkAncestry, OLDEST_LIVING, type ImportPerson, type ImportPlan } from '@/lib/import/plan'
+import { IMPORT_FIELDS } from '@/lib/import/values'
 import type { LibTranslator } from '@/lib/translator'
 import { fromGedcomDate } from './dates'
 import { child, childrenOf, NO_PARTNERSHIP, OUR_SOURCE, parseGedcom, valueOf, type GedcomNode } from './lines'
@@ -30,10 +31,13 @@ function splitName(value: string) {
   }
 }
 
+/** What a GEDCOM file carries (no display name, phone or email), for re-imports. */
+const GEDCOM_FIELDS = IMPORT_FIELDS.filter((f) => !['displayName', 'phone', 'email'].includes(f))
+
 const plainName = (value: string) => value.replace(/\//g, ' ').replace(/\s+/g, ' ').trim()
 
 export function planGedcom(text: string, t: LibTranslator, now = new Date()): ImportPlan {
-  const plan: ImportPlan = { people: [], parentLinks: [], partnerships: [], errors: [], warnings: [] }
+  const plan: ImportPlan = { people: [], parentLinks: [], partnerships: [], errors: [], warnings: [], fields: GEDCOM_FIELDS }
   const { records, badLines } = parseGedcom(text)
   const head = records.find((r) => r.tag === 'HEAD')
   if (!head) {

@@ -118,6 +118,7 @@ describe('remapRecord', () => {
         'comments',
         'discussion-messages',
         'entries',
+        'import-sources',
         'media',
         'parent-links',
         'partnerships',

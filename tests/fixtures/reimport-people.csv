@@ -1,0 +1,4 @@
+key,given_name,family_name,gender,birth_date,death_date,is_living,father_key,mother_key,native_place,current_city,occupation
+ra,Reimporta,,M,1930,c. 2004,no,,,Kumbakonam,,Teacher
+rb,Reimportb,,F,1935,,yes,,,Kumbakonam,Chennai,
+rc,Reimportc,,M,1960,,yes,ra,rb,,Pune,Engineer

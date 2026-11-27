@@ -13,7 +13,7 @@ Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Wor
 - **Merge two people** at `/people/merge` (admins; also from a duplicate on What's missing or *Merge with…* on a person page): compare the two side by side, choose which details to keep, and everything about the copy (relatives, memories, photo tags, article, discussion, accounts) moves to the person who stays. Refused, with the reason, if it would make an impossible tree or bury a change waiting for review; each merge is recorded and can be undone.
 - **Moderation**: everything except discussion waits in the admin review queue (`/admin/review`); members never write to the database directly. Admins' own changes from the wiki's forms go live straight away (or to the queue if they tick *Send to the review queue instead*), and *View as a member* in the sidebar shows the wiki the way the family sees it (view-only).
 - **Sign-in**: Google, by invitation (an admin adds the email); uninvited sign-ins become access requests.
-- **Seeding**: spreadsheet or GEDCOM import at `/admin/import` (templates in `public/templates/`), and **Tell the wiki** at `/tell` (admins): paste notes or WhatsApp messages, add a scanned document or pick a voice note, and Claude proposes people, relationships, facts and stories to review, apply and undo as one change set.
+- **Seeding**: spreadsheet (uploaded CSVs, or straight from a private Google Sheet) or GEDCOM import at `/admin/import` (templates in `public/templates/`); importing the same sheet again updates the people it added, with a preview of every change, and keeps edits made in the wiki since unless you choose the sheet's value, and **Tell the wiki** at `/tell` (admins): paste notes or WhatsApp messages, add a scanned document or pick a voice note, and Claude proposes people, relationships, facts and stories to review, apply and undo as one change set.
 - **Backup**: one zip with everything (data, history, pending drafts, files) and restore into an empty site, at `/admin/backup` or from the command line; GEDCOM export for other family tree apps.
 - **Phones**: installable app; on Android, share from WhatsApp straight into "Add a memory".
 - **Search** at `/search`; Claude reads scanned documents and photos when `ANTHROPIC_API_KEY` is set.
@@ -49,7 +49,7 @@ pnpm family backup family.zip     # a backup zip of it, any time
 
 It starts empty, is never seeded, and the tests refuse to run against it. It can run alongside the test site. Use the same email you'll sign in with on the live site; when you deploy, its backup restores into the live site (below).
 
-Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos, tidying transcripts and Tell the wiki (`TELL_WIKI_FIXTURE=1` instead makes Tell the wiki answer with a built-in sample, in development only), `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
+Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos, tidying transcripts and Tell the wiki (`TELL_WIKI_FIXTURE=1` instead makes Tell the wiki answer with a built-in sample, in development only), `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `GOOGLE_SERVICE_ACCOUNT_EMAIL` / `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` for importing straight from a Google Sheet (below), `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
 
 **Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough). The live site is Google sign-in only: password sign-in is refused in production unless you set `ALLOW_PASSWORD_LOGIN=true` (for example before Google sign-in is configured).
 
@@ -69,6 +69,22 @@ New audio and video uploads (up to 10 MB: WhatsApp voice notes, short clips) are
 - **Local dev, or a Worker without the binding:** set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` (a token with Workers AI Read and Edit) to use the REST API. On a Worker, set them with `wrangler secret put`.
 
 Usage counts against Workers AI's free 10,000 neurons a day (about 200 minutes of audio at Whisper turbo's 46.63 neurons a minute); beyond that it needs Workers Paid.
+
+## Importing from a Google Sheet
+
+`/admin/import` can read the family sheet (the template's **People** and optional **Partnerships** tabs, same columns as the CSVs) straight from a private Google Sheet, as a Google Cloud *service account*: a robot Google account the sheet is shared with. Nobody signs in to Google for it, and the sheet stays private. One-time setup:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), pick or create a project (the one used for Google sign-in is fine).
+2. **APIs & Services → Library**, search for **Google Sheets API**, and click **Enable**.
+3. **IAM & Admin → Service accounts → Create service account**. Any name (e.g. `family-wiki-sheets`); it needs no roles or user access, so skip those steps. Note its email (`…@<project>.iam.gserviceaccount.com`).
+4. Open the service account → **Keys → Add key → Create new key → JSON**. A `.json` file downloads; keep it private and delete it once step 5 is done. (If your organisation blocks key creation, the policy `iam.disableServiceAccountKeyCreation` has to allow it for this project.)
+5. Give the wiki the two values from that file:
+   - production: `pnpm wrangler secret put GOOGLE_SERVICE_ACCOUNT_EMAIL` and paste `client_email`; then `pnpm wrangler secret put GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` and paste `private_key` (the whole `-----BEGIN PRIVATE KEY-----…-----END PRIVATE KEY-----\n` text; the `\n`s may stay as they are);
+   - local: the same two lines in `.env`, the key in double quotes on one line, as it appears in the JSON file.
+6. In Google Sheets, **Share** the family sheet with the service account's email as **Viewer** (untick "Notify people"). The import page shows the email to share with.
+7. On `/admin/import`, give the sheet a name, paste its link and press **Check Google Sheet**. The link is remembered with the name (Admin → Import sources), so next time it's one click.
+
+Without the two variables the page says Google Sheets isn't set up and offers CSV upload only. If a check fails, the message says why: the sheet isn't shared with the service account (403), the link is wrong or the sheet was deleted (404), the Sheets API isn't enabled, there's no tab called People, or a column problem as with CSVs. To stop the wiki reading the sheet, remove the service account from the sheet's sharing, or delete its key.
 
 ## Backup and restore
 

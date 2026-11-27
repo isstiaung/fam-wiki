@@ -114,7 +114,8 @@ export function recordBatches(archive: BackupArchive, slug: BackupSlug, { maxRec
     batch.push(item)
     weight += w
   }
-  for (const doc of archive.records[slug]) {
+  // An older backup may predate a collection: nothing to restore for it.
+  for (const doc of archive.records[slug] ?? []) {
     const all = versions.get(String(doc.id))
     if (!all || all.length <= perStep) {
       add({ doc, versions: all })
