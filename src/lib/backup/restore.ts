@@ -378,7 +378,7 @@ export async function finishRestore(
 }
 
 /** Undo deletes in this order: what points at something goes before it. */
-const UNDO_ORDER: BackupSlug[] = ['tell-submissions', 'comments', 'discussion-messages', 'entries', 'articles', 'partnerships', 'parent-links', 'people', 'media']
+const UNDO_ORDER: BackupSlug[] = ['import-sources', 'tell-submissions', 'comments', 'discussion-messages', 'entries', 'articles', 'partnerships', 'parent-links', 'people', 'media']
 
 /**
  * Remove what a failed restore created, `budget` records per call (call
