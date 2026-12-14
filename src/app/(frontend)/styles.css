@@ -148,6 +148,10 @@
   --radius: 8px;
   --radius-large: 12px;
   --focus: 0 0 0 3px rgba(39, 86, 197, 0.28);
+  /* Motion: short, and only transform and opacity, so nothing moves the layout. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --press: scale(0.97);
   /* The page's side margins; never less than a landscape phone's notch
      (viewport-fit=cover in layout.tsx lets the page run under it). */
   --gutter: clamp(16px, 4vw, 52px);
@@ -233,8 +237,15 @@ a[href^='/people/new?name='] {
 }
 
 :focus-visible {
-  outline: none;
-  box-shadow: var(--focus);
+  /* An outline, not a box-shadow: a control's own shadow (the current menu
+     item, a ticked choice) can't hide it, it shows in Windows high-contrast
+     mode, and it's strong enough to find on the page (3:1 on white). */
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Rounded, unless the control has its own corners. */
+:where(:focus-visible) {
   border-radius: 4px;
 }
 
@@ -243,12 +254,16 @@ h2,
 h3 {
   line-height: 1.2;
   margin: 0;
+  /* A heading that takes two lines splits evenly, not one word on the second. */
+  text-wrap: balance;
   /* A long name with no break points ("Chilakamarthi" on a phone) breaks rather than overflows. */
   overflow-wrap: break-word;
 }
 
 p {
   margin: 0 0 1em;
+  /* No one-word last line in what people read. */
+  text-wrap: pretty;
 }
 
 .visually-hidden {
@@ -264,6 +279,16 @@ p {
   * {
     transition: none !important;
     animation: none !important;
+  }
+
+  /* Fewer, gentler: nothing slides or scales, but the shade behind the menu
+     still fades, so it doesn't flash on and off. */
+  .scrim {
+    transition: opacity 150ms ease, visibility 0s linear 150ms !important;
+  }
+
+  .scrim[data-open='true'] {
+    transition: opacity 150ms ease !important;
   }
 }
 
@@ -450,6 +475,14 @@ p {
   color: var(--muted);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .languages a:hover {
+    background: var(--wash-strong);
+    color: var(--ink);
+    text-decoration: none;
+  }
+}
+
 .languages a:active {
   background: var(--wash-strong);
 }
@@ -531,7 +564,8 @@ p {
   color: var(--ink);
 }
 
-.mobile-bar {
+.mobile-bar,
+.scrim {
   display: none;
 }
 
@@ -549,22 +583,39 @@ p {
     padding: max(20px, env(safe-area-inset-top, 0px)) 14px max(20px, env(safe-area-inset-bottom, 0px))
       max(14px, env(safe-area-inset-left, 0px));
     z-index: 40;
-    transform: translateX(-102%);
-    transition: transform 0.2s ease;
+    /* Its shadow goes off screen too: at -102% a grey edge showed down the
+       left of every page. Hidden once closed, so Tab and screen readers
+       don't wander into a menu nobody can see. Closing is quicker than opening. */
+    transform: translateX(calc(-100% - 40px));
+    visibility: hidden;
+    transition: transform 200ms var(--ease-out), visibility 0s linear 200ms;
     box-shadow: 8px 0 30px rgba(28, 32, 36, 0.12);
   }
 
   .sidebar[data-open='true'] {
     transform: none;
+    visibility: visible;
+    transition: transform 300ms var(--ease-drawer);
   }
 
   .scrim {
+    display: block;
     position: fixed;
     inset: 0;
     z-index: 30;
     background: rgba(28, 32, 36, 0.3);
     /* A swipe on the shade doesn't scroll the page behind the open menu. */
     touch-action: none;
+    /* Fades with the menu, in and out, instead of blinking. */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 200ms ease, visibility 0s linear 200ms;
+  }
+
+  .scrim[data-open='true'] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 300ms ease;
   }
 
   .mobile-bar {
@@ -617,6 +668,7 @@ p {
   background: none;
   color: var(--ink);
   cursor: pointer;
+  transition: transform 160ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -627,6 +679,7 @@ p {
 
 .icon-button:active {
   background: var(--wash-strong);
+  transform: var(--press);
 }
 
 /* ---------- Type & prose ---------- */
@@ -828,8 +881,10 @@ p {
 
 .tabs {
   display: flex;
-  gap: 24px;
-  margin: 22px 0 28px;
+  gap: 20px;
+  /* 2px either side for each tab's focus ring (see .tabs a); the row still
+     lines up with the page and the tabs keep their 24px spacing. */
+  margin: 22px -2px 28px;
   border-bottom: 1px solid var(--rule);
   overflow-x: auto;
   /* Swiping to the last tab doesn't turn into the browser's back gesture. */
@@ -840,7 +895,7 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 0 9px;
+  padding: 10px 2px 9px;
   margin-bottom: -1px;
   color: var(--muted);
   border-bottom: 2px solid transparent;
@@ -857,6 +912,11 @@ p {
 
 .tabs a:active {
   color: var(--ink);
+}
+
+/* The row scrolls sideways, which clips anything outside it: ring inside. */
+.tabs a:focus-visible {
+  outline-offset: -2px;
 }
 
 .tabs a[aria-current='page'] {
@@ -1250,6 +1310,15 @@ p {
   list-style: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .transcript summary:hover,
+  .reply summary:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
 .transcript summary:active,
 .reply summary:active {
   color: var(--link-hover);
@@ -1525,19 +1594,28 @@ button.button {
   line-height: 1.4;
   cursor: pointer;
   text-decoration: none;
+  /* Pressed, it gives a little: the page heard the click or tap. */
+  transition: transform 160ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .button:hover {
+  .button:not(:disabled):hover {
     background: var(--link-hover);
     color: #fff;
     text-decoration: none;
   }
 }
 
-.button:active {
+.button:not(:disabled):active {
   background: var(--link-hover);
   color: #fff;
+  transform: var(--press);
+}
+
+/* Waiting on something (Reading…, a merge with problems): looks it, and doesn't react. */
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .button.secondary {
@@ -1547,13 +1625,13 @@ button.button {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .button.secondary:hover {
+  .button.secondary:not(:disabled):hover {
     background: var(--wash);
     color: var(--ink);
   }
 }
 
-.button.secondary:active {
+.button.secondary:not(:disabled):active {
   background: var(--wash-strong);
   color: var(--ink);
 }
@@ -1588,8 +1666,21 @@ button.button {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .link-button:not(:disabled):hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
 .link-button:active {
   opacity: 0.7;
+}
+
+.link-button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 label {
@@ -1629,7 +1720,9 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: none;
+  /* Transparent, not none: Windows high-contrast mode draws it, where it drops the shadow. */
+  outline: 2px solid transparent;
+  outline-offset: 0;
   border-color: var(--link);
   box-shadow: var(--focus);
 }
@@ -1696,6 +1789,18 @@ legend {
   margin: 0 0 18px;
   border-radius: var(--radius);
   background: var(--ok-soft);
+}
+
+/* What just happened (saved, sent, or an error) fades in rather than popping;
+   opacity only, its space is there from the start. Standing notices don't. */
+.notice:not(.pending) {
+  transition: opacity 200ms var(--ease-out);
+}
+
+@starting-style {
+  .notice:not(.pending) {
+    opacity: 0;
+  }
 }
 
 .notice.error {

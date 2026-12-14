@@ -51,6 +51,16 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Escape closes the phone menu, as it would any drawer.
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
+
   return (
     <div className="app">
       {/* A form in the menu (e.g. View as a member) may come back to this same page: close it. */}
@@ -70,7 +80,8 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
         </button>
         {nav}
       </aside>
-      {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
+      {/* Always there, so it can fade out with the menu as well as in (styles.css). */}
+      <div className="scrim" data-open={menuOpen} onClick={() => setMenuOpen(false)} aria-hidden="true" />
 
       <div className="main">
         <header className="mobile-bar">

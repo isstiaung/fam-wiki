@@ -11,7 +11,13 @@ import type { PersonSummary } from '@/lib/family/load'
 export function Notice({ message, error }: { message?: string; error?: string | string[] }) {
   const text = typeof error === 'string' ? error : message
   if (!text) return null
-  return <p className={`notice${typeof error === 'string' ? ' error' : ''}`}>{text}</p>
+  const failed = typeof error === 'string'
+  // Read out on arrival too: an error at once, a confirmation politely.
+  return (
+    <p className={`notice${failed ? ' error' : ''}`} role={failed ? 'alert' : 'status'}>
+      {text}
+    </p>
+  )
 }
 
 /**

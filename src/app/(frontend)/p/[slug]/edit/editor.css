@@ -22,7 +22,7 @@
 
 /* Show focus on the whole frame rather than a ring around the text area. */
 .editor-frame .bn-editor:focus-visible {
-  box-shadow: none;
+  outline: none;
 }
 
 .editor-frame:focus-within {

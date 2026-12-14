@@ -66,13 +66,16 @@ export function FamilyTree({
       const el = container.current
       if (cancelled || !el) return
       el.innerHTML = ''
+      // d3 moves the cards, so the stylesheet's reduced-motion rule can't reach it.
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const chart = f3
         .createChart(el, data)
         .setAncestryDepth(3)
         .setProgenyDepth(2)
         .setShowSiblingsOfMain(true)
         .setDuplicateBranchToggle(true)
-        .setTransitionTime(400)
+        // Opening and closing a repeated branch: quick, and none for reduced motion.
+        .setTransitionTime(still ? 0 : 250)
         .setCardXSpacing(230)
         .setCardYSpacing(130)
       chart
@@ -84,11 +87,13 @@ export function FamilyTree({
       chart.updateMainId(mainId)
       // Fitting the whole tree on a phone makes every name unreadable; start
       // at full size on the main person and let them pan instead.
-      // (`initial` always fits, so it's off for phones.)
+      // (`initial` always fits, so it's off for phones.) No entrance either
+      // way: the chart is built afresh on every click, and its generation-by-
+      // generation fan-out took a second and a half each time.
       chart.updateTree(
         el.clientWidth < 700
           ? { initial: false, tree_position: 'main_to_middle', transition_time: 0 }
-          : { initial: true },
+          : { initial: true, transition_time: 0 },
       )
     })
     return () => {
