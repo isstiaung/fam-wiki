@@ -6,7 +6,7 @@ import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId } from '@/lib/family/load'
 import type { Gender, ParentKind, PartnershipEnd } from '@/lib/family/types'
 import { TRUSTED_IMPORT } from '@/lib/import/apply'
-import { isModerated, markLatestVersion, MERGED, MODERATED, type ModeratedSlug } from '@/lib/moderation'
+import { isModerated, LATEST_DRAFT, markLatestVersion, MERGED, MODERATED, type ModeratedSlug } from '@/lib/moderation'
 import { claimKv, defineMachine, isStale, nextState } from '@/lib/stateMachine'
 import type { LibTranslator } from '@/lib/translator'
 import type { Person, User } from '@/payload-types'
@@ -256,7 +256,8 @@ export function mergeStamp(loaded: LoadedMerge): string {
   return createHash('sha256').update(seen.join('\n')).digest('hex').slice(0, 32)
 }
 
-const draftLatest: Where[] =[{ latest: { equals: true } }, { 'version._status': { equals: 'draft' } }]
+/** Changes waiting for review: the same test as everywhere (LATEST_DRAFT in src/lib/moderation.ts). */
+const draftLatest: Where[] = LATEST_DRAFT
 
 /** What a version or a change is called in the review queue. */
 const titleOf = (version: Doc) => {

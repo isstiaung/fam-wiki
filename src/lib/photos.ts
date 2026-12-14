@@ -6,7 +6,7 @@ import { chunks } from '@/lib/chunks'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { toFuzzyDate, type PersonSummary } from '@/lib/family/load'
 import type { FuzzyDate } from '@/lib/family/types'
-import { publishDraft, saveDraft } from '@/lib/moderation'
+import { heldForReview, isPending, pendingRecordIds, publishDraft, saveDraft } from '@/lib/moderation'
 import type { Entry, Media, User } from '@/payload-types'
 
 // Tagged photos are entries of type `photo`: one picture each, the people in
@@ -157,13 +157,9 @@ export async function createPhoto(payload: Payload, user: User, mediaId: number,
   return doc.id as number
 }
 
-/** Whether a record's latest version is a draft waiting for review. */
+/** Whether a record's latest version is a draft waiting for review (see pendingRecordIds). */
 export async function hasPendingDraft(payload: Payload, collection: 'entries' | 'people', id: string | number) {
-  const { totalDocs } = await payload.countVersions({
-    collection,
-    where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }, { 'version._status': { equals: 'draft' } }] },
-  })
-  return totalDocs > 0
+  return (await pendingRecordIds(payload, collection, [id])).size > 0
 }
 
 /** Whether a record has ever been published (it may be a draft again now). */
@@ -217,7 +213,9 @@ export async function savePhoto(payload: Payload, viewer: PhotoViewer & { user: 
     occurredOn: tags.occurredOn ?? { value: null, precision: null, circa: null },
     place: tags.place || null,
   }
-  if (viewer.role === 'admin') {
+  // An admin's tags go live, unless someone else's change to the photo is waiting (heldForReview):
+  // then they join it as a draft, rather than publishing that change under the admin's name.
+  if (viewer.role === 'admin' && !(await heldForReview(payload, 'entries', doc.id, viewer.user, { ownSets: true }))) {
     return payload.update({
       collection: 'entries',
       id: doc.id,
@@ -242,7 +240,7 @@ export async function setProfilePhoto(
   personId: string,
   mediaId: number,
 ): Promise<'published' | 'pending'> {
-  if (viewer.role === 'admin' && !(await hasPendingDraft(payload, 'people', personId))) {
+  if (viewer.role === 'admin' && !(await heldForReview(payload, 'people', personId, viewer.user))) {
     await payload.update({
       collection: 'people',
       id: personId,
@@ -304,7 +302,7 @@ export function toPhotoView(entry: Entry, people: Map<string, PersonSummary>): P
       const person = people.get(String(idOf(s)))
       return person ? [{ id: person.id, name: person.displayName, slug: person.slug }] : []
     }),
-    pending: entry._status !== 'published',
+    pending: isPending(entry),
     suggestion: media.description || undefined,
   }
 }

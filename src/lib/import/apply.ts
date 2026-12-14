@@ -6,6 +6,7 @@ import { IMPORT_PREFIX } from '@/lib/changeSets'
 import { claim } from '@/lib/stateMachine'
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId } from '@/lib/family/load'
+import { pendingRecordIds } from '@/lib/moderation'
 import type { LibTranslator } from '@/lib/translator'
 import type { Import, Person, User } from '@/payload-types'
 import type { FieldChange, ImportDiff } from './diff'
@@ -248,21 +249,7 @@ async function idsForKeys(payload: Payload, source: string, keys: string[]) {
 }
 
 /** People among `ids` with a change waiting for review (anyone's, the admin's own included). */
-export async function pendingPeople(payload: Payload, ids: number[]) {
-  const pending = new Set<number>()
-  // `parent` is a relationship, bound twice.
-  for (const part of chunks(ids, MAX_IN / 2)) {
-    const { docs } = await payload.findVersions({
-      collection: 'people',
-      where: { and: [{ parent: { in: part } }, { latest: { equals: true } }, { 'version._status': { equals: 'draft' } }] },
-      pagination: false,
-      depth: 0,
-      overrideAccess: true,
-    })
-    for (const v of docs) pending.add(Number(refId(v.parent as number)))
-  }
-  return pending
-}
+export const pendingPeople = (payload: Payload, ids: number[]) => pendingRecordIds(payload, 'people', ids)
 
 /**
  * Write one batch of a checked import. `useSheet` lists, per person, the

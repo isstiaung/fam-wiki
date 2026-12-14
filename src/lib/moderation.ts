@@ -3,7 +3,8 @@ import type { CollectionSlug, Payload, Where } from 'payload'
 import { isActive } from '@/access'
 import { linkClaimedPerson } from '@/lib/accounts'
 import { MERGED, RESTORED } from '@/lib/changeSets'
-import { chunks } from '@/lib/chunks'
+import { chunks, MAX_IN } from '@/lib/chunks'
+import { defineMachine } from '@/lib/stateMachine'
 import type { LibTranslator } from '@/lib/translator'
 import type { User } from '@/payload-types'
 
@@ -13,6 +14,62 @@ export type ModeratedSlug = (typeof MODERATED)[number]
 
 export const isModerated = (slug: string): slug is ModeratedSlug =>
   (MODERATED as readonly string[]).includes(slug)
+
+/**
+ * A moderated record's review state, from its row and its latest version
+ * (Payload drafts: the row holds the live version, the versions table every
+ * save, the newest marked `latest`):
+ *
+ *   none ──submitNew──▶ draft ──publish──▶ published ──submitEdit──▶ pendingEdit
+ *     ▲──rejectNew (deleted)──┘                ▲  ▲────── publish ──────────┘ │
+ *                                              └────── rejectEdit (live copy saved again) ┘
+ *
+ * An admin's own change from the wiki's forms goes straight to published
+ * unless heldForReview. publishChangeSet is all or nothing: if one change in
+ * a set is refused, the new records it published go back to draft and the
+ * edits it published get their live version back with the edit waiting again.
+ *
+ * "Pending" means one thing everywhere: the latest version is a draft (a new
+ * record not yet published, or an edit waiting on a live one). Ask it with
+ * isPending (a document loaded with `draft: true`) or pendingRecordIds (by
+ * id, in bulk). "Held" means an admin's edit can't go live because someone
+ * else's change is waiting: heldForReview. Publishing and rejecting take the
+ * `seen` stamp of what the admin looked at and refuse if it changed since.
+ */
+export const REVIEW = defineMachine({
+  name: 'review',
+  states: ['none', 'draft', 'published', 'pendingEdit'],
+  events: {
+    submitNew: { from: ['none'], to: 'draft', by: ['member', 'admin'] },
+    submitEdit: { from: ['published', 'pendingEdit'], to: 'pendingEdit', by: ['member', 'admin'] },
+    publish: { from: ['draft', 'pendingEdit'], to: 'published', by: ['admin'] },
+    rejectNew: { from: ['draft'], to: 'none', by: ['admin'] },
+    rejectEdit: { from: ['pendingEdit'], to: 'published', by: ['admin'] },
+  },
+})
+
+/** Whether this document, loaded with `draft: true` (its latest version), is waiting for review. */
+export const isPending = (doc: { _status?: string | null }) => doc._status !== 'published'
+
+/** Versions that are a record's latest and a draft: its change waiting for review. */
+export const LATEST_DRAFT: Where[] = [{ latest: { equals: true } }, { 'version._status': { equals: 'draft' } }]
+
+/** Which of these records have a change waiting for review (their latest version is a draft). */
+export async function pendingRecordIds(payload: Payload, collection: ModeratedSlug, ids: (string | number)[]): Promise<Set<number>> {
+  const pending = new Set<number>()
+  // `parent` is a relationship, bound twice.
+  for (const part of chunks(ids, MAX_IN / 2)) {
+    const { docs } = await payload.findVersions({
+      collection,
+      where: { and: [{ parent: { in: part } }, ...LATEST_DRAFT] },
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    })
+    for (const v of docs) pending.add(Number(typeof v.parent === 'object' && v.parent ? (v.parent as { id: number }).id : v.parent))
+  }
+  return pending
+}
 
 const LABELS = {
   people: 'person',
@@ -102,17 +159,20 @@ async function waitingDraft(payload: Payload, collection: ModeratedSlug, id: str
  * version, so publishing would put that unreviewed change live along with the
  * admin's, under the admin's name. The admin's own standalone draft is the
  * exception: it's theirs, and it's what their form started from. Their draft
- * inside a change set isn't, as publishing it alone would split the set.
+ * inside a change set isn't, as publishing it alone would split the set,
+ * unless `ownSets` (a photo in the admin's own upload batch, which they
+ * publish photo by photo as they tag).
  */
 export async function heldForReview(
   payload: Payload,
   collection: ModeratedSlug,
   id: string | number | undefined,
   user: User,
+  { ownSets = false }: { ownSets?: boolean } = {},
 ): Promise<{ name: string } | undefined> {
   if (id === undefined) return undefined
   const draft = await waitingDraft(payload, collection, id)
-  if (!draft || (draft.authorId === user.id && !draft.changeSet)) return undefined
+  if (!draft || (draft.authorId === user.id && (ownSets || !draft.changeSet))) return undefined
   return { name: draft.authorId === user.id ? user.name || '' : draft.name }
 }
 
@@ -326,17 +386,7 @@ export async function publishDraft(payload: Payload, collection: ModeratedSlug, 
     depth: 0,
     overrideAccess: true,
   })) as unknown as Doc
-  if (seen) {
-    // The queue shows each change's latest version; compare against the same.
-    const { docs } = await payload.findVersions({
-      collection,
-      where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
-      limit: 1,
-      depth: 0,
-      overrideAccess: true,
-    })
-    if (String(docs[0]?.updatedAt) !== seen) throw new ChangedSinceReview()
-  }
+  await checkSeen(payload, collection, id, seen)
   await payload.update({
     collection: collection as CollectionSlug,
     id,
@@ -344,6 +394,20 @@ export async function publishDraft(payload: Payload, collection: ModeratedSlug, 
     depth: 0,
     overrideAccess: true,
   } as Parameters<Payload['update']>[0])
+}
+
+/** Refuse (ChangedSinceReview) if the change was edited after the admin looked at it (`seen`, its updatedAt then). */
+async function checkSeen(payload: Payload, collection: ModeratedSlug, id: string, seen?: string) {
+  if (!seen) return
+  // The queue shows each change's latest version; compare against the same.
+  const { docs } = await payload.findVersions({
+    collection,
+    where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  })
+  if (String(docs[0]?.updatedAt) !== seen) throw new ChangedSinceReview()
 }
 
 /** Whether this record has ever been published (it may be unpublished now). */
@@ -393,7 +457,9 @@ export async function markLatestVersion(payload: Payload, collection: ModeratedS
   })
 }
 
-export async function rejectDraft(payload: Payload, collection: ModeratedSlug, id: string) {
+export async function rejectDraft(payload: Payload, collection: ModeratedSlug, id: string, seen?: string) {
+  // Like publishing: an edit made after the admin looked isn't thrown away unseen.
+  await checkSeen(payload, collection, id, seen)
   const live = (await payload.findByID({
     collection,
     id,
@@ -461,12 +527,32 @@ export async function publishChangeSet(payload: Payload, changeSet: string, seen
   if (seen && changeSetStamp(changes) !== seen) throw new ChangedSinceReview()
   const order = (c: PendingChange) => MODERATED.indexOf(c.collection)
   const publishedNew: PendingChange[] = []
+  // Edits published by this run, with the live and draft content from before, to put both back.
+  const publishedEdits: { change: PendingChange; live: Doc; draft: Doc }[] = []
   try {
     for (const c of changes.sort((a, b) => order(a) - order(b))) {
+      const before = c.isNew
+        ? undefined
+        : {
+            live: contentOf((await payload.findByID({ collection: c.collection, id: c.id, depth: 0, overrideAccess: true })) as unknown as Doc),
+            draft: contentOf((await payload.findByID({ collection: c.collection, id: c.id, draft: true, depth: 0, overrideAccess: true })) as unknown as Doc),
+          }
       await publishDraft(payload, c.collection, c.id)
-      if (c.isNew) publishedNew.push(c)
+      if (before) publishedEdits.push({ change: c, ...before })
+      else publishedNew.push(c)
     }
   } catch (error) {
+    // Edits: the live content goes back (that version marked as a restore, so history skips it),
+    // and the edit is saved again on top as the waiting draft.
+    for (const { change: c, live, draft } of publishedEdits.reverse()) {
+      try {
+        await payload.update({ collection: c.collection, id: c.id, data: { ...live, _status: 'published' }, depth: 0, overrideAccess: true } as Parameters<Payload['update']>[0])
+        await markLatestVersion(payload, c.collection, c.id, RESTORED)
+        await payload.update({ collection: c.collection, id: c.id, data: { ...draft, _status: 'draft' }, draft: true, depth: 0, overrideAccess: true } as Parameters<Payload['update']>[0])
+      } catch (e) {
+        payload.logger.error({ err: e, change: c }, 'Could not roll back a publish')
+      }
+    }
     for (const c of publishedNew.reverse()) {
       await payload
         .update({
@@ -482,9 +568,10 @@ export async function publishChangeSet(payload: Payload, changeSet: string, seen
   return changes.length
 }
 
-/** Reject everything in a change set, links before the people they point at. */
-export async function rejectChangeSet(payload: Payload, changeSet: string) {
+/** Reject everything in a change set, links before the people they point at; refused if it changed since the admin looked (`seen`). */
+export async function rejectChangeSet(payload: Payload, changeSet: string, seen?: string) {
   const changes = (await pendingChanges(payload)).filter((c) => c.changeSet === changeSet)
+  if (seen && changeSetStamp(changes) !== seen) throw new ChangedSinceReview()
   const order = (c: PendingChange) => MODERATED.indexOf(c.collection)
   for (const c of changes.sort((a, b) => order(b) - order(a))) {
     await rejectDraft(payload, c.collection, c.id)

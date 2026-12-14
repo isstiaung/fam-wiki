@@ -7,7 +7,7 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
-import { heldForReview, pendingEditByOther } from '@/lib/moderation'
+import { heldForReview, isPending, pendingEditByOther } from '@/lib/moderation'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Avatar, HeldNotice, Notice } from '../../../components'
 import { FileInput } from '../../../FileInput'
@@ -74,7 +74,7 @@ export default async function PersonDetailsPage({ params, searchParams }: PagePr
       {held ? (
         <HeldNotice who={held.name} />
       ) : (
-        person._status !== 'published' && <p className="notice pending">{t('pendingEdit')}</p>
+        isPending(person) && <p className="notice pending">{t('pendingEdit')}</p>
       )}
 
       <div className="form-layout">
