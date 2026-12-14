@@ -1,5 +1,7 @@
 import type { CollectionSlug, Payload, Where } from 'payload'
 
+import { isActive } from '@/access'
+import { linkClaimedPerson } from '@/lib/accounts'
 import { MERGED, RESTORED } from '@/lib/changeSets'
 import { chunks } from '@/lib/chunks'
 import type { LibTranslator } from '@/lib/translator'
@@ -497,11 +499,21 @@ export interface PendingClaim {
   personName: string
 }
 
-/** Accounts saying "this is me" about someone in the tree. */
+/**
+ * Active accounts saying "this is me" about someone in the tree (CLAIM in
+ * src/lib/accounts.ts). A pending account (an access request, or someone an
+ * admin removed) can't be linked, so its claim isn't offered.
+ */
 export async function pendingClaims(payload: Payload): Promise<PendingClaim[]> {
   const users = await payload.find({
     collection: 'users',
-    where: { requestedPerson: { exists: true } },
+    where: {
+      and: [
+        { requestedPerson: { exists: true } },
+        // Not pending; an old account with no status counts as active (see isActive).
+        { or: [{ status: { not_equals: 'pending' } }, { status: { exists: false } }] },
+      ],
+    },
     pagination: false,
     depth: 1,
     overrideAccess: true,
@@ -520,23 +532,21 @@ export async function pendingClaims(payload: Payload): Promise<PendingClaim[]> {
   })
 }
 
-/** Approve or reject a claim. Approving links the account to the person. */
+/**
+ * Approve or reject a claim. Approving links the account to the person, in
+ * one conditional write (linkClaimedPerson): only an active account, only while
+ * it still claims that person, and only if no other account is them, so two
+ * approvals racing for one person link just one.
+ */
 export async function decideClaim(payload: Payload, userId: string, approve: boolean, t: LibTranslator) {
   const user = await payload.findByID({ collection: 'users', id: userId, depth: 0, overrideAccess: true })
   const requested = user.requestedPerson
   if (approve && requested) {
+    if (!isActive(user)) throw new Error(t('moderation.claimFromPending'))
+    const personId = typeof requested === 'object' ? requested.id : requested
+    if (await linkClaimedPerson(payload, userId, personId)) return
     // Two people may have claimed the same person; only one account can be them.
-    const taken = await payload.count({
-      collection: 'users',
-      where: { and: [{ person: { equals: requested } }, { id: { not_equals: userId } }] },
-      overrideAccess: true,
-    })
-    if (taken.totalDocs) throw new Error(t('moderation.accountAlreadyLinked'))
+    throw new Error(t('moderation.accountAlreadyLinked'))
   }
-  await payload.update({
-    collection: 'users',
-    id: userId,
-    data: approve && requested ? { person: requested as number, requestedPerson: null } : { requestedPerson: null },
-    overrideAccess: true,
-  })
+  await payload.update({ collection: 'users', id: userId, data: { requestedPerson: null }, overrideAccess: true })
 }

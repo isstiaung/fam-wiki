@@ -77,7 +77,8 @@
       "entry": "News / memory / photo"
     },
     "untitled": "Untitled",
-    "accountAlreadyLinked": "Another account is already linked to that person."
+    "accountAlreadyLinked": "Another account is already linked to that person.",
+    "claimFromPending": "This account is pending (an access request, or removed), so it can’t be linked to anyone. Approve the account first."
   },
   "uploads": {
     "notAccepted": "{file}: only photos, audio, video and PDFs can be added.",

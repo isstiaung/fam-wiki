@@ -2,6 +2,7 @@ import { cookies, headers } from 'next/headers.js'
 import { redirect } from 'next/navigation.js'
 import { getPayload, type Payload } from 'payload'
 
+import { isActive } from '@/access'
 import { loadKinshipOverrides, refId } from '@/lib/family/load'
 import type { KinshipOptions } from '@/lib/family/kinship'
 import { LANGUAGES, type Language } from '@/lib/family/kinship/terms'
@@ -56,7 +57,7 @@ export async function requireViewer(returnTo: string, lang?: string): Promise<Vi
   const { user } = await payload.auth({ headers: requestHeaders })
   if (!user) redirect(`/login?redirect=${encodeURIComponent(returnTo)}`)
   // Normally stopped at sign-in; this covers an account set back to pending mid-session.
-  if (user.status === 'pending') redirect('/login?error=pending')
+  if (!isActive(user)) redirect('/login?error=pending')
 
   const saved = (user.kinshipLanguage ?? 'en') as Language
   const viewer: Viewer = {

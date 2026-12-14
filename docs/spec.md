@@ -122,7 +122,7 @@ Built on **Payload drafts and versions**. Every moderated collection (people, pa
 - **Imports** (spreadsheet, Google Sheet, GEDCOM, Tell the wiki) are run by admins and go live as one change set with undo, since admins approve their own changes (§7). They skip people with a change waiting for review.
 - Authors see their own pending items in place, marked "Pending review", and on a *My submissions* page with any rejection notes.
 - **Stale article edits.** Payload keeps a single draft head per document, so a second member's draft lands on top of the first. The reviewer sees the diff against the published version. Merging isn't automatic in v1.
-- **Claims.** "This is me" is a draft change to the user's `person` link. Until it's approved, the user can browse and submit, with submissions attributed to the account name.
+- **Claims.** "This is me" is a draft change to the user's `person` link. Until it's approved, the user can browse and submit, with submissions attributed to the account name. Only active accounts' claims are offered for review (a pending account, an access request or someone removed, can't be linked), and approving is one conditional write that links the account only if no other account is that person, so two approvals at once can't link one person twice (`CLAIM`, and the account states `ACCOUNT`, in `src/lib/accounts.ts`; every "is this account allowed in" check is `isActive` in `src/access`).
 
 ---
 

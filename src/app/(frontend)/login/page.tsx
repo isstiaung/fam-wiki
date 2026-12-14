@@ -7,6 +7,7 @@ import { getTranslations } from 'next-intl/server'
 import { getPayload } from 'payload'
 import React from 'react'
 
+import { isActive } from '@/access'
 import { googleEnabled } from '@/auth/google'
 import { safeReturnTo } from '@/auth/returnTo'
 import config from '@/payload.config'
@@ -37,7 +38,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
 
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await headers() })
-  if (user && user.status !== 'pending') redirect(returnTo)
+  if (isActive(user)) redirect(returnTo)
 
   const google = googleEnabled()
   const passwordAllowed = passwordLoginAllowed()
