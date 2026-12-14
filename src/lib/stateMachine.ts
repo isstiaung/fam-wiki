@@ -156,7 +156,16 @@ export async function claimKv<S extends string, E extends string>(
   machine: Machine<S, E>,
   event: E,
   key: string,
-  { from, patch = {} }: { from?: readonly S[]; patch?: Record<string, unknown> } = {},
+  {
+    from,
+    patch = {},
+    match = {},
+  }: {
+    from?: readonly S[]
+    patch?: Record<string, unknown>
+    /** Other JSON paths that must still hold these values (`$.undoing.at`…): nothing changed them since. */
+    match?: Record<string, string | null>
+  } = {},
 ): Promise<boolean> {
   const t = machine.events[event]
   const allowed = (from ?? t.from).filter((s) => t.from.includes(s))
@@ -167,7 +176,14 @@ export async function claimKv<S extends string, E extends string>(
       where ${sql.identifier('key')} = ${key} and json_extract(${sql.identifier('data')}, '$.status') in (${sql.join(
         allowed.map((s) => sql`${s}`),
         sql`, `,
-      )}) returning ${sql.identifier('id')}`,
+      )})${sql.join(
+        Object.entries(match).map(([path, value]) =>
+          value === null
+            ? sql` and json_extract(${sql.identifier('data')}, ${path}) is null`
+            : sql` and json_extract(${sql.identifier('data')}, ${path}) = ${value}`,
+        ),
+        sql``,
+      )} returning ${sql.identifier('id')}`,
   )
   return rows.length > 0
 }

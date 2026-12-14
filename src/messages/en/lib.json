@@ -65,7 +65,8 @@
     "fixFirst": "Fix the problems listed first.",
     "articleHeading": "From the page for {name}",
     "alreadyUndone": "This merge has already been undone.",
-    "keptGone": "{name} has been deleted since, so this merge can’t be undone."
+    "keptGone": "{name} has been deleted since, so this merge can’t be undone.",
+    "busy": "This merge is being undone (or still being made) in another tab. Reload to see where it stands."
   },
   "moderation": {
     "collection": {
