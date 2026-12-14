@@ -41,8 +41,21 @@
   transition: transform 0.2s ease;
 }
 
-.photo-grid button:hover img {
-  transform: scale(1.03);
+@media (hover: hover) and (pointer: fine) {
+  .photo-grid button:hover img {
+    transform: scale(1.03);
+  }
+}
+
+.photo-grid button:active img {
+  opacity: 0.85;
+}
+
+/* A thumbnail is a button that opens the photo: no save-image callout on a
+   long press (the photo itself, in the lightbox, still has one). */
+.photo-grid img,
+.tagger-strip img {
+  -webkit-touch-callout: none;
 }
 
 .photo-grid button:focus-visible {
@@ -111,6 +124,31 @@
   font-size: 0.9rem;
 }
 
+/* viewport-fit=cover (layout.tsx) lets the lightbox run under a phone's notch
+   and home indicator; keep its buttons and captions clear of them. */
+.yarl__portal .yarl__toolbar {
+  padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 8px 8px;
+}
+
+.yarl__portal .yarl__navigation_prev {
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+}
+
+.yarl__portal .yarl__navigation_next {
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+.yarl__portal .yarl__slide_title_container {
+  padding-top: max(16px, env(safe-area-inset-top, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+}
+
+.yarl__portal .yarl__slide_description_container {
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+}
+
 @media (max-width: 640px) {
   .lightbox-button-text {
     position: absolute;
@@ -132,6 +170,7 @@
   display: block;
   max-width: 100%;
   max-height: 75vh;
+  max-height: 75svh;
   width: auto;
   height: auto;
   border-radius: var(--radius);
@@ -372,9 +411,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   max-height: calc(100vh - 140px);
+  max-height: calc(100svh - 140px);
   margin: 0;
   padding: 2px;
   overflow-y: auto;
+  /* Scrolling to the end of the strip doesn't scroll the page behind it. */
+  overscroll-behavior: contain;
   list-style: none;
   position: sticky;
   top: 16px;
@@ -391,6 +433,10 @@
   overflow: hidden;
   background: var(--wash-strong);
   cursor: pointer;
+}
+
+.tagger-strip button:active img {
+  opacity: 0.85;
 }
 
 .tagger-strip button[aria-current='true'] {
@@ -436,6 +482,7 @@
   width: 100%;
   height: auto;
   max-height: calc(100vh - 180px);
+  max-height: calc(100svh - 180px);
   object-fit: contain;
   border-radius: var(--radius);
   background-color: var(--wash-strong);
@@ -528,6 +575,7 @@
 
   .tagger-stage img {
     max-height: 55vh;
+    max-height: 55svh;
   }
 }
 
@@ -558,5 +606,6 @@
 
   .tagger-stage img {
     max-height: 45vh;
+    max-height: 45svh;
   }
 }

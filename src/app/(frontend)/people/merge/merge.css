@@ -167,7 +167,13 @@
   min-width: 0;
 }
 
-.merge-option:hover {
+@media (hover: hover) and (pointer: fine) {
+  .merge-option:hover {
+    background: var(--wash);
+  }
+}
+
+.merge-option:active {
   background: var(--wash);
 }
 

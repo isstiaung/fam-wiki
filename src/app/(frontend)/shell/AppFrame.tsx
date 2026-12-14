@@ -140,7 +140,16 @@ function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
       overlayClassName="palette-overlay"
       contentClassName="palette"
     >
-      <Command.Input value={query} onValueChange={setQuery} placeholder={t('quickSearchPlaceholder')} />
+      {/* Names: no autocorrect or capitals from a phone keyboard; return opens the highlighted one. */}
+      <Command.Input
+        value={query}
+        onValueChange={setQuery}
+        placeholder={t('quickSearchPlaceholder')}
+        enterKeyHint="go"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+      />
       {/* Full height while the names load, so the list doesn't jump open when they arrive. */}
       <Command.List data-loading={people ? undefined : ''}>
         {people && <Command.Empty>{t('noOneByThatName')}</Command.Empty>}

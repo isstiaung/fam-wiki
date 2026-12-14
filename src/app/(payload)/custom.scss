@@ -86,8 +86,11 @@
     border-bottom: 0;
   }
 
-  tr:hover td {
-    background: var(--theme-elevation-50);
+  /* Only with a mouse: on a phone the tapped row stayed highlighted. */
+  @media (hover: hover) and (pointer: fine) {
+    tr:hover td {
+      background: var(--theme-elevation-50);
+    }
   }
 }
 

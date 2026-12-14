@@ -83,9 +83,15 @@
   font-size: 0.88rem;
 }
 
-.gap-kinds a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .gap-kinds a:hover {
+    background: var(--wash);
+    text-decoration: none;
+  }
+}
+
+.gap-kinds a:active {
   background: var(--wash);
-  text-decoration: none;
 }
 
 .gap-kinds a[aria-current='page'] {

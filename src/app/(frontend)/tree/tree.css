@@ -18,8 +18,18 @@
   text-align: left;
 }
 
-.f3.family-tree div.card:hover .card-inner.tree-card {
-  box-shadow: inset 0 0 0 1px #c9cfd7, 0 6px 16px rgba(28, 32, 36, 0.1);
+@media (hover: hover) and (pointer: fine) {
+  .f3.family-tree div.card:hover .card-inner.tree-card {
+    box-shadow: inset 0 0 0 1px #c9cfd7, 0 6px 16px rgba(28, 32, 36, 0.1);
+  }
+}
+
+/* family-chart lifts a hovered card 2px; on a touch screen that stuck to the
+   last card tapped. Only a mouse gets it. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .f3.family-tree div.card:hover > div {
+    transform: none;
+  }
 }
 
 .f3.family-tree div.card.card-main .card-inner.tree-card {

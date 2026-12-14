@@ -91,7 +91,7 @@ export function PersonFields({ person, full = false }: { person?: Partial<Person
           <label>
             <Optional>{t('birthOrder')}</Optional>
             <span className="hint">{t('birthOrderHint')}</span>
-            <input name="birthOrder" type="number" min={1} defaultValue={person?.birthOrder ?? ''} />
+            <input name="birthOrder" type="number" inputMode="numeric" min={1} defaultValue={person?.birthOrder ?? ''} />
           </label>
         </div>
       </section>

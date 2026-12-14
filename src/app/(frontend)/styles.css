@@ -148,6 +148,11 @@
   --radius: 8px;
   --radius-large: 12px;
   --focus: 0 0 0 3px rgba(39, 86, 197, 0.28);
+  /* The page's side margins; never less than a landscape phone's notch
+     (viewport-fit=cover in layout.tsx lets the page run under it). */
+  --gutter: clamp(16px, 4vw, 52px);
+  --gutter-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  --gutter-right: max(var(--gutter), env(safe-area-inset-right, 0px));
 
   color-scheme: light;
 }
@@ -160,6 +165,11 @@ html {
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* No grey flash over whatever is tapped: controls have their own :active state. */
+  -webkit-tap-highlight-color: transparent;
+  /* No font inflation when a phone turns to landscape. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -176,10 +186,45 @@ a {
   text-decoration: none;
 }
 
-a:hover {
+/* Hover styles are for a mouse: on a touch screen the first tap leaves :hover
+   stuck on until the next tap elsewhere. Touch gets :active (pressed) instead. */
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Lowest specificity, so links styled as buttons, tabs or rows keep their own colours. */
+a:where(:active) {
   color: var(--link-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+}
+
+/* Tapped controls act at once (no wait to see if it's a double-tap zoom), and a
+   long press doesn't select their label. Text people read stays selectable. */
+a,
+button,
+summary,
+label,
+select,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+button,
+summary,
+[role='button'],
+.button,
+.nav a,
+.tabs a,
+.languages a,
+.categories a,
+.gap-kinds a {
+  -webkit-user-select: none;
+  user-select: none;
+  /* Nor pop the link preview: these are controls, not links to keep. */
+  -webkit-touch-callout: none;
 }
 
 /* A [[link]] to someone who isn't in the tree yet: a wiki red link. */
@@ -228,6 +273,8 @@ p {
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
   min-height: 100vh;
+  /* The visible height: 100vh on a phone is the height with the browser's bars hidden. */
+  min-height: 100dvh;
   /* Carry the sidebar's wash and rule down the full page height. */
   background: linear-gradient(
     to right,
@@ -241,7 +288,10 @@ p {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
+  /* Scrolling to the end of the menu doesn't carry on into the page behind. */
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -261,7 +311,8 @@ p {
   font-weight: 600;
 }
 
-.brand:hover {
+.brand:hover,
+.brand:active {
   color: var(--ink);
   text-decoration: none;
 }
@@ -288,8 +339,15 @@ p {
   cursor: pointer;
 }
 
-.search-launch:hover {
+@media (hover: hover) and (pointer: fine) {
+  .search-launch:hover {
+    border-color: #c9ced6;
+  }
+}
+
+.search-launch:active {
   border-color: #c9ced6;
+  background: var(--wash);
 }
 
 .search-launch kbd {
@@ -300,6 +358,13 @@ p {
   border: 1px solid var(--rule);
   border-radius: 5px;
   padding: 0 5px;
+}
+
+/* A keyboard shortcut means nothing on a phone. */
+@media (hover: none) and (pointer: coarse) {
+  .search-launch kbd {
+    display: none;
+  }
 }
 
 .nav {
@@ -330,10 +395,17 @@ p {
   text-align: left;
 }
 
-.nav a:hover,
-.nav button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover,
+  .nav button:hover {
+    background: var(--wash-strong);
+    text-decoration: none;
+  }
+}
+
+.nav a:active,
+.nav button:active {
   background: var(--wash-strong);
-  text-decoration: none;
 }
 
 .nav a[aria-current='page'] {
@@ -378,6 +450,10 @@ p {
   color: var(--muted);
 }
 
+.languages a:active {
+  background: var(--wash-strong);
+}
+
 .languages a[aria-current='true'] {
   background: var(--paper);
   color: var(--ink);
@@ -386,7 +462,7 @@ p {
 
 .main {
   min-width: 0;
-  padding: 28px clamp(16px, 4vw, 52px) 96px;
+  padding: 28px var(--gutter-right) 96px var(--gutter-left);
 }
 
 .page {
@@ -405,8 +481,8 @@ p {
   display: flex;
   align-items: center;
   gap: 12px 14px;
-  margin: -28px calc(-1 * clamp(16px, 4vw, 52px)) 24px;
-  padding: 10px clamp(16px, 4vw, 52px);
+  margin: -28px calc(-1 * var(--gutter-right)) 24px calc(-1 * var(--gutter-left));
+  padding: 10px var(--gutter-right) 10px var(--gutter-left);
   background: var(--ink);
   color: #fff;
   font-size: 0.92rem;
@@ -443,7 +519,14 @@ p {
   white-space: nowrap;
 }
 
-.viewing-as .button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .viewing-as .button:hover {
+    background: var(--marker-soft);
+    color: var(--ink);
+  }
+}
+
+.viewing-as .button:active {
   background: var(--marker-soft);
   color: var(--ink);
 }
@@ -462,6 +545,9 @@ p {
     position: fixed;
     inset: 0 auto 0 0;
     width: min(300px, 86vw);
+    /* Clear of the notch, the status bar and the home indicator. */
+    padding: max(20px, env(safe-area-inset-top, 0px)) 14px max(20px, env(safe-area-inset-bottom, 0px))
+      max(14px, env(safe-area-inset-left, 0px));
     z-index: 40;
     transform: translateX(-102%);
     transition: transform 0.2s ease;
@@ -477,6 +563,8 @@ p {
     inset: 0;
     z-index: 30;
     background: rgba(28, 32, 36, 0.3);
+    /* A swipe on the shade doesn't scroll the page behind the open menu. */
+    touch-action: none;
   }
 
   .mobile-bar {
@@ -486,8 +574,9 @@ p {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: -28px -16px 20px;
-    padding: 10px 12px;
+    margin: -28px calc(-1 * var(--gutter-right)) 20px calc(-1 * var(--gutter-left));
+    padding: calc(10px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 10px
+      max(12px, env(safe-area-inset-left, 0px));
     background: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--rule);
@@ -499,7 +588,7 @@ p {
 
   /* Right under the sticky phone bar, and the button on its own line. */
   .viewing-as {
-    top: 61px;
+    top: calc(61px + env(safe-area-inset-top, 0px));
     flex-wrap: wrap;
     margin-top: -20px;
   }
@@ -530,8 +619,14 @@ p {
   cursor: pointer;
 }
 
-.icon-button:hover {
-  background: var(--wash);
+@media (hover: hover) and (pointer: fine) {
+  .icon-button:hover {
+    background: var(--wash);
+  }
+}
+
+.icon-button:active {
+  background: var(--wash-strong);
 }
 
 /* ---------- Type & prose ---------- */
@@ -737,6 +832,8 @@ p {
   margin: 22px 0 28px;
   border-bottom: 1px solid var(--rule);
   overflow-x: auto;
+  /* Swiping to the last tab doesn't turn into the browser's back gesture. */
+  overscroll-behavior-x: contain;
 }
 
 .tabs a {
@@ -751,9 +848,15 @@ p {
   font-size: 0.95rem;
 }
 
-.tabs a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .tabs a:hover {
+    color: var(--ink);
+    text-decoration: none;
+  }
+}
+
+.tabs a:active {
   color: var(--ink);
-  text-decoration: none;
 }
 
 .tabs a[aria-current='page'] {
@@ -861,9 +964,15 @@ p {
   font-size: 0.9rem;
 }
 
-.infobox-photo.empty a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .infobox-photo.empty a:hover {
+    color: var(--link);
+    text-decoration: none;
+  }
+}
+
+.infobox-photo.empty a:active {
   color: var(--link);
-  text-decoration: none;
 }
 
 .infobox-photo img {
@@ -933,11 +1042,21 @@ p {
   align-self: flex-start;
 }
 
-.relatives li a:hover {
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  .relatives li a:hover {
+    text-decoration: none;
+  }
+
+  .relatives li a:hover .relative-name {
+    color: var(--link);
+  }
 }
 
-.relatives li a:hover .relative-name {
+.relatives li a:active {
+  background: var(--wash);
+}
+
+.relatives li a:active .relative-name {
   color: var(--link);
 }
 
@@ -1131,6 +1250,11 @@ p {
   list-style: none;
 }
 
+.transcript summary:active,
+.reply summary:active {
+  color: var(--link-hover);
+}
+
 .comment-form {
   display: flex;
   gap: 8px;
@@ -1160,9 +1284,15 @@ p {
   color: var(--ink);
 }
 
-.categories a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .categories a:hover {
+    background: var(--wash-strong);
+    text-decoration: none;
+  }
+}
+
+.categories a:active {
   background: var(--wash-strong);
-  text-decoration: none;
 }
 
 .empty {
@@ -1189,8 +1319,14 @@ p {
   color: var(--ink);
 }
 
-.people li a:hover {
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  .people li a:hover {
+    text-decoration: none;
+    background: var(--wash);
+  }
+}
+
+.people li a:active {
   background: var(--wash);
 }
 
@@ -1391,10 +1527,17 @@ button.button {
   text-decoration: none;
 }
 
-.button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .button:hover {
+    background: var(--link-hover);
+    color: #fff;
+    text-decoration: none;
+  }
+}
+
+.button:active {
   background: var(--link-hover);
   color: #fff;
-  text-decoration: none;
 }
 
 .button.secondary {
@@ -1403,8 +1546,15 @@ button.button {
   border-color: var(--rule);
 }
 
-.button.secondary:hover {
-  background: var(--wash);
+@media (hover: hover) and (pointer: fine) {
+  .button.secondary:hover {
+    background: var(--wash);
+    color: var(--ink);
+  }
+}
+
+.button.secondary:active {
+  background: var(--wash-strong);
   color: var(--ink);
 }
 
@@ -1436,6 +1586,10 @@ button.button {
   color: var(--link);
   font: inherit;
   cursor: pointer;
+}
+
+.link-button:active {
+  opacity: 0.7;
 }
 
 label {
@@ -1587,12 +1741,14 @@ legend {
   inset: 0;
   z-index: 60;
   background: rgba(28, 32, 36, 0.32);
+  /* A swipe on the shade doesn't scroll the page behind. */
+  touch-action: none;
 }
 
 .palette {
   position: fixed;
   z-index: 61;
-  top: 12vh;
+  top: max(12svh, calc(12px + env(safe-area-inset-top, 0px)));
   left: 50%;
   width: min(620px, calc(100vw - 24px));
   transform: translateX(-50%);
@@ -1614,13 +1770,18 @@ legend {
 
 .palette [cmdk-list] {
   max-height: min(420px, 60vh);
+  /* The visible height, so on Android the list ends above the keyboard (interactive-widget in layout.tsx). */
+  max-height: min(420px, 60dvh);
   overflow-y: auto;
+  /* Scrolling to the end of the list doesn't scroll the page behind. */
+  overscroll-behavior: contain;
   padding: 6px;
 }
 
 /* While the names load, the list is as tall as it will be (most families fill it). */
 .palette [cmdk-list][data-loading] {
   min-height: min(420px, 60vh);
+  min-height: min(420px, 60dvh);
 }
 
 .palette [cmdk-loading] {
@@ -1643,6 +1804,7 @@ legend {
   cursor: pointer;
 }
 
+.palette [cmdk-item]:active,
 .palette [cmdk-item][data-selected='true'] {
   background: var(--wash-strong);
 }
@@ -1682,12 +1844,22 @@ legend {
 
   width: 100%;
   height: 72vh;
+  /* Of the smallest visible height (browser bars showing), so it fits on a
+     phone without resizing as the bars come and go. */
+  height: 72svh;
   min-height: 440px;
   border: 1px solid var(--rule);
   border-radius: var(--radius-large);
   overflow: hidden;
   background: var(--background-color);
   font-family: var(--font-sans);
+  /* Dragging and pinching here move the tree (d3-zoom), never the page, so
+     say so up front: the browser doesn't wait on the script to decide. */
+  touch-action: none;
+  /* Dragging across a card doesn't select its name. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .family-tree .card-inner {

@@ -79,6 +79,10 @@ export function PeoplePicker({
           }}
           placeholder={t('searchPlaceholder')}
           aria-label={t('search', { legend })}
+          // Names: a phone keyboard shouldn't "correct" or capitalise them.
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
         />
       </div>
 

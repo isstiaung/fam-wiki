@@ -7,6 +7,7 @@ import {
   Noto_Sans_Telugu,
   Noto_Serif,
 } from 'next/font/google'
+import type { Viewport } from 'next'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale } from 'next-intl/server'
 import React from 'react'
@@ -62,6 +63,22 @@ const malayalam = Noto_Sans_Malayalam({
 export const metadata = {
   description: 'Our family, together in one place.',
   title: { default: 'Family Wiki', template: '%s · Family Wiki' },
+  // The home-screen icon on iPhones and iPads.
+  icons: { apple: '/icon-192.png' },
+}
+
+// On phones: draw edge to edge under the notch and home indicator (the shell
+// pads itself clear of them with env(safe-area-inset-*)); on Android the
+// keyboard shrinks the page instead of covering it; the browser bar and status
+// bar take the colour of the page's top (white; the wiki has no dark mode).
+// Zooming stays on.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
+  themeColor: '#ffffff',
+  colorScheme: 'light',
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

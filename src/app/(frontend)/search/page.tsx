@@ -30,6 +30,10 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
       <form action="/search" className="search-form" role="search">
         <input
           name="q"
+          type="search"
+          // The phone keyboard's return key says Search; names aren't "corrected".
+          enterKeyHint="search"
+          autoCorrect="off"
           defaultValue={q}
           placeholder={t('placeholder')}
           aria-label={t('label')}
