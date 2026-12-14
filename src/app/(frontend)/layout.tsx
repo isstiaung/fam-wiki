@@ -11,6 +11,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { getLocale } from 'next-intl/server'
 import React from 'react'
 
+import { DevDataSwitch } from '@/components/dev/DevDataSwitch'
 import './styles.css'
 
 // One family across every script the family writes in, so Tamil, Telugu,
@@ -42,6 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         {/* Hands the interface strings to client components. */}
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <DevDataSwitch />
       </body>
     </html>
   )

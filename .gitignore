@@ -54,3 +54,6 @@ node_modules/
 .wrangler
 # Claude Code agent worktrees
 /.claude/worktrees/
+
+# Extra dev servers on other datasets (NEXT_DIST_DIR, see DEV_DATA_SWITCH)
+/.next-*/

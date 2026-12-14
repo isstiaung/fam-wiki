@@ -37,5 +37,12 @@
   "noOneByThatName": "No one by that name.",
   "searchEverything": "Search stories and files for “{query}”",
   "people": "People",
-  "siteName": "Family Wiki"
+  "siteName": "Family Wiki",
+  "devData": {
+    "label": "Dataset (development only)",
+    "demo": "Demo",
+    "worst": "Worst case",
+    "empty": "Empty",
+    "many": "1,000 people"
+  }
 }

@@ -5,6 +5,9 @@ import createNextIntlPlugin from 'next-intl/plugin'
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 
 const nextConfig: NextConfig = {
+  // One `next dev` per folder: a second dev server on another dataset (see
+  // DEV_DATA_SWITCH) needs its own, e.g. NEXT_DIST_DIR=.next-worst.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   // Keep the dev-only Next.js badge clear of the sidebar's Sign out button.
   devIndicators: { position: 'bottom-right' },
   experimental: {
