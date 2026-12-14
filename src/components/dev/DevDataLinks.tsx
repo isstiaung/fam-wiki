@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname, useSearchParams } from 'next/navigation.js'
 import React from 'react'
 
 const track: React.CSSProperties = {
@@ -42,12 +43,16 @@ export function DevDataLinks({
   options: { port: string; label: string }[]
   current: string
 }) {
+  // In the link itself too, so it works before the page has hydrated (a big page takes a while).
+  const pathname = usePathname()
+  const search = useSearchParams().toString()
+  const path = `${pathname}${search ? `?${search}` : ''}`
   return (
     <nav aria-label={label} style={track} data-dev-data-switch="">
       {options.map((o) => (
         <a
           key={o.port}
-          href={`http://localhost:${o.port}/`}
+          href={`http://localhost:${o.port}${path}`}
           aria-current={o.port === current ? 'true' : undefined}
           style={segment(o.port === current)}
           onClick={(e) => {

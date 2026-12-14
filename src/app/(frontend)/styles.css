@@ -1496,7 +1496,8 @@ legend {
 }
 
 .palette [cmdk-item] > .item-meta {
-  flex: 0 1 auto;
+  /* Its own width up to 45%; the name and nicknames give way first. */
+  flex: 0 0 auto;
   max-width: 45%;
   margin-left: auto;
   /* Wrap between words only: a one-word term (భార్య) stays whole. */

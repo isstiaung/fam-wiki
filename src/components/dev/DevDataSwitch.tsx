@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server'
-import React from 'react'
+import React, { Suspense } from 'react'
 
 import { DevDataLinks } from './DevDataLinks'
 
@@ -20,5 +20,9 @@ export async function DevDataSwitch() {
     .slice(0, DATASETS.length)
     .map((port, i) => ({ port, label: t(DATASETS[i]) }))
     .filter((o) => /^\d+$/.test(o.port))
-  return <DevDataLinks label={t('label')} options={options} current={process.env.PORT ?? '3000'} />
+  return (
+    <Suspense fallback={null}>
+      <DevDataLinks label={t('label')} options={options} current={process.env.PORT ?? '3000'} />
+    </Suspense>
+  )
 }
