@@ -139,11 +139,12 @@
     "accountsCreated": "Accounts created (they sign in with Google; check each one should have access):",
     "account": "{email} ({role})",
     "warnings": "Worth checking:",
-    "unfinished": "A restore started on {when} didn’t finish (the tab was closed, or the connection dropped), so this site holds part of a backup. Clear it to restore again.",
+    "unfinished": "A restore started on {when} stopped part-way (the tab was closed, the connection dropped or the script was killed), so this site holds part of a backup. Clear it to restore again: that removes only what the restore added.",
+    "runningElsewhere": "A restore started on {started} is still running in another tab or on the command line (its last step was at {last}). Wait for it to finish, then reload this page. If that tab was closed, this page offers to clear what it added once it has been quiet for 5 minutes.",
     "clear": "Clear the unfinished restore",
     "clearing": "Clearing…",
-    "clearConfirm": "This deletes every person, post, article, comment and file on the site (accounts stay). Go ahead?",
-    "cleared": "Cleared. The site is empty again; you can restore a backup now.",
+    "clearConfirm": "This deletes the people, posts, articles, comments and files that the unfinished restore added (accounts, and anything added since, stay). Go ahead?",
+    "cleared": "Cleared what the unfinished restore had added (accounts, and anything added since, were kept). Once the site has no content, you can restore a backup.",
     "clearFailed": "Couldn’t clear everything: {error}. Try again."
   }
 }

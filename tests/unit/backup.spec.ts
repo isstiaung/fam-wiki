@@ -287,7 +287,7 @@ function memorySite({ failOn, partial }: { failOn?: BackupSlug; partial?: boolea
     return state
   }
   const transport: RestoreTransport = {
-    start: async () => ({ ids: {}, createdUsers: [], fallbackUser: insert('users', { email: 'admin' }), warnings: [] }),
+    start: async () => ({ restoreId: 'r', ids: {}, createdUsers: [], fallbackUser: insert('users', { email: 'admin' }), warnings: [] }),
     users: async (users, state) => ({ state: restoreItems('users', users, state), created: [] }),
     media: async (doc, _file, _archive, state) => restoreItems('media', [doc], state),
     records: async (slug, items, state) => {
@@ -320,12 +320,17 @@ function memorySite({ failOn, partial }: { failOn?: BackupSlug; partial?: boolea
       }
       return { state, done: true }
     },
+    complete: async (state) => {
+      completed++
+      return state
+    },
     end: async () => {
       ended++
     },
   }
   let ended = 0
-  return { tables, transport, ended: () => ended }
+  let completed = 0
+  return { tables, transport, ended: () => ended, completed: () => completed }
 }
 
 const docs = {
@@ -368,9 +373,9 @@ const archive = {
 
 describe('runRestore', () => {
   it('recreates every record with its relationships pointing at the new ids', async () => {
-    const { tables, transport, ended } = memorySite()
+    const { tables, transport, ended, completed } = memorySite()
     const summary = await runRestore(archive, transport, t)
-    expect(ended()).toBe(1)
+    expect([completed(), ended()]).toEqual([1, 1])
     expect(summary.counts).toMatchObject({ users: 1, media: 1, people: 3, 'parent-links': 1, comments: 2 })
 
     const name = (id: unknown) => tables.people!.get(id as number)?.givenName
@@ -401,10 +406,27 @@ describe('runRestore', () => {
   })
 
   it('removes everything it added when a step fails', async () => {
-    const { tables, transport, ended } = memorySite({ failOn: 'comments' })
+    const { tables, transport, ended, completed } = memorySite({ failOn: 'comments' })
     await expect(runRestore(archive, transport, t)).rejects.toThrow('boom')
     for (const slug of ['media', 'people', 'parent-links', 'entries'] as BackupSlug[]) expect(tables[slug]?.size ?? 0).toBe(0)
-    expect(ended()).toBe(1)
+    expect([completed(), ended()]).toEqual([0, 1])
+  })
+
+  it('undoes the restore if it can’t be marked finished, and only warns if its note can’t be removed', async () => {
+    const failing = memorySite()
+    failing.transport.complete = async () => {
+      throw new Error('R2 down')
+    }
+    await expect(runRestore(archive, failing.transport, t)).rejects.toThrow('R2 down')
+    expect(failing.tables.people?.size ?? 0).toBe(0)
+
+    const leftover = memorySite()
+    leftover.transport.end = async () => {
+      throw new Error('R2 down')
+    }
+    const summary = await runRestore(archive, leftover.transport, t)
+    expect(summary.warnings).toContain(t('backup.markerLeft'))
+    expect(leftover.tables.people?.size).toBe(3)
   })
 
   it('also removes what a step created before it failed', async () => {

@@ -92,13 +92,13 @@ A backup is one zip: every record as JSON (accounts without passwords or session
 
 **Keep the zip private.** It holds everything, including changes waiting for review and rejected ones, hidden comments, the text of Tell the wiki notes, voice note transcripts, every account's email and private uploads not yet in any post.
 
-- **From the admin panel**: Admin → Backup & restore. The download is made in one request to the server, which can fail for a big library (thousands of photos, or many gigabytes of video): use the command line then. Restoring from there sends the zip in small batches from your browser; keep the tab open. If the tab closes mid-restore, the page offers to clear the partial restore next time.
+- **From the admin panel**: Admin → Backup & restore. The download is made in one request to the server, which can fail for a big library (thousands of photos, or many gigabytes of video): use the command line then. Restoring from there sends the zip in small batches from your browser; keep the tab open. While a restore runs (in a tab or on the command line) the page says so and refuses a second one; if it stops part-way (the tab closed, the script was killed), after 5 quiet minutes the page offers to clear what it added.
 - **From the command line** (better for big backups; zips over 4 GB are fine):
 
   ```bash
   pnpm payload run scripts/backup.ts [family.zip]    # back up the local site
   pnpm payload run scripts/restore.ts family.zip     # restore into the local site (must be empty)
-  pnpm payload run scripts/restore.ts clear          # remove what a restore that stopped part-way left
+  pnpm payload run scripts/restore.ts clear          # remove what a restore that stopped part-way added
   ```
 
   Both use whatever site the config points at: the local `.wrangler/state` by default, another local folder with `LOCAL_STATE_PATH=/some/folder`, or the live D1 and R2 with `NODE_ENV=production` (needs `wrangler login`). For a restore, `RESTORE_AS=<email>` names the admin who is credited with posts whose author's account isn't restored (created if missing, and made an active admin if it isn't one; defaults to `BOOTSTRAP_ADMIN_EMAIL`), and `RESTORE_ACCOUNTS=yes` also creates the backup's accounts with the role and status they had (no passwords: they sign in with Google). The dev seed's `@family.local` accounts are never created by a restore; their posts are credited to `RESTORE_AS`.
@@ -128,7 +128,7 @@ A backup is one zip: every record as JSON (accounts without passwords or session
    NODE_ENV=production RESTORE_AS=you@gmail.com pnpm payload run scripts/restore.ts family.zip
    ```
 
-   Add `RESTORE_ACCOUNTS=yes` to bring the accounts across too (relatives you had invited locally). It prints what it restored and anything worth checking. Every record is a request to Cloudflare, so a big family takes a while; if it fails, it removes what it added and you can run it again. If it was killed (or the computer slept) before it could, run it with `clear` instead of the zip first: that empties the site again, keeping accounts.
+   Add `RESTORE_ACCOUNTS=yes` to bring the accounts across too (relatives you had invited locally). It prints what it restored and anything worth checking. Every record is a request to Cloudflare, so a big family takes a while; if it fails, it removes what it added and you can run it again. If it was killed (or the computer slept) before it could, run it with `clear` instead of the zip first (after 5 minutes, so it's sure the restore stopped): that removes what the restore added, keeping accounts.
 
 5. **Sign in** on the live site with Google as `RESTORE_AS`. Pending changes are in the review queue as before; check the people and a few photos, then invite the family.
 

@@ -262,7 +262,11 @@
     "fileMissing": "The file {file} isn’t in the backup (it was missing when the backup was made), so it wasn’t restored.",
     "undoFailed": "Couldn’t remove everything: {errors}",
     "nothingToClear": "There’s no unfinished restore to clear.",
-    "markerLeft": "Everything was restored, but the site still has its note that a restore is under way, so the Backup page will offer to clear an unfinished restore. Don’t: that would delete what was just restored.",
+    "alreadyRunning": "Another restore is already running (started {minutes, plural, one {# minute} other {# minutes}} ago), in another tab or on the command line. Wait for it to finish.",
+    "stillRunning": "That restore is still running (its last step was {minutes, plural, one {# minute} other {# minutes}} ago), in another tab or on the command line, so there’s nothing to clear. If it really has stopped, this is offered after 5 quiet minutes.",
+    "restoreFinished": "That restore finished, so what it added is this site’s content now and wasn’t cleared. Only its leftover note was removed.",
+    "restoreReplaced": "This restore was stopped or cleared from another tab or the command line, so it can’t go on.",
+    "markerLeft": "Everything was restored, but its note that a restore is under way couldn’t be removed. It’s marked finished, so nothing will offer to clear what was restored; the next restore replaces it.",
     "onlyAdmins": "Only admins can back up or restore the site.",
     "badRequest": "That request wasn’t understood."
   },
