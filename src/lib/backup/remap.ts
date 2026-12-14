@@ -1,3 +1,5 @@
+import { parsePhotoBatch, photoBatch } from '@/lib/changeSets'
+
 import { REFS, RESTORE_ORDER, type BackupSlug } from './format'
 
 /** Old id → new id, per collection, for everything restored so far. */
@@ -89,12 +91,14 @@ export function remapRecord(slug: BackupSlug, source: Record<string, unknown>, i
     data.body = { ...source.body, root: { ...source.body.root, children: remapNodes(source.body.root.children ?? [], ids, drop) } }
   }
 
-  // A photo upload batch is named after its uploader (photos-<userId>-<batch>, see photoChangeSet),
-  // and the tagging page only opens a member's own batches: follow the account to its new id.
-  const batch = typeof data.changeSet === 'string' ? /^photos-([^-]+)-(.+)$/.exec(data.changeSet) : null
-  if (batch) {
-    const user = mapped(ids, 'users', batch[1]) ?? options.fallbackUser
-    if (user !== undefined) data.changeSet = `photos-${user}-${batch[2]}`
+  // A photo upload batch is named after its uploader (photos-<userId>-<batch>, see photoBatch),
+  // and the tagging page only opens a member's own batches: follow the account to its new id,
+  // in the change set and in the origin that remembers it.
+  for (const field of ['changeSet', 'origin']) {
+    const batch = parsePhotoBatch(data[field])
+    if (!batch) continue
+    const user = mapped(ids, 'users', batch.userId) ?? options.fallbackUser
+    if (user !== undefined) data[field] = photoBatch(user, batch.batch) ?? data[field]
   }
   return result
 }

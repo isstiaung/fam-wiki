@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 
 import { createLocalReq, ValidationError, type CollectionSlug, type Payload, type Where } from 'payload'
 
+import { originOf } from '@/lib/changeSets'
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { TRUSTED_IMPORT } from '@/lib/import/apply'
 import { isJpeg } from '@/lib/photos'
@@ -303,6 +304,10 @@ export async function restoreRecords(payload: Payload, slug: BackupSlug, items: 
       }
     }
     const status = doc._status === 'draft' ? 'draft' : doc._status === 'published' ? 'published' : undefined
+    // Backups from before `origin` existed: what created the record is its first version's change set.
+    if (isVersioned(slug) && data.origin == null && versions?.length) {
+      data.origin = originOf(versionsInOrder(versions)[0]?.version.changeSet) ?? undefined
+    }
     let created
     try {
       created = await payload.create({

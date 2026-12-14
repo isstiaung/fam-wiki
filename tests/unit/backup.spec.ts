@@ -109,6 +109,8 @@ describe('remapRecord', () => {
     // Not restored: the restoring admin, like submittedBy.
     expect(remapRecord('entries', { id: 1, changeSet: 'photos-8-abcdef12' }, ids, { fallbackUser: 1 }).data.changeSet).toBe('photos-1-abcdef12')
     expect(remapRecord('people', { id: 1, changeSet: 'tell-abc' }, ids).data.changeSet).toBe('tell-abc')
+    // The origin that remembers the batch follows the account too, even once the change set has moved on.
+    expect(remapRecord('entries', { id: 1, changeSet: null, origin: 'photos-7-abcdef12' }, ids).data).toMatchObject({ changeSet: null, origin: 'photos-507-abcdef12' })
   })
 
   it('knows every relationship field of every collection it restores', () => {

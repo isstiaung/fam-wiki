@@ -4,15 +4,16 @@ import type { CollectionSlug, Payload, Where } from 'payload'
 
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId, toFuzzyDate } from '@/lib/family/load'
-import { createAll, removeChangeSet } from '@/lib/import/apply'
+import { TELL_PREFIX } from '@/lib/changeSets'
+import { createAll, removeByOrigin } from '@/lib/import/apply'
 import { comparable, same, storable } from '@/lib/import/values'
 import { pendingChanges } from '@/lib/moderation'
 import type { LibTranslator } from '@/lib/translator'
 import type { Person, TellSubmission, User } from '@/payload-types'
 import { appendParagraphs, type FamilySnapshot, type TellPlan } from './review'
 
-/** Change sets of applied submissions; never `import-`, so the spreadsheet undo leaves them alone. */
-export const TELL_PREFIX = 'tell-'
+/** Change sets of applied submissions, and the origin of what they create (src/lib/changeSets.ts). */
+export { TELL_PREFIX }
 
 /** Ids of media the feature keeps: submissions' sources. For the orphan cleanup. */
 export async function tellMediaIds(payload: Payload): Promise<number[]> {
@@ -197,11 +198,14 @@ export async function applyTelling(
 
 // ---------- Undo ----------
 
-/** People this change set created that something outside it now refers to. */
+/**
+ * People this submission created that something outside it now refers to.
+ * What it created is found by `origin`, which edits since don't change.
+ */
 async function outsideReferences(payload: Payload, changeSet: string): Promise<string[]> {
   const people = await payload.find({
     collection: 'people',
-    where: { changeSet: { equals: changeSet } },
+    where: { origin: { equals: changeSet } },
     pagination: false,
     depth: 0,
     select: { displayName: true },
@@ -213,7 +217,7 @@ async function outsideReferences(payload: Payload, changeSet: string): Promise<s
     collection: CollectionSlug,
     where: (ids: number[]) => Where,
     fields: string[],
-    ours: (doc: Doc) => boolean = (doc) => doc.changeSet === changeSet,
+    ours: (doc: Doc) => boolean = (doc) => doc.origin === changeSet,
   ) => {
     // Most checks list the chunk twice (parent or child…), so half of D1's budget.
     for (const ids of chunks([...names.keys()], MAX_IN / 2)) {
@@ -259,7 +263,8 @@ async function revert(payload: Payload, applied: Applied, t: LibTranslator) {
     }
   }
 
-  const where = { changeSet: { equals: applied.changeSet } }
+  // What it created, however it has been edited since.
+  const where = { origin: { equals: applied.changeSet } }
   // An entry's files go with it unless another entry uses them; keep the
   // submission's source by detaching it first.
   const entries = await payload.find({ collection: 'entries', where, pagination: false, depth: 0, overrideAccess: true })
@@ -268,7 +273,7 @@ async function revert(payload: Payload, applied: Applied, t: LibTranslator) {
   }
   await payload.delete({ collection: 'entries', where, overrideAccess: true })
   await payload.delete({ collection: 'articles', where, overrideAccess: true })
-  await removeChangeSet(payload, applied.changeSet, t)
+  await removeByOrigin(payload, applied.changeSet, t)
 }
 
 /**
@@ -284,10 +289,10 @@ export async function undoTelling(payload: Payload, submission: Pick<TellSubmiss
   // Deleting its memories would take the family's comments on them too.
   const entries = await payload.find({
     collection: 'entries',
-    where: { changeSet: { equals: applied.changeSet } },
+    where: { origin: { equals: applied.changeSet } },
     pagination: false,
     depth: 0,
-    select: { changeSet: true },
+    select: { origin: true },
     overrideAccess: true,
   })
   let comments = 0

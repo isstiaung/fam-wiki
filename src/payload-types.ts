@@ -276,6 +276,10 @@ export interface Person {
    * Changes submitted together are reviewed together.
    */
   changeSet?: string | null;
+  /**
+   * What created this record (a Tell the wiki submission, an import or a photo batch). Never changes.
+   */
+  origin?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -402,6 +406,10 @@ export interface ParentLink {
    * Changes submitted together are reviewed together.
    */
   changeSet?: string | null;
+  /**
+   * What created this record (a Tell the wiki submission, an import or a photo batch). Never changes.
+   */
+  origin?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -440,6 +448,10 @@ export interface Partnership {
    * Changes submitted together are reviewed together.
    */
   changeSet?: string | null;
+  /**
+   * What created this record (a Tell the wiki submission, an import or a photo batch). Never changes.
+   */
+  origin?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -473,6 +485,10 @@ export interface Article {
    * Changes submitted together are reviewed together.
    */
   changeSet?: string | null;
+  /**
+   * What created this record (a Tell the wiki submission, an import or a photo batch). Never changes.
+   */
+  origin?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -510,6 +526,10 @@ export interface Entry {
    * Changes submitted together are reviewed together.
    */
   changeSet?: string | null;
+  /**
+   * What created this record (a Tell the wiki submission, an import or a photo batch). Never changes.
+   */
+  origin?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -819,6 +839,7 @@ export interface PeopleSelect<T extends boolean = true> {
   importedValues?: T;
   submittedBy?: T;
   changeSet?: T;
+  origin?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -834,6 +855,7 @@ export interface ParentLinksSelect<T extends boolean = true> {
   kind?: T;
   submittedBy?: T;
   changeSet?: T;
+  origin?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -864,6 +886,7 @@ export interface PartnershipsSelect<T extends boolean = true> {
   endReason?: T;
   submittedBy?: T;
   changeSet?: T;
+  origin?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -879,6 +902,7 @@ export interface ArticlesSelect<T extends boolean = true> {
   searchText?: T;
   submittedBy?: T;
   changeSet?: T;
+  origin?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -905,6 +929,7 @@ export interface EntriesSelect<T extends boolean = true> {
   media?: T;
   submittedBy?: T;
   changeSet?: T;
+  origin?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;

@@ -1,5 +1,6 @@
 import type { CollectionSlug, Payload, Where } from 'payload'
 
+import { MERGED, RESTORED } from '@/lib/changeSets'
 import { chunks } from '@/lib/chunks'
 import type { LibTranslator } from '@/lib/translator'
 import type { User } from '@/payload-types'
@@ -361,24 +362,12 @@ async function everPublished(payload: Payload, collection: ModeratedSlug, id: st
  * discards the draft while keeping it in the version history. A record an
  * admin has since unpublished is left unpublished, not deleted.
  */
-/**
- * Marks the version saved when rejecting an edit to a live record (only that
- * version, never the record): it just puts the published content back, so
- * history and recent changes skip it.
- */
-export const RESTORED = 'restored'
+export { MERGED, RESTORED }
 
 /** Where-clause for versions that aren't such restores (null change sets included). */
 export const notRestored: Where = {
   or: [{ 'version.changeSet': { not_equals: RESTORED } }, { 'version.changeSet': { exists: false } }],
 }
-
-/**
- * Marks the versions saved by merging two people (src/lib/merge): moving a
- * memory or an article onto the person who stays isn't an edit to it, so
- * Recent changes shows the merge as one change instead.
- */
-export const MERGED = 'merged'
 
 export const notMerged: Where = {
   or: [{ 'version.changeSet': { not_equals: MERGED } }, { 'version.changeSet': { exists: false } }],

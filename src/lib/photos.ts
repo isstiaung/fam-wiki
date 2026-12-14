@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Payload, Where } from 'payload'
 
+import { photoBatch } from '@/lib/changeSets'
 import { chunks } from '@/lib/chunks'
 import { parseFuzzyDateInput } from '@/lib/family/fuzzyDate'
 import { toFuzzyDate, type PersonSummary } from '@/lib/family/load'
@@ -44,13 +45,8 @@ export function thumbnailName(filename: string, random = randomBytes(4).toString
   return `${base}-thumb-${random}.jpg`
 }
 
-/**
- * The change set for one sitting of uploads: the browser picks the batch id,
- * the account is added so nobody can slip drafts into someone else's batch.
- */
-export function photoChangeSet(userId: number | string, batch: unknown): string | undefined {
-  return typeof batch === 'string' && /^[a-zA-Z0-9-]{8,64}$/.test(batch) ? `photos-${userId}-${batch}` : undefined
-}
+/** The change set for one sitting of uploads (see photoBatch in src/lib/changeSets.ts). */
+export const photoChangeSet = photoBatch
 
 /** Published photos, plus the viewer's own that are waiting for review. */
 export function visiblePhotos(viewer: PhotoViewer): Where {

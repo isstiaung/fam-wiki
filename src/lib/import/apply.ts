@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 
 import type { Payload, Where } from 'payload'
 
+import { IMPORT_PREFIX } from '@/lib/changeSets'
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId } from '@/lib/family/load'
 import type { LibTranslator } from '@/lib/translator'
@@ -14,7 +15,7 @@ import { IMPORT_FIELDS, importable, same, sheetValues, storable, type ImportFiel
 /** Tells validators the import was already checked as a whole (see ParentLinks). */
 export const TRUSTED_IMPORT = 'trustedImport'
 
-export const IMPORT_PREFIX = 'import-'
+export { IMPORT_PREFIX }
 
 export { STEP_SIZE }
 
@@ -28,7 +29,8 @@ export interface Keyed {
 
 /**
  * Create a checked plan's people, parent links and partnerships, published
- * and tagged with `changeSet`. `existing` maps keys of people already in the
+ * and tagged with `changeSet` (which also becomes their `origin`, so undo
+ * finds them after later edits). `existing` maps keys of people already in the
  * tree to their ids, so "Tell the wiki" can link new people to them. With
  * `keyed`, people remember their sheet key and what the sheet said.
  * Returns the id for every key.
@@ -430,7 +432,7 @@ export async function finishImport(payload: Payload, changeSet: string, t: LibTr
  * people, so it must refuse while any of these exist rather than strand them.
  */
 async function laterReferences(payload: Payload, changeSet: string, ids: number[]) {
-  const notThisImport = { or: [{ changeSet: { not_equals: changeSet } }, { changeSet: { exists: false } }] }
+  const notThisImport = { or: [{ origin: { not_equals: changeSet } }, { origin: { exists: false } }] }
   const found = new Map<'parentLinks' | 'partnerships' | 'entries' | 'articles' | 'discussion' | 'accounts', number>()
   // Each query lists the chunk twice (parent or child…), so half of D1's budget.
   for (const part of chunks(ids, MAX_IN / 2)) {
@@ -479,7 +481,7 @@ export async function undoImport(payload: Payload, changeSet: string, t: LibTran
   if (!changeSet.startsWith(IMPORT_PREFIX)) throw new Error(t('import.notAnImport'))
   const record = await findRecord(payload, changeSet)
   if (!record) {
-    const removed = await removeChangeSet(payload, changeSet, t)
+    const removed = await removeByOrigin(payload, changeSet, t)
     return { done: true, removed, restored: 0, kept: 0 }
   }
   const created = createdOf(record)
@@ -552,15 +554,18 @@ export async function undoImport(payload: Payload, changeSet: string, t: LibTran
   return { ...progress, done: true }
 }
 
-/** The people, parent links and partnerships tagged with a change set, removed. */
-export async function removeChangeSet(payload: Payload, changeSet: string, t: LibTranslator) {
-  const where = { changeSet: { equals: changeSet } }
+/**
+ * The people, parent links and partnerships an import or a Tell the wiki
+ * submission created (their `origin`, kept through later edits), removed.
+ */
+export async function removeByOrigin(payload: Payload, changeSet: string, t: LibTranslator) {
+  const where = { origin: { equals: changeSet } }
   const people = await payload.find({
     collection: 'people',
     where,
     pagination: false,
     depth: 0,
-    select: { changeSet: true },
+    select: { origin: true },
     overrideAccess: true,
   })
   // Check everything first, so a refused undo changes nothing.
@@ -603,19 +608,20 @@ export async function recentImports(payload: Payload): Promise<PastImport[]> {
   }))
   const known = new Set(imports.map((i) => i.changeSet))
 
-  // Imports from before there were records: grouped by their people's change set.
+  // Imports from before there were records: grouped by what created their people.
   const people = await payload.find({
     collection: 'people',
-    where: { changeSet: { like: IMPORT_PREFIX } },
+    where: { origin: { like: IMPORT_PREFIX } },
     pagination: false,
     depth: 0,
     sort: '-createdAt',
-    select: { changeSet: true, createdAt: true },
+    select: { origin: true, createdAt: true },
     overrideAccess: true,
   })
   const legacy = new Map<string, PastImport>()
   for (const p of people.docs) {
-    const key = p.changeSet!
+    const key = p.origin!
+    if (!key.startsWith(IMPORT_PREFIX)) continue
     if (known.has(key)) continue
     const entry = legacy.get(key) ?? { changeSet: key, createdAt: p.createdAt, people: 0, updated: 0 }
     entry.people++
