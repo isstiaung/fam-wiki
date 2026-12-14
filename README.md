@@ -139,7 +139,7 @@ For a small backup you can do step 4 in the browser instead: sign in on the live
 ```bash
 pnpm test:unit   # kinship engine, import, migrations guard, etc. (fast, no server)
 pnpm test:e2e    # browser tests against `pnpm dev`; refuse to run unless the dev seed is loaded
-E2E_BASE_URL=http://localhost:3100 pnpm test:e2e   # against a dev server on another port (PORT=3100 pnpm dev)
+SERVER_URL=http://localhost:3100 E2E_BASE_URL=http://localhost:3100 pnpm test:e2e   # against a dev server on another port (SERVER_URL=http://localhost:3100 PORT=3100 pnpm dev)
 ```
 
 The Tell the wiki e2e test needs the dev server started with `TELL_WIKI_FIXTURE=1` (Playwright's own server sets it); otherwise it's skipped.
@@ -162,6 +162,8 @@ pnpm payload migrate
 | `src/lib/family/` | Family graph, fuzzy dates, neutral-view filter, chart adapter, loading |
 | `src/lib/family/kinship/` | Kinship engine: path finding with loops, descriptors, term tables |
 | `src/lib/moderation.ts` | Drafts, review queue, change sets, claims; admins' changes going live |
+| `src/lib/stateMachine.ts` | The shared state-machine helper: `defineMachine` declares a job's states and moves, `claim` makes each move a compare-and-set. The machines: `RESTORE` (`src/lib/backup/restore.ts`), `TELL` (`src/lib/tell/status.ts`), `IMPORT` (`src/lib/import/status.ts`), `MERGE` (`src/lib/merge/apply.ts`), `REVIEW` (`src/lib/moderation.ts`), `ACCOUNT` and `CLAIM` (`src/lib/accounts.ts`) |
+| `src/lib/changeSets.ts` | What `changeSet` (review grouping) and `origin` (what created a record, for undo) hold, and the version markers |
 | `src/lib/viewer.ts`, `src/lib/viewAs.ts` | Who's viewing (`requireViewer`), and *View as a member* |
 | `src/lib/import/`, `src/lib/tell/` | Spreadsheet import; Tell the wiki (Claude's proposal, review → plan, apply and undo) |
 | `src/lib/photos.ts`, `src/app/(frontend)/photos/` | Tagged photos (entries of type `photo`): thumbnails, saving, who sees what; upload, tagging and gallery pages |
