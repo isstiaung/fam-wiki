@@ -3,12 +3,14 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { Payload, Where } from 'payload'
 
 import { IMPORT_PREFIX } from '@/lib/changeSets'
+import { claim } from '@/lib/stateMachine'
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId } from '@/lib/family/load'
 import type { LibTranslator } from '@/lib/translator'
 import type { Import, Person, User } from '@/payload-types'
 import type { FieldChange, ImportDiff } from './diff'
 import { STEP_SIZE } from './limits'
+import { IMPORT, importState, type ImportState } from './status'
 import type { ImportPerson, ImportPlan } from './plan'
 import { IMPORT_FIELDS, importable, same, sheetValues, storable, type ImportField, type Values } from './values'
 
@@ -277,6 +279,7 @@ export async function importStep(
   t: LibTranslator,
 ): Promise<{ notes: string[] }> {
   const record = await findRecord(payload, changeSet)
+  // IMPORT `step`: only while applying (not once an undo of a stopped import has started).
   if (!record || record.status !== 'applying' || !record.source) throw new Error(t('import.notAnImport'))
   if (items.length > STEP_SIZE) throw new Error(t('import.notChecked'))
   const source = record.source
@@ -308,6 +311,10 @@ export async function importStep(
       // A step sent twice (a retry) mustn't record anyone twice: undo would
       // then put back the first write's result.
       const done = new Set(changed.map((c) => c.id))
+      // Worked out first and recorded before anything is written, so an undo
+      // after a step killed part-way still knows every change it may have made
+      // (a field is put back only where it holds what the import wrote).
+      const writes: { id: number; data: Record<string, unknown>; snapshot: Values }[] = []
       for (const op of ops) {
         const doc = byId.get(op.id)
         if (!doc || done.has(op.id)) continue
@@ -330,12 +337,7 @@ export async function importStep(
           after[change.field] = change.sheet
           data[change.field] = storable(change.field, change.sheet)
         }
-        await payload.update({
-          ...common(user),
-          collection: 'people',
-          id: op.id,
-          data: { ...data, importedValues: op.snapshot, _status: 'published' } as Partial<Person>,
-        })
+        writes.push({ id: op.id, data, snapshot: op.snapshot })
         changed.push({
           id: op.id,
           name: op.name,
@@ -343,6 +345,15 @@ export async function importStep(
           after,
           snapshotBefore: (doc.importedValues as Values | null) ?? null,
           snapshotAfter: op.snapshot,
+        })
+      }
+      await payload.update({ collection: 'imports', id: record.id, data: { changed }, overrideAccess: true })
+      for (const w of writes) {
+        await payload.update({
+          ...common(user),
+          collection: 'people',
+          id: w.id,
+          data: { ...w.data, importedValues: w.snapshot, _status: 'published' } as Partial<Person>,
         })
       }
       break
@@ -474,10 +485,23 @@ export interface UndoProgress {
  * may refer to people it created, no later import may have updated its
  * people, and no one it updated may have a change waiting for review. People
  * it updated get their earlier values back, field by field, unless the field
- * was edited again since; people it created are removed. Imports from before
- * re-imports existed have no record and are removed by change set, as before.
+ * was edited again since; then everything it created (by `origin`, so a
+ * batch killed before its ids were recorded is found too) is removed.
+ * Imports from before re-imports existed have no record and are removed by
+ * origin, as before.
+ *
+ * States (IMPORT in ./status.ts): starts from `done`, or from an import that
+ * stopped part-way, never one still running; the first call claims
+ * `undoing`, so a second tab's undo is refused; later calls (or an undo that
+ * stopped part-way, run again) carry on from `undoing`. `abandon` is the
+ * import's own run taking back what it wrote after a failed batch.
  */
-export async function undoImport(payload: Payload, changeSet: string, t: LibTranslator): Promise<UndoProgress> {
+export async function undoImport(
+  payload: Payload,
+  changeSet: string,
+  t: LibTranslator,
+  { abandon = false }: { abandon?: boolean } = {},
+): Promise<UndoProgress> {
   if (!changeSet.startsWith(IMPORT_PREFIX)) throw new Error(t('import.notAnImport'))
   const record = await findRecord(payload, changeSet)
   if (!record) {
@@ -486,9 +510,12 @@ export async function undoImport(payload: Payload, changeSet: string, t: LibTran
   }
   const created = createdOf(record)
   const changed = changedOf(record)
+  const state = importState(record)
 
-  if (record.status !== 'undoing') {
-    await refuseIfReferenced(payload, changeSet, created.people, t)
+  if (state === 'applying' && !abandon) throw new Error(t('import.stillRunning'))
+  if (state !== 'undoing') {
+    const createdPeople = [...new Set([...created.people, ...(await peopleByOrigin(payload, changeSet))])]
+    await refuseIfReferenced(payload, changeSet, createdPeople, t)
     const ours = new Set([...created.people, ...changed.map((c) => c.id)])
     const later = await payload.find({
       collection: 'imports',
@@ -504,7 +531,14 @@ export async function undoImport(payload: Payload, changeSet: string, t: LibTran
       const names = changed.filter((c) => pending.has(c.id)).map((c) => c.name)
       throw new Error(t('import.undoPending', { names: names.join(', ') }))
     }
-    await payload.update({ collection: 'imports', id: record.id, data: { status: 'undoing' }, overrideAccess: true })
+    const claimed = await claim(payload, IMPORT, state === 'applying' ? 'abandon' : 'undo', {
+      collection: 'imports',
+      id: record.id,
+      from: [record.status],
+      // Only if nothing has touched it since this call looked (a stopped import stays stopped).
+      unchangedSince: record.updatedAt,
+    })
+    if (!claimed) throw new Error(t('import.undoBusy'))
   }
 
   const progress: UndoProgress = { done: false, removed: 0, restored: 0, kept: 0 }
@@ -536,22 +570,42 @@ export async function undoImport(payload: Payload, changeSet: string, t: LibTran
     return progress
   }
 
-  // Then what it created: links before the people they point at.
-  for (const collection of ['partnerships', 'parentLinks', 'people'] as const) {
-    if (!created[collection].length) continue
-    const batch = created[collection].splice(0, STEP_SIZE)
-    const slug = collection === 'parentLinks' ? 'parent-links' : collection
-    const result = await payload.delete({ collection: slug, where: { id: { in: batch } }, overrideAccess: true })
+  // Then what it created (by origin): links before the people they point at.
+  for (const slug of ['partnerships', 'parent-links', 'people'] as const) {
+    const { docs } = await payload.find({
+      collection: slug,
+      where: { origin: { equals: changeSet } },
+      limit: STEP_SIZE,
+      depth: 0,
+      select: {},
+      overrideAccess: true,
+    })
+    if (!docs.length) continue
+    const result = await payload.delete({ collection: slug, where: { id: { in: docs.map((d) => d.id) } }, overrideAccess: true })
     if (result.errors.length) {
       throw new Error(t('import.couldNotRemove', { errors: result.errors.map((e) => e.message).join('; ') }))
     }
-    if (collection === 'people') progress.removed += result.docs.length
+    if (slug === 'people') progress.removed += result.docs.length
+    // Also says the undo is still alive.
     await payload.update({ collection: 'imports', id: record.id, data: { created }, overrideAccess: true })
     return progress
   }
 
   await payload.delete({ collection: 'imports', id: record.id, overrideAccess: true })
   return { ...progress, done: true }
+}
+
+/** Ids of the people an import created (their origin). */
+async function peopleByOrigin(payload: Payload, changeSet: string) {
+  const { docs } = await payload.find({
+    collection: 'people',
+    where: { origin: { equals: changeSet } },
+    pagination: false,
+    depth: 0,
+    select: {},
+    overrideAccess: true,
+  })
+  return docs.map((d) => d.id)
 }
 
 /**
@@ -585,7 +639,9 @@ export interface PastImport {
   source?: string
   people: number
   updated: number
-  /** Stopped part-way (a failed step, a closed tab): undo removes what it wrote. */
+  /** Where it stands (IMPORT in ./status.ts): still running, stopped part-way, done, or half undone. */
+  state: ImportState
+  /** Stopped part-way (a failed step, a closed tab) or half undone: Undo removes what it wrote. */
   unfinished?: boolean
 }
 
@@ -604,7 +660,8 @@ export async function recentImports(payload: Payload): Promise<PastImport[]> {
     source: r.source ?? undefined,
     people: createdOf(r).people.length,
     updated: changedOf(r).filter((c) => Object.keys(c.after).length).length,
-    unfinished: r.status !== 'done',
+    state: importState(r),
+    unfinished: ['stopped', 'undoing'].includes(importState(r)),
   }))
   const known = new Set(imports.map((i) => i.changeSet))
 
@@ -623,7 +680,7 @@ export async function recentImports(payload: Payload): Promise<PastImport[]> {
     const key = p.origin!
     if (!key.startsWith(IMPORT_PREFIX)) continue
     if (known.has(key)) continue
-    const entry = legacy.get(key) ?? { changeSet: key, createdAt: p.createdAt, people: 0, updated: 0 }
+    const entry = legacy.get(key) ?? { changeSet: key, createdAt: p.createdAt, people: 0, updated: 0, state: 'done' as const }
     entry.people++
     legacy.set(key, entry)
   }

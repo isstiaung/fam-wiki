@@ -195,7 +195,9 @@
       "notFound": "There’s no sheet at that link. Check the link, or whether the sheet was deleted.",
       "googleError": "Google Sheets didn’t answer properly. Try again in a minute.",
       "noPeopleTab": "The sheet has no tab called “People”. Rename the tab with the people in it (the template’s tabs are People and Partnerships)."
-    }
+    },
+    "stillRunning": "This import is still running (in another tab, or its batches were sent in the last 5 minutes). Wait for it to finish, then undo it.",
+    "undoBusy": "This import is already being undone in another tab. Reload to see where it stands."
   },
   "tell": {
     "field": {

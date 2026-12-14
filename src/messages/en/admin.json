@@ -79,7 +79,7 @@
     "importing": "Importing… {done} of {total}",
     "undoingFailed": "Something went wrong; taking back what was written…",
     "failedUndone": "The import stopped: {error} Nothing was left half-done; the wiki is as it was.",
-    "failedNotUndone": "The import stopped: {error} Part of it is live; undo it from Past imports below.",
+    "failedNotUndone": "The import stopped: {error} Taking back what it wrote failed too{undoError, select, none {} other { ({undoError})}}, so part of it is live; undo it from Past imports below.",
     "preview": {
       "title": "What importing will change",
       "titleFirst": "What importing will add",
@@ -105,7 +105,9 @@
       "keptNote": "These wiki edits stay. Update the sheet so it doesn’t fall behind.",
       "keptField": "{field} is “{wiki}” in the wiki, “{sheet}” in the sheet",
       "notes": "Left as they are ({count})"
-    }
+    },
+    "running": "still running",
+    "undoStopped": "undo stopped part-way: Undo again to finish"
   },
   "backup": {
     "onlyAdmins": "Only admins can back up or restore the site.",

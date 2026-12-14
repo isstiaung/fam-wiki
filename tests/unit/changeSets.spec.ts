@@ -27,3 +27,15 @@ describe('change sets and origins', () => {
     expect(photoBatch(2, '../x')).toBeUndefined()
   })
 })
+
+describe('import states', () => {
+  it('calls an import that has gone quiet stopped', async () => {
+    const { importState, IMPORT_QUIET_MS } = await import('@/lib/import/status')
+    const now = Date.parse('2026-06-01T12:00:00.000Z')
+    const ago = (ms: number) => new Date(now - ms).toISOString()
+    expect(importState({ status: 'applying', updatedAt: ago(1000) }, now)).toBe('applying')
+    expect(importState({ status: 'applying', updatedAt: ago(IMPORT_QUIET_MS + 1000) }, now)).toBe('stopped')
+    expect(importState({ status: 'done', updatedAt: ago(IMPORT_QUIET_MS * 10) }, now)).toBe('done')
+    expect(importState({ status: 'undoing', updatedAt: ago(IMPORT_QUIET_MS * 10) }, now)).toBe('undoing')
+  })
+})
