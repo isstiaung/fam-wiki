@@ -354,8 +354,6 @@ export function TagPhotos({
             </label>
           </div>
 
-          {error && <p className="notice error">{error}</p>}
-
           <div className="tagger-actions">
             <button type="submit" className="button" disabled={pending}>
               {atEnd ? t('save') : t('saveAndNext')}
@@ -390,6 +388,9 @@ export function TagPhotos({
               </button>
             )}
           </div>
+
+          {/* Under the buttons: a failed save, a moment after the click, mustn't push them down. */}
+          {error && <p className="notice error">{error}</p>}
         </form>
       </div>
     </div>

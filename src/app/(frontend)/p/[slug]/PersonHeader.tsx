@@ -15,6 +15,15 @@ const ageLink = (slug: string) =>
     return <Link href={`/p/${slug}/details`}>{chunks}</Link>
   }
 
+/** A tab's name, as wide as its bold self, so the tabs stay put as the current one turns bold. */
+function TabLabel({ text }: { text: string }) {
+  return (
+    <span className="tab-label" data-text={text}>
+      {text}
+    </span>
+  )
+}
+
 /** Title, relationship to you, actions and tabs — shared by every tab of a person's page. */
 export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonTab }) {
   const t = useTranslations('person.header')
@@ -82,16 +91,17 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
       </div>
       <nav className="tabs" aria-label={t('tabsLabel')}>
         <Link href={base} aria-current={tab === 'article' ? 'page' : undefined}>
-          {t('tabs.article')}
+          <TabLabel text={t('tabs.article')} />
         </Link>
         <Link href={`${base}/photos`} aria-current={tab === 'photos' ? 'page' : undefined}>
-          {t('tabs.photos')} {photoCount > 0 && <span className="count">{format.number(photoCount)}</span>}
+          <TabLabel text={t('tabs.photos')} />{' '}
+          {photoCount > 0 && <span className="count">{format.number(photoCount)}</span>}
         </Link>
         <Link href={`${base}/talk`} aria-current={tab === 'talk' ? 'page' : undefined}>
-          {t('tabs.talk')} {talkCount > 0 && <span className="count">{format.number(talkCount)}</span>}
+          <TabLabel text={t('tabs.talk')} /> {talkCount > 0 && <span className="count">{format.number(talkCount)}</span>}
         </Link>
         <Link href={`${base}/history`} aria-current={tab === 'history' ? 'page' : undefined}>
-          {t('tabs.history')}
+          <TabLabel text={t('tabs.history')} />
         </Link>
         <Link href={`${base}/edit`}>{t('tabs.editArticle')}</Link>
         <Link href={`${base}/details`}>{t('tabs.editDetails')}</Link>

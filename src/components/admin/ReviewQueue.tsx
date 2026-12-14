@@ -141,8 +141,11 @@ export async function ReviewQueue({ initPageResult, params, searchParams, user }
     <>
       <h1>{t('title')}</h1>
       <p className="fw-lede">{t('intro')}</p>
-      {error && <Banner type="error">{t('error', { error })}</Banner>}
-      {done && <Banner type="success">{t('done', { action: done === 'publish' ? 'publish' : 'reject' })}</Banner>}
+      {/* Room for the message is kept, so it arriving after a click doesn't move the rows. */}
+      <div className="fw-flash">
+        {error && <Banner type="error">{t('error', { error })}</Banner>}
+        {done && <Banner type="success">{t('done', { action: done === 'publish' ? 'publish' : 'reject' })}</Banner>}
+      </div>
 
       {claims.length > 0 && (
         <>

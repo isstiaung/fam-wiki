@@ -3,6 +3,31 @@
 /* Family Wiki's own admin views: review queue, import, backup and restore. Built
    from Payload's theme variables so they follow its light and dark modes. */
 
+/* Payload renders the nav open on the server, then closes it below 1441px once
+   it knows the window size. On a slow page (import, backup) a frame with the
+   nav open got painted in between, and the whole page jumped sideways (or, on
+   a phone, the nav covered it) and back. Until Payload turns on its nav
+   animation, 100ms after it hydrates, keep the layout the closed one it ends up
+   in; toggling the nav afterwards works as before. */
+@media (max-width: 1440px) {
+  .template-default--nav-hydrated.template-default--nav-open:not(.template-default--nav-animate) {
+    grid-template-columns: 0 auto;
+  }
+}
+
+/* The review queue's "Published" or error banner: its line is kept even when
+   empty, so the message arriving after a click doesn't push the rows (and the
+   next row's buttons) down under the pointer. */
+.fw-flash {
+  /* One line of Payload's banner: 20px of text and 10px of padding each side. */
+  min-height: 40px;
+  margin-bottom: var(--base);
+}
+
+.fw-admin .fw-flash .banner {
+  margin-bottom: 0;
+}
+
 .fw-admin {
   padding-top: calc(var(--base) * 1.5);
   padding-bottom: calc(var(--base) * 3);
@@ -225,6 +250,8 @@
 .fw-progress {
   display: grid;
   gap: calc(var(--base) * 0.3);
+  /* "Importing 9 of 40" → "10 of 40" without the line twitching. */
+  font-variant-numeric: tabular-nums;
 
   progress {
     width: 100%;

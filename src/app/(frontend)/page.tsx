@@ -110,7 +110,13 @@ export default async function MainPage({ searchParams }: PageProps<'/'>) {
             <figure className="archive" style={{ margin: 0 }}>
               {archive.photoUrl && (
                 // eslint-disable-next-line @next/next/no-img-element -- private files served by Payload
-                <img className="archive-photo" src={archive.photoUrl} alt="" />
+                <img
+                  className="archive-photo"
+                  src={archive.photoUrl}
+                  alt=""
+                  width={archive.photoSize?.width}
+                  height={archive.photoSize?.height}
+                />
               )}
               <blockquote>
                 {archive.entry.title && <strong>{archive.entry.title}. </strong>}

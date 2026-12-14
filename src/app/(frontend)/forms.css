@@ -208,6 +208,12 @@ input[type='file']:hover::file-selector-button {
 
 .direct-upload-status {
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Uploading… 9%" to "100%" without the bar beside it resizing every tick. */
+.direct-uploads progress + .direct-upload-status {
+  min-width: 15ch;
 }
 
 .direct-uploads li.failed .direct-upload-status {

@@ -61,7 +61,9 @@ export function BulkUpload({ batch, tagHref }: { batch: string; tagHref: string 
   const [dragging, setDragging] = useState(false)
   /** Files that weren't photos (a folder's .DS_Store, a PDF…), left out. */
   const [skipped, setSkipped] = useState(0)
-  const canPickFolder = useSyncExternalStore(noSubscription, folderPickerWorks, () => false)
+  // The server can't tell, so it renders the button and CSS hides it on touch
+  // screens: a button appearing after hydration pushed "Choose photos" aside.
+  const canPickFolder = useSyncExternalStore(noSubscription, folderPickerWorks, () => true)
   const nextKey = useRef(0)
   const started = useRef(new Set<number>())
   const controller = useRef(new AbortController())
@@ -188,7 +190,7 @@ export function BulkUpload({ batch, tagHref }: { batch: string; tagHref: string 
             />
           </label>
           {canPickFolder && (
-            <label className="button secondary">
+            <label className="button secondary folder-pick">
               <FolderOpen aria-hidden="true" />
               {t('chooseFolder')}
               <input

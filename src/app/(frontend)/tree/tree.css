@@ -101,6 +101,15 @@
   margin: 6px 0 18px;
 }
 
+/* Clicking a card re-centres the tree a moment later, and "Centred on …" gains
+   "Back to you" or a longer name. On a phone that's a second line, which pushed
+   the tree down under the finger: keep two lines for it. */
+@media (max-width: 900px) {
+  .tree-lede {
+    min-height: 2lh;
+  }
+}
+
 .tree-note {
   margin-top: 10px;
 }

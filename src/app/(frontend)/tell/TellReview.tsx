@@ -428,7 +428,15 @@ export function TellReview({
           )}
           <div className="form-actions">
             <button type="submit" className="button" disabled={pending || live.errors.length > 0}>
-              {pending ? t('applying') : t('apply')}
+              {/* As wide as its longer label, so "Applying…" doesn't shrink it. */}
+              <span className="button-labels">
+                <span aria-hidden={pending} data-hidden={pending || undefined}>
+                  {t('apply')}
+                </span>
+                <span aria-hidden={!pending} data-hidden={!pending || undefined}>
+                  {t('applying')}
+                </span>
+              </span>
             </button>
           </div>
         </form>

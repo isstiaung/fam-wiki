@@ -211,6 +211,13 @@
   gap: 10px;
 }
 
+/* Same test as folderPickerWorks in BulkUpload, before any script runs. */
+@media (pointer: coarse) {
+  .folder-pick {
+    display: none;
+  }
+}
+
 .drop-actions label.button {
   flex-direction: row;
   font-size: 0.95rem;
@@ -238,6 +245,12 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
+}
+
+/* Counts that tick up while you watch keep their width. */
+.upload-summary-head strong,
+.tagger-bar > [role='status'] {
+  font-variant-numeric: tabular-nums;
 }
 
 .upload-summary progress {

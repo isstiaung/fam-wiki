@@ -56,7 +56,13 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
       {/* A form in the menu (e.g. View as a member) may come back to this same page: close it. */}
       <aside className="sidebar" data-open={menuOpen} aria-label={t('site')} onSubmit={() => setMenuOpen(false)}>
         <Brand />
-        <button type="button" className="search-launch" onClick={() => setSearchOpen(true)}>
+        <button
+          type="button"
+          className="search-launch"
+          onPointerEnter={loadDirectory}
+          onFocus={loadDirectory}
+          onClick={() => setSearchOpen(true)}
+        >
           <Search size={16} aria-hidden="true" />
           {t('searchTheFamily')}
           {/* eslint-disable-next-line i18next/no-literal-string -- a key combination, not words */}
@@ -77,7 +83,13 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
           <Brand />
-          <button type="button" className="icon-button" aria-label={t('search')} onClick={() => setSearchOpen(true)}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('search')}
+            onPointerDown={loadDirectory}
+            onClick={() => setSearchOpen(true)}
+          >
             <Search size={20} />
           </button>
         </header>
@@ -90,7 +102,8 @@ export function AppFrame({ nav, children }: { nav: React.ReactNode; children: Re
 }
 
 let directory: Promise<DirectoryPerson[]> | undefined
-const loadDirectory = () =>
+/** The names for quick search; also called on hover or focus of a search button, to have them ready. */
+export const loadDirectory = () =>
   (directory ??= fetch('/directory.json')
     .then((r) => (r.ok ? (r.json() as Promise<{ people: DirectoryPerson[] }>) : { people: [] as DirectoryPerson[] }))
     .then((d) => d.people)
@@ -102,7 +115,8 @@ const loadDirectory = () =>
 function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations('shell')
   const router = useRouter()
-  const [people, setPeople] = useState<DirectoryPerson[]>([])
+  // Undefined until the directory arrives: "No one by that name" only once it has.
+  const [people, setPeople] = useState<DirectoryPerson[]>()
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -127,27 +141,32 @@ function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
       contentClassName="palette"
     >
       <Command.Input value={query} onValueChange={setQuery} placeholder={t('quickSearchPlaceholder')} />
-      <Command.List>
-        <Command.Empty>{t('noOneByThatName')}</Command.Empty>
+      {/* Full height while the names load, so the list doesn't jump open when they arrive. */}
+      <Command.List data-loading={people ? undefined : ''}>
+        {people && <Command.Empty>{t('noOneByThatName')}</Command.Empty>}
         {query.trim().length >= 2 && (
           <Command.Item value={`search ${query}`} onSelect={() => go(`/search?q=${encodeURIComponent(query)}`)}>
             <Search size={16} aria-hidden="true" />
             {t('searchEverything', { query })}
           </Command.Item>
         )}
-        <Command.Group heading={t('people')}>
-          {people.map((p) => (
-            <Command.Item
-              key={p.slug}
-              value={`${p.name} ${p.nicknames.join(' ')} ${p.label ?? ''}`}
-              onSelect={() => go(`/p/${p.slug}`)}
-            >
-              <span>{p.name}</span>
-              {p.nicknames.length > 0 && <span className="muted small">{p.nicknames.join(', ')}</span>}
-              <span className="item-meta">{p.label ?? p.lifespan}</span>
-            </Command.Item>
-          ))}
-        </Command.Group>
+        {/* The loading line stands where the names will be, and gives way to them. */}
+        {!people && <Command.Loading label={t('loadingPeople')}>{t('loadingPeople')}</Command.Loading>}
+        {people && (
+          <Command.Group heading={t('people')}>
+            {people.map((p) => (
+              <Command.Item
+                key={p.slug}
+                value={`${p.name} ${p.nicknames.join(' ')} ${p.label ?? ''}`}
+                onSelect={() => go(`/p/${p.slug}`)}
+              >
+                <span>{p.name}</span>
+                {p.nicknames.length > 0 && <span className="muted small">{p.nicknames.join(', ')}</span>}
+                <span className="item-meta">{p.label ?? p.lifespan}</span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+        )}
       </Command.List>
     </Command.Dialog>
   )
