@@ -33,10 +33,13 @@ export const TellSubmissions: CollectionConfig = {
       options: [
         { label: 'Reading', value: 'reading' },
         { label: 'Ready for review', value: 'ready' },
+        // The states and their moves are declared in src/lib/tell/status.ts (TELL).
         // Briefly, while an apply runs: stops a second click applying it twice.
         { label: 'Applying', value: 'applying' },
         { label: 'Failed', value: 'failed' },
         { label: 'Applied', value: 'applied' },
+        // Briefly, while an undo runs; left behind if it stopped part-way (the page offers to finish it).
+        { label: 'Undoing', value: 'undoing' },
         { label: 'Undone', value: 'undone' },
       ],
     },
