@@ -96,9 +96,10 @@
     "article": "Write article",
     "memories": "Share a memory"
   },
-  "showAll": "Show all {count}",
-  "showingFirst": "Showing the first {shown} of {count}.",
+  "showAll": "Show all {count, number}",
+  "showingFirst": "Showing the first {shown, number} of {count, number}.",
   "nothing": "Nothing missing here. Everyone has the details this page looks for.",
+  "emptyTree": "Nobody is in the tree yet, so there’s nothing to fill in.",
   "nothingOfKind": "Nothing to fix here.",
   "member": {
     "title": "Help fill in",

@@ -60,7 +60,7 @@ export function manyFamily() {
 
   // Four founding couples, then each couple's children marry in, a generation at a time.
   let couples = Array.from({ length: 4 }, () => marry(add('male', 1880), add('female', 1885), 1880))
-  let year = 1910
+  let year = 1905
   while (people.length < MANY_PEOPLE && couples.length) {
     const nextCouples: (readonly [string, string])[] = []
     for (const [father, mother] of couples) {
@@ -78,7 +78,7 @@ export function manyFamily() {
       parents.push({ parents: [father, mother], children })
     }
     couples = nextCouples
-    year += 28
+    year += 25
   }
   return { people, parents, partnerships }
 }

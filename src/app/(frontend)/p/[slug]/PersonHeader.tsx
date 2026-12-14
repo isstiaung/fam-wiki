@@ -1,6 +1,6 @@
 import { Eye, Merge, PenLine, UserPlus } from 'lucide-react'
 import Link from 'next/link'
-import { useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
 import React from 'react'
 
 import { formatLifespan } from '@/lib/family/format'
@@ -20,6 +20,7 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
   const t = useTranslations('person.header')
   const tLib = useTranslations('lib')
   const tMerge = useTranslations('merge')
+  const format = useFormatter()
   const { person, base, viewer, kinshipTo, talkCount, photoCount, index } = data
   const relation = kinshipTo(person.id)
   const ageUnknown = relation.primary?.ageUnknown
@@ -84,10 +85,10 @@ export function PersonHeader({ data, tab }: { data: PersonPageData; tab: PersonT
           {t('tabs.article')}
         </Link>
         <Link href={`${base}/photos`} aria-current={tab === 'photos' ? 'page' : undefined}>
-          {t('tabs.photos')} {photoCount > 0 && <span className="count">{photoCount}</span>}
+          {t('tabs.photos')} {photoCount > 0 && <span className="count">{format.number(photoCount)}</span>}
         </Link>
         <Link href={`${base}/talk`} aria-current={tab === 'talk' ? 'page' : undefined}>
-          {t('tabs.talk')} {talkCount > 0 && <span className="count">{talkCount}</span>}
+          {t('tabs.talk')} {talkCount > 0 && <span className="count">{format.number(talkCount)}</span>}
         </Link>
         <Link href={`${base}/history`} aria-current={tab === 'history' ? 'page' : undefined}>
           {t('tabs.history')}

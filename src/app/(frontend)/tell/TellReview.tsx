@@ -411,8 +411,8 @@ export function TellReview({
             <div className="notice error" role="alert">
               <strong>{t('fixFirst')}</strong>
               <ul>
-                {[...new Set([...live.errors, ...state.errors])].map((e) => (
-                  <li key={e}>{e}</li>
+                {[...new Set([...live.errors, ...state.errors])].map((e, i) => (
+                  <li key={i}>{e}</li>
                 ))}
               </ul>
             </div>
@@ -420,8 +420,8 @@ export function TellReview({
           {live.warnings.length > 0 && (
             <div className="notice pending">
               <ul>
-                {live.warnings.map((w) => (
-                  <li key={w}>{w}</li>
+                {live.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
                 ))}
               </ul>
             </div>

@@ -58,12 +58,15 @@
   line-height: 1.25;
 }
 
+/* Names identify people: two lines before they're cut (the card's title has the rest). */
 .f3.family-tree .tree-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: 0.92rem;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .f3.family-tree .tree-label {

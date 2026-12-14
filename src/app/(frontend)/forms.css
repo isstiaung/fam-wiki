@@ -357,8 +357,10 @@ input[type='file']:hover::file-selector-button {
 
 .picker-list label {
   flex-direction: row;
+  /* A long label that doesn't fit beside the name goes on the line below it. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 0 10px;
   padding: 6px 12px;
   font-weight: 400;
   cursor: pointer;
@@ -369,14 +371,19 @@ input[type='file']:hover::file-selector-button {
 }
 
 .picker-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .picker-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
   color: var(--muted);
   font-size: 0.86rem;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: right;
 }
 
 .picker-empty {

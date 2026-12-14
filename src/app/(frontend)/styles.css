@@ -79,6 +79,8 @@ h2,
 h3 {
   line-height: 1.2;
   margin: 0;
+  /* A long name with no break points ("Chilakamarthi" on a phone) breaks rather than overflows. */
+  overflow-wrap: break-word;
 }
 
 p {
@@ -226,6 +228,14 @@ p {
   height: 17px;
   color: var(--muted);
   flex: none;
+}
+
+/* One line each; the account link can be a long name (its title has the rest). */
+.nav-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .sidebar-foot {
@@ -488,6 +498,14 @@ p {
   white-space: pre-wrap;
 }
 
+/* Pasted links and other long strings in what people write wrap instead of overflowing. */
+.prose,
+.pre,
+.diff,
+.search-hits p {
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Relationship marker: the one bold thing ---------- */
 
 .kinship {
@@ -545,6 +563,13 @@ p {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 18px;
   align-items: center;
+}
+
+/* A long name takes several lines on a phone: keep the photo with its first line. */
+@media (max-width: 560px) {
+  .person-header {
+    align-items: start;
+  }
 }
 
 .avatar {
@@ -682,6 +707,8 @@ p {
 
 .infobox-photo {
   aspect-ratio: 4 / 3;
+  /* Also stops a tall portrait from stretching the box past 4:3. */
+  overflow: hidden;
   background: var(--wash);
   display: grid;
   place-items: center;
@@ -762,10 +789,16 @@ p {
 
 .relatives li a {
   display: flex;
+  /* A long label that doesn't fit beside the name goes on the line below it. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 0 10px;
   padding: 4px 0;
   color: var(--ink);
+}
+
+.relatives .avatar {
+  align-self: flex-start;
 }
 
 .relatives li a:hover {
@@ -777,14 +810,20 @@ p {
 }
 
 .relative-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
+/* Distant relatives have long labels ("father's mother's younger sister's husband"). */
 .relative-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
   color: var(--muted);
   font-size: 0.86rem;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: right;
 }
 
 /* On phones the infobox sits above the article: drop what the header
@@ -801,19 +840,26 @@ p {
     gap: 6px;
   }
 
+  .relatives li {
+    max-width: 100%;
+  }
+
   .relatives li a {
     gap: 6px;
     padding: 3px 10px 3px 3px;
     border: 1px solid var(--rule);
-    border-radius: 999px;
+    border-radius: 16px;
   }
 
-  .relative-name {
-    flex: none;
+  .relatives .avatar {
+    align-self: center;
+    margin-top: 0;
   }
 
   .relative-label {
+    margin-left: 0;
     font-size: 0.8rem;
+    text-align: left;
   }
 }
 
@@ -925,9 +971,14 @@ p {
 
 .comment-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   font-size: 0.88rem;
+}
+
+.comment-head > .muted {
+  white-space: nowrap;
 }
 
 .comment-body {
@@ -1009,6 +1060,12 @@ p {
   background: var(--wash);
 }
 
+.people .person-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .people .person-name {
   font-weight: 600;
 }
@@ -1019,10 +1076,12 @@ p {
 }
 
 .people .person-label {
-  margin-left: auto;
+  flex: 0 1 auto;
+  max-width: 45%;
   color: var(--muted);
   font-size: 0.9rem;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: right;
 }
 
 .letter-group h2 {
@@ -1268,6 +1327,11 @@ textarea:focus {
   box-shadow: var(--focus);
 }
 
+/* An option as long as a long name must not widen the page. */
+select {
+  max-width: 100%;
+}
+
 input[type='checkbox'],
 input[type='radio'] {
   width: 18px;
@@ -1425,10 +1489,22 @@ legend {
   color: var(--muted);
 }
 
-.palette .item-meta {
+/* A long name, its nicknames and a long relationship share one row: all of them wrap. */
+.palette [cmdk-item] > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.palette [cmdk-item] > .item-meta {
+  flex: 0 1 auto;
+  max-width: 45%;
   margin-left: auto;
+  /* Wrap between words only: a one-word term (భార్య) stays whole. */
+  overflow-wrap: break-word;
   color: var(--muted);
   font-size: 0.86rem;
+  line-height: 1.35;
+  text-align: right;
 }
 
 /* ---------- Family tree (family-chart), light ---------- */

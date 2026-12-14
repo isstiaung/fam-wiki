@@ -60,6 +60,10 @@ export default async function MePage({ searchParams }: PageProps<'/me'>) {
               link: (chunks) => <Link href={`/p/${me.slug}`}>{chunks}</Link>,
             })}
           </p>
+        ) : index.size === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            {t('emptyTree')}
+          </p>
         ) : requested ? (
           <p className="notice pending" style={{ margin: 0 }}>
             {t('waitingForConfirmation', { name: requested.displayName })}

@@ -91,7 +91,9 @@ function ChangeRow({ change, grouped }: { change: PendingChange; grouped: boolea
           </Link>
         )}
       </td>
-      <td>{change.submittedBy?.name ?? '—'}</td>
+      <td>
+        <span className="fw-from">{change.submittedBy?.name ?? '—'}</span>
+      </td>
       <td className="fw-when">{formatDateTime(change.updatedAt)}</td>
       <td className="fw-actions">
         {!grouped && (

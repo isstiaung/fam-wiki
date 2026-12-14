@@ -7,19 +7,11 @@ import { useRouter } from 'next/navigation.js'
 import React, { useEffect, useRef } from 'react'
 
 import type { ChartDatum } from '@/lib/family/chart'
+import { initials } from '@/lib/text'
 
 // family-chart writes cards with innerHTML, so names must be escaped here.
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => [...part][0])
-    .join('')
-    .toUpperCase()
 
 /** The parts of family-chart's tree node a card uses. */
 interface CardDatum {
@@ -29,7 +21,8 @@ interface CardDatum {
 
 /**
  * A card in the same style as the rest of the wiki: initials, name, and how
- * they're related to you. The viewer's own card is marked by id, not by the
+ * they're related to you. Long names take two lines, and the card's title
+ * holds the whole name and relationship when even that isn't enough. The viewer's own card is marked by id, not by the
  * text of its label, which depends on the interface language.
  */
 const cardHtml = (selfId: string | undefined) => (d: CardDatum) => {
@@ -37,7 +30,7 @@ const cardHtml = (selfId: string | undefined) => (d: CardDatum) => {
   const label = String(d.data.data.label ?? '')
   const isYou = selfId !== undefined && d.data.id === selfId
   return `
-    <div class="card-inner tree-card">
+    <div class="card-inner tree-card" title="${escapeHtml(label ? `${name} · ${label}` : name)}">
       <span class="tree-avatar" aria-hidden="true">${escapeHtml(initials(name))}</span>
       <span class="tree-text">
         <span class="tree-name">${escapeHtml(name)}</span>

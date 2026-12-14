@@ -47,11 +47,24 @@ function withLanguage(path: string, lang: Language) {
   return url.pathname + url.search
 }
 
-function NavLink({ href, icon, label, current }: { href: string; icon: React.ReactNode; label: string; current?: boolean }) {
+function NavLink({
+  href,
+  icon,
+  label,
+  current,
+  title,
+}: {
+  href: string
+  icon: React.ReactNode
+  label: string
+  current?: boolean
+  /** For a label that may be cut short, such as the account's name. */
+  title?: string
+}) {
   return (
-    <Link href={href} aria-current={current ? 'page' : undefined} prefetch={false}>
+    <Link href={href} aria-current={current ? 'page' : undefined} prefetch={false} title={title}>
       {icon}
-      {label}
+      <span className="nav-text">{label}</span>
     </Link>
   )
 }
@@ -123,7 +136,13 @@ export function Shell({
           </div>
         </div>
         <nav className="nav" aria-label={t('account')}>
-          <NavLink href="/me" icon={<UserCircle />} label={viewer.user.name || t('yourAccount')} current={active === 'me'} />
+          <NavLink
+            href="/me"
+            icon={<UserCircle />}
+            label={viewer.user.name || t('yourAccount')}
+            title={viewer.user.name || undefined}
+            current={active === 'me'}
+          />
           <form action={signOut}>
             <button type="submit">
               <LogOut aria-hidden="true" />

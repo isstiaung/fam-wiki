@@ -116,10 +116,12 @@ export function PeoplePicker({
         ))}
         {shown.length === 0 && (
           <li className="picker-empty">
-            {t.rich('nobodyCalled', {
-              query: query.trim(),
-              link: (chunks) => <a href={`/people/new?name=${encodeURIComponent(query.trim())}`}>{chunks}</a>,
-            })}
+            {query.trim()
+              ? t.rich('nobodyCalled', {
+                  query: query.trim(),
+                  link: (chunks) => <a href={`/people/new?name=${encodeURIComponent(query.trim())}`}>{chunks}</a>,
+                })
+              : t('nobodyYet')}
           </li>
         )}
       </ul>

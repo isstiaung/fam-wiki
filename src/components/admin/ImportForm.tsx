@@ -12,6 +12,9 @@ import type { ImportField } from '@/lib/import/values'
 import { checkImport, importStepAction, undoImportStep, type ImportState, type StepResult } from './importActions'
 import { ImportPreview } from './ImportPreview'
 
+/** Warnings shown before the rest fold away. */
+const FOLD_WARNINGS = 12
+
 const initial: ImportState = { errors: [], warnings: [] }
 const noSubscribe = () => () => {}
 
@@ -214,8 +217,9 @@ export function ImportForm({
           <Banner type="error">
             <strong>{t('fixTheseFirst')}</strong>
             <ul>
-              {state.errors.map((e) => (
-                <li key={e}>{e}</li>
+              {/* By position: two rows can have the same message. */}
+              {state.errors.map((e, i) => (
+                <li key={i}>{e}</li>
               ))}
             </ul>
           </Banner>
@@ -224,10 +228,21 @@ export function ImportForm({
       {state.warnings.length > 0 && (
         <Banner type="warning">
           <ul>
-            {state.warnings.map((w) => (
-              <li key={w}>{w}</li>
+            {state.warnings.slice(0, FOLD_WARNINGS).map((w, i) => (
+              <li key={i}>{w}</li>
             ))}
           </ul>
+          {/* A sheet with hundreds of rows can warn about each: keep the preview in view. */}
+          {state.warnings.length > FOLD_WARNINGS && (
+            <details>
+              <summary>{t('moreWarnings', { count: state.warnings.length - FOLD_WARNINGS })}</summary>
+              <ul>
+                {state.warnings.slice(FOLD_WARNINGS).map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </Banner>
       )}
 
@@ -272,8 +287,8 @@ export function ImportForm({
             })}
             {phase.notes.length > 0 && (
               <ul>
-                {phase.notes.map((n) => (
-                  <li key={n}>{n}</li>
+                {phase.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
                 ))}
               </ul>
             )}

@@ -53,6 +53,8 @@
     padding: calc(var(--base) * 0.6) calc(var(--base) * 0.8);
     border-bottom: 1px solid var(--theme-elevation-100);
     vertical-align: middle;
+    /* Emails in the claims and "from" columns have nowhere else to break. */
+    overflow-wrap: anywhere;
   }
 
   tbody:last-child tr:last-child td {
@@ -93,6 +95,52 @@
   color: var(--theme-elevation-600);
 }
 
+/* Who sent it: a name, or an email when the account has none, which has no
+   spaces to wrap at and would push the buttons off the table. */
+.fw-from {
+  display: block;
+  max-width: 16rem;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone each change is a block: what, then who and when, then the buttons. */
+@media (max-width: 760px) {
+  .fw-table {
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: calc(var(--base) * 0.25) calc(var(--base) * 0.6);
+      padding: calc(var(--base) * 0.5) calc(var(--base) * 0.8);
+      border-bottom: 1px solid var(--theme-elevation-100);
+    }
+
+    th,
+    td {
+      display: block;
+      padding: 0;
+      border-bottom: 0;
+    }
+
+    td:first-child {
+      flex-basis: 100%;
+    }
+
+    .fw-from {
+      max-width: 100%;
+    }
+
+    .fw-actions {
+      width: auto;
+      margin-left: auto;
+    }
+  }
+}
+
 .fw-actions {
   width: 1%;
   white-space: nowrap;
@@ -115,6 +163,8 @@
 
 .fw-import-form {
   display: grid;
+  /* One column that never grows past the screen: file inputs are wide. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--base);
   max-width: 640px;
   margin-bottom: var(--base);
@@ -122,10 +172,13 @@
 
 .fw-file {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--base) * 0.3);
   font-weight: 600;
 
   input[type='file'] {
+    min-width: 0;
+    max-width: 100%;
     padding: calc(var(--base) * 0.75);
     border: 1px dashed var(--theme-elevation-250);
     border-radius: var(--style-radius-m);
@@ -183,6 +236,7 @@
 /* Import: the sheet's name, its two sources, and the preview of a re-import. */
 .fw-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--base) * 0.3);
   font-weight: 600;
 
@@ -206,7 +260,9 @@
 
 .fw-source {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--base) * 0.75);
+  min-width: 0;
   margin: 0;
   padding: var(--base);
   border: 1px solid var(--theme-elevation-150);

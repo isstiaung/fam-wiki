@@ -160,6 +160,9 @@
 }
 
 .profile-form select {
+  /* A set width, so the longest name in the list can't widen the page on a phone. */
+  width: 16rem;
+  max-width: 100%;
   padding: 7px 10px;
 }
 
@@ -304,8 +307,9 @@
 
 .tagger-bar-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 8px 14px;
 }
 
 .tagger-keys-toggle {

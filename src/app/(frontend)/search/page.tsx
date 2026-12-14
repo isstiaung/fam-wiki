@@ -55,7 +55,7 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
                   <li key={p.id}>
                     <Link href={`/p/${p.slug}`}>
                       <Avatar name={p.displayName} size="small" />
-                      <span>
+                      <span className="person-text">
                         <span className="person-name">{p.displayName}</span>
                         {meta.length > 0 && <span className="person-meta"> {meta.join(', ')}</span>}
                       </span>

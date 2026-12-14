@@ -67,19 +67,79 @@ export default async function NewPersonPage({ searchParams }: PageProps<'/people
         </div>
       )}
 
-      <div className="form-layout">
-        <form action={proposeRelative} className="form">
-          <input type="hidden" name="back" value={back} />
+      {people.length === 0 ? (
+        // Everyone joins through a relative, so the first people come from an import.
+        <p className="empty">
+          {viewer.role === 'admin'
+            ? t.rich('emptyTreeAdmin', { link: (chunks) => <Link href="/admin/import">{chunks}</Link> })
+            : t('emptyTree')}
+        </p>
+      ) : (
+        <div className="form-layout">
+          <form action={proposeRelative} className="form">
+            <input type="hidden" name="back" value={back} />
 
-          <section className="form-section">
-            <h2>{t('howRelated')}</h2>
-            <div className="field-grid">
+            <section className="form-section">
+              <h2>{t('howRelated')}</h2>
+              <div className="field-grid">
+                <label>
+                  {t('relatedTo')}
+                  <select name="relative" required defaultValue={relative}>
+                    <option value="" disabled>
+                      {t('chooseSomeone')}
+                    </option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t('theyAre')}
+                  <select name="relation" defaultValue={relation}>
+                    {RELATIONS.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`relations.${value}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>
+                    {t('parentLink')} <span className="optional">{t('parentLinkNote')}</span>
+                  </span>
+                  <select name="kind" defaultValue="biological">
+                    {KINDS.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`kinds.${value}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>
+                    {t('otherParent')} <span className="optional">{t('otherParentNote')}</span>
+                  </span>
+                  <select name="otherParent" defaultValue="">
+                    <option value="">{t('nobodyElse')}</option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section className="form-section">
+              <h2>{t('whoAreThey')}</h2>
               <label>
-                {t('relatedTo')}
-                <select name="relative" required defaultValue={relative}>
-                  <option value="" disabled>
-                    {t('chooseSomeone')}
-                  </option>
+                {t('existing')}
+                <span className="hint">{t('existingHint')}</span>
+                <select name="existing" defaultValue="">
+                  <option value="">{t('someoneNew')}</option>
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.displayName}
@@ -87,74 +147,23 @@ export default async function NewPersonPage({ searchParams }: PageProps<'/people
                   ))}
                 </select>
               </label>
-              <label>
-                {t('theyAre')}
-                <select name="relation" defaultValue={relation}>
-                  {RELATIONS.map((value) => (
-                    <option key={value} value={value}>
-                      {t(`relations.${value}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>
-                  {t('parentLink')} <span className="optional">{t('parentLinkNote')}</span>
-                </span>
-                <select name="kind" defaultValue="biological">
-                  {KINDS.map((value) => (
-                    <option key={value} value={value}>
-                      {t(`kinds.${value}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>
-                  {t('otherParent')} <span className="optional">{t('otherParentNote')}</span>
-                </span>
-                <select name="otherParent" defaultValue="">
-                  <option value="">{t('nobodyElse')}</option>
-                  {people.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.displayName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </section>
+            </section>
 
-          <section className="form-section">
-            <h2>{t('whoAreThey')}</h2>
-            <label>
-              {t('existing')}
-              <span className="hint">{t('existingHint')}</span>
-              <select name="existing" defaultValue="">
-                <option value="">{t('someoneNew')}</option>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </section>
+            <PersonFields person={name ? { givenName: name } : undefined} />
 
-          <PersonFields person={name ? { givenName: name } : undefined} />
+            <PublishChoice canPublish={viewer.role === 'admin'} cancelHref={of ? `/p/${of.slug}` : '/people'} />
+          </form>
 
-          <PublishChoice canPublish={viewer.role === 'admin'} cancelHref={of ? `/p/${of.slug}` : '/people'} />
-        </form>
-
-        <aside className="form-aside" aria-label={tc('tips')}>
-          <h2>{t('tipPartTitle')}</h2>
-          <p>{t('tipPart')}</p>
-          <h2>{t('tipNameTitle')}</h2>
-          <p>{t('tipName')}</p>
-          <h2>{t('tipLinkTitle')}</h2>
-          <p>{t('tipLink')}</p>
-        </aside>
-      </div>
+          <aside className="form-aside" aria-label={tc('tips')}>
+            <h2>{t('tipPartTitle')}</h2>
+            <p>{t('tipPart')}</p>
+            <h2>{t('tipNameTitle')}</h2>
+            <p>{t('tipName')}</p>
+            <h2>{t('tipLinkTitle')}</h2>
+            <p>{t('tipLink')}</p>
+          </aside>
+        </div>
+      )}
     </Shell>
   )
 }

@@ -158,8 +158,8 @@ export default async function MergeLogPage({ params, searchParams }: PageProps<'
           <section>
             <h2 className="section-title">{t('log.warnings')}</h2>
             <ul className="merge-moves">
-              {log.warnings.map((w) => (
-                <li key={w}>{w}</li>
+              {log.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
               ))}
             </ul>
           </section>

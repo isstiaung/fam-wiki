@@ -2,7 +2,7 @@ import './missing.css'
 
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { getTranslations } from 'next-intl/server'
+import { getFormatter, getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { formatFuzzyDate, formatLifespan } from '@/lib/family/format'
@@ -59,6 +59,7 @@ export default async function WhatsMissingPage({ searchParams }: PageProps<'/mis
   const isAdmin = viewer.role === 'admin'
   const t = await getTranslations('missing')
   const tLib = await getTranslations('lib')
+  const format = await getFormatter()
 
   const [index, family, facts] = await Promise.all([
     loadPeopleIndex(viewer.payload),
@@ -274,12 +275,16 @@ export default async function WhatsMissingPage({ searchParams }: PageProps<'/mis
           .filter((k) => total(k) > 0 || k === kind)
           .map((k) => (
             <Link key={k} href={href({ branch, kind: k })} aria-current={k === kind ? 'page' : undefined}>
-              {t(`kinds.${k}`)} <span className="count">{total(k)}</span>
+              {t(`kinds.${k}`)} <span className="count">{format.number(total(k))}</span>
             </Link>
           ))}
       </nav>
 
-      {shown.size === 0 && <p className="empty">{kind ? t('nothingOfKind') : isAdmin ? t('nothing') : t('member.nothing')}</p>}
+      {shown.size === 0 && (
+        <p className="empty">
+          {index.size === 0 ? t('emptyTree') : kind ? t('nothingOfKind') : isAdmin ? t('nothing') : t('member.nothing')}
+        </p>
+      )}
 
       {SECTIONS.map(([section, kinds]) => {
         const present = (kinds as readonly IssueKind[]).filter((k) => shown.has(k))
@@ -290,7 +295,7 @@ export default async function WhatsMissingPage({ searchParams }: PageProps<'/mis
             {present.map((k) => (
               <section key={k} id={k} className="gap-group">
                 <h3>
-                  {t(`kinds.${k}`)} <span className="count">{total(k)}</span>
+                  {t(`kinds.${k}`)} <span className="count">{format.number(total(k))}</span>
                 </h3>
                 <p className="muted small">{t(`why.${k}`)}</p>
                 <ul className="gaps">{shown.get(k)!.map(row)}</ul>
