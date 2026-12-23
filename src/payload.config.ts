@@ -8,6 +8,7 @@ import { CloudflareContext, getCloudflareContext } from '@opennextjs/cloudflare'
 import { GetPlatformProxyOptions } from 'wrangler'
 import { r2Storage } from '@payloadcms/storage-r2'
 
+import { adminPanelOnly } from './access/builtIns'
 import { googleOAuth } from './auth/google'
 import { KinshipTerms } from './globals/KinshipTerms'
 import { Users } from './collections/Users'
@@ -71,6 +72,21 @@ const cloudflare =
 /** The bucket media lives in. Direct uploads (src/lib/directUpload.ts) write to it too. */
 export const mediaBucket = cloudflare.env.R2
 
+const collections = [
+  People,
+  ParentLinks,
+  Partnerships,
+  Articles,
+  Entries,
+  Comments,
+  DiscussionMessages,
+  Media,
+  Users,
+  TellSubmissions,
+  ImportSources,
+  Imports,
+]
+
 export default buildConfig({
   serverURL,
   // Development only: dev servers on other datasets (DEV_DATA_SWITCH) each keep
@@ -105,20 +121,7 @@ export default buildConfig({
       },
     },
   },
-  collections: [
-    People,
-    ParentLinks,
-    Partnerships,
-    Articles,
-    Entries,
-    Comments,
-    DiscussionMessages,
-    Media,
-    Users,
-    TellSubmissions,
-    ImportSources,
-    Imports,
-  ],
+  collections,
   globals: [KinshipTerms],
   // Unused, and every extra read path is one more place access rules must hold.
   graphQL: { disable: true },
@@ -146,7 +149,13 @@ export default buildConfig({
       collections: { media: true },
     }),
   ],
-})
+  // The collections Payload adds itself (locks, preferences) are for the admin panel only.
+}).then((config) =>
+  adminPanelOnly(
+    config,
+    collections.map((collection) => collection.slug),
+  ),
+)
 
 // Adapted from https://github.com/opennextjs/opennextjs-cloudflare/blob/d00b3a13e42e65aad76fba41774815726422cc39/packages/cloudflare/src/api/cloudflare-context.ts#L328C36-L328C46
 function getCloudflareContextFromWrangler(): Promise<CloudflareContext> {

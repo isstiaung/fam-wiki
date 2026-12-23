@@ -13,6 +13,7 @@ import { adminOnly, adminOnlyField, isActive, isAdmin, selfOrAdmin } from '@/acc
 import { ACCESS_PENDING, googleVerifiedEmail } from '@/auth/google'
 import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
+import { ACCOUNT } from '@/lib/accounts'
 
 /** What a sign-up nobody vouches for is told (Payload's first-register endpoint, or code that forgot `trustedSetup`). */
 const NO_SIGN_UP =
@@ -99,11 +100,32 @@ const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, originalDo
   return data
 }
 
+/**
+ * Removing an account (ACCOUNT's `remove`: active back to pending) signs it
+ * out everywhere, and so does taking admin away: the session token says
+ * "admin" (`role` is in it), and a session nobody can use is simpler to
+ * reason about than one that every check must remember to refuse. The checks
+ * stay (isActive, on every request) for a session that outlives this.
+ */
+const endSessions: CollectionBeforeChangeHook = ({ data, operation, originalDoc }) => {
+  if (operation !== 'update' || !originalDoc) return data
+  const removed = isActive(originalDoc) && data.status === ACCOUNT.events.remove.to
+  const demoted = originalDoc.role === 'admin' && data.role !== undefined && data.role !== 'admin'
+  if (removed || demoted) data.sessions = []
+  return data
+}
+
 /** Password sign-in is off in production (see passwordLoginAllowed). */
 const blockPasswordLogin: CollectionBeforeOperationHook = ({ args, operation, req }) => {
   if ((operation === 'login' || operation === 'forgotPassword') && !passwordLoginAllowed()) {
     throw new Forbidden(req.t)
   }
+  return args
+}
+
+/** A pending account's session, if it still has one, can't be kept alive: no new token for it. */
+const blockPendingRefresh: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+  if (operation === 'refresh' && req.user && !isActive(req.user)) throw new Forbidden(req.t)
   return args
 }
 
@@ -131,8 +153,8 @@ export const Users: CollectionConfig = {
     delete: adminOnly,
   },
   hooks: {
-    beforeOperation: [blockPasswordLogin],
-    beforeChange: [defaultStatus],
+    beforeOperation: [blockPasswordLogin, blockPendingRefresh],
+    beforeChange: [defaultStatus, endSessions],
     beforeLogin: [blockPending],
     // Keep their comments attributed: set the account to pending instead.
     beforeDelete: [
