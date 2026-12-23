@@ -4,6 +4,18 @@ A private place for the family to add what they know about each other, read abou
 
 Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Workers with D1 and R2 (from Payload's `with-cloudflare-d1` template).
 
+## Use it for your own family
+
+The wiki is one site for one family: you run your own copy, and your family's data stays in your own Cloudflare account. Nothing in this repository is anyone's real family; the people in the tests and the sample data are made up.
+
+1. **Try it** with the made-up family: follow [Local development](#local-development) below.
+2. **Start your own** on your computer: `pnpm family admin you@gmail.com`, then `pnpm family` (see [Your real family, on this laptop](#your-real-family-on-this-laptop)). Add people by hand, or import a spreadsheet or GEDCOM file at `/admin/import`.
+3. **Put it online** when you're ready. You need a Cloudflare account (Workers, a D1 database and an R2 bucket) and a Google OAuth client for sign-in; a Claude API key and Workers AI are optional. Then follow [Move your local data to the live site](#move-your-local-data-to-the-live-site).
+
+The kinship words cover Tamil, Telugu, Hindi and English; admins can override any term for their family. The interface is in English, with every string in `src/messages/` ready for translation.
+
+**Keep your family's data out of git.** Backups (`*.zip`) and `.env` are ignored; the real wiki's data lives outside this folder.
+
 ## What's in it
 
 - **People and the tree**: relationships including remarriage, adoption and placeholders; relationship labels in English, Tamil, Telugu and Hindi; an interactive tree at `/tree`.
@@ -175,3 +187,7 @@ pnpm payload migrate
 | `src/seed/` | Sample family used by tests and the dev seed |
 
 Note: `next build` runs in production mode and uses the **remote** D1 binding (`"remote": true` in `wrangler.jsonc`), so building needs a real D1 database and a logged-in wrangler.
+
+## License
+
+[MIT](LICENSE).
