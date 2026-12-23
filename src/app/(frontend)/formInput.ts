@@ -8,6 +8,8 @@ import type { Viewer } from '@/lib/viewer'
 
 export const text = (formData: FormData, name: string, max = 20_000) =>
   String(formData.get(name) ?? '')
+    // Browsers send line breaks in form values as CR LF.
+    .replace(/\r\n?/g, '\n')
     .trim()
     .slice(0, max)
 
