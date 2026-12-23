@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import { chunks } from '@/lib/chunks'
+import { mediaHeldByMerges } from '@/lib/merge/apply'
 import type { LibTranslator } from '@/lib/translator'
 import { acceptedType, mimeTypeOf, plainMimeType, uploadName } from '@/lib/uploadRules'
 import type { User } from '@/payload-types'
@@ -40,7 +41,9 @@ export async function referencedMedia(payload: Payload, ids: number[]): Promise<
     for (const v of personVersions.docs) keep((v.version as { photo?: unknown }).photo)
     for (const s of told.docs) keep(s.source)
   }
-  return new Set(ids.filter((id) => used.has(Number(id))))
+  // A merged-away person's profile photo, which undoing the merge would put back.
+  const held = ids.length ? await mediaHeldByMerges(payload) : new Set<number>()
+  return new Set(ids.filter((id) => used.has(Number(id)) || held.has(Number(id))))
 }
 
 /**

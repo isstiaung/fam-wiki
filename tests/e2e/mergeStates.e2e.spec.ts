@@ -5,6 +5,7 @@ import { getPayload, type Payload } from 'payload'
 import { applyMerge, loadMerge, MERGE_KEY, mergeLogs, undoMerge } from '../../src/lib/merge/apply'
 import { planMerge } from '../../src/lib/merge/plan'
 import messages from '../../src/messages/en'
+import { referencedMedia } from '../../src/lib/uploads'
 import config from '../../src/payload.config.js'
 import type { User } from '../../src/payload-types'
 
@@ -61,6 +62,7 @@ test.describe('Merge records', () => {
       await payload.delete({ collection: 'people', id: p.id })
     }
     await payload.delete({ collection: 'payload-kv', where: { 'data.kept.name': { equals: NAME } } as never }).catch(() => {})
+    await payload.delete({ collection: 'media', where: { filename: { like: `${NAME}-portrait` } } })
   })
 
   test('a merge that dies part-way leaves a record, and its undo puts things back', async () => {
@@ -96,5 +98,51 @@ test.describe('Merge records', () => {
     expect(await people()).toHaveLength(2)
     const stored = await payload.kv.get<{ status: string }>(`${MERGE_KEY}${log.id}`)
     expect(stored?.status).toBe('undone')
+  })
+
+  // A 1×1 PNG.
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+  /** A merge where the copy has a profile photo nobody else uses, and the admin doesn't take it. */
+  async function mergedAwayPhoto() {
+    for (const p of await people()) {
+      await payload.delete({ collection: 'entries', where: { subjects: { in: [p.id] } } })
+      await payload.delete({ collection: 'people', id: p.id })
+    }
+    const ids = await duplicates()
+    const photo = await payload.create({
+      collection: 'media',
+      data: {},
+      file: { data: PNG, mimetype: 'image/png', name: `${NAME}-portrait.png`, size: PNG.length },
+    })
+    await payload.update({ collection: 'people', id: ids.removed, data: { photo: photo.id, _status: 'published' } })
+    const loaded = (await loadMerge(payload, ids.kept, ids.removed))!
+    const log = await applyMerge(payload, loaded, planMerge(loaded.ctx, { fields: { photo: 'kept' } }, t), admin, t)
+    expect((await payload.findByID({ collection: 'people', id: ids.kept, depth: 0 })).photo ?? null).toBeNull()
+    return { ids, photo, log }
+  }
+
+  test('the nightly cleanup keeps a merged-away person’s photo while the merge can be undone', async () => {
+    const { photo, log } = await mergedAwayPhoto()
+    // No record shows it any more, but undo needs it to bring the copy back.
+    expect(await referencedMedia(payload, [photo.id])).toEqual(new Set([photo.id]))
+    const back = await undoMerge(payload, log, admin, t)
+    expect(back.status).toBe('undone')
+    const copy = (await people())[1]
+    expect(copy.photo).toBe(photo.id)
+    // Once undone, the record no longer holds the file: the person does.
+    await payload.update({ collection: 'people', id: copy.id, data: { photo: null, _status: 'published' } })
+    await payload.delete({ collection: 'media', id: photo.id })
+  })
+
+  test('undo brings the copy back without a photo that has been removed since', async () => {
+    const { photo, log } = await mergedAwayPhoto()
+    await payload.delete({ collection: 'media', id: photo.id })
+    const back = await undoMerge(payload, log, admin, t)
+    expect(back.status).toBe('undone')
+    const all = await people()
+    expect(all).toHaveLength(2)
+    expect(all[1]).toMatchObject({ occupation: 'Potter' })
+    expect(all[1].photo ?? null).toBeNull()
   })
 })
