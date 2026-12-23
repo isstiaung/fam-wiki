@@ -25,6 +25,8 @@ export interface ImportPerson {
   death: FuzzyDate | null
   birthOrder?: number
   isLiving: boolean
+  /** The sheet said so in its is_living column, rather than leaving it to the dates. */
+  livingStated?: boolean
   nativePlace?: string
   currentLocation?: string
   phone?: string
@@ -55,6 +57,14 @@ export interface ImportPlan {
    * isn't reported as "missing from the sheet" or cleared.
    */
   fields?: ImportField[]
+  /**
+   * Those of `fields` this particular sheet has no column for: one it never
+   * had, one that was removed, or one whose heading is misspelt (and so
+   * reported as an unknown column). The sheet says nothing about them, which
+   * is not the same as saying they're empty: a re-import leaves them alone
+   * (see diffImport).
+   */
+  absent?: ImportField[]
 }
 
 const PEOPLE_COLUMNS = [
@@ -64,6 +74,31 @@ const PEOPLE_COLUMNS = [
 ]
 /** The template has no education or placeholder columns. */
 const SHEET_FIELDS = IMPORT_FIELDS.filter((f) => f !== 'education' && f !== 'isPlaceholder')
+/** The column each of those is read from. */
+export const COLUMN_OF: Partial<Record<ImportField, string>> = {
+  givenName: 'given_name',
+  familyName: 'family_name',
+  displayName: 'display_name',
+  nicknames: 'nicknames',
+  gender: 'gender',
+  birth: 'birth_date',
+  death: 'death_date',
+  birthOrder: 'birth_order',
+  isLiving: 'is_living',
+  nativePlace: 'native_place',
+  currentLocation: 'current_city',
+  phone: 'phone',
+  email: 'email',
+  occupation: 'occupation',
+  nakshatram: 'nakshatram',
+  rasi: 'rasi',
+}
+/**
+ * What Payload's email fields accept (its `email` validation), so an address
+ * the wiki would refuse is reported by the check, not half-way through writing.
+ */
+const EMAIL =
+  /^(?!.*\.\.)[\w!#$%&'*+/=?^`{|}~-](?:[\w!#$%&'*+/=?^`{|}~.-]*[\w!#$%&'*+/=?^`{|}~-])?@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i
 const PARTNERSHIP_COLUMNS = ['person_key', 'partner_key', 'order', 'start_date', 'end_date', 'end_reason']
 
 type Row = Record<string, string>
@@ -72,8 +107,17 @@ type Row = Record<string, string>
 export const OLDEST_LIVING = 105
 type Sheet = 'people' | 'partnerships'
 
-function parse(text: string, sheet: Sheet, expected: string[], plan: ImportPlan, t: LibTranslator): Row[] {
-  if (!text.trim()) return []
+type DateLike = { value?: string | null; precision?: string | null } | null | undefined
+
+/** Born so long ago that, with no death date, they're taken to have died. */
+const tooOldToBeLiving = (birth: DateLike, now = new Date()) =>
+  birth?.value ? (dateRange(birth as FuzzyDate)?.[1] ?? Infinity) / 10000 < now.getFullYear() - OLDEST_LIVING : false
+
+/** Whether someone the sheet says nothing about is taken to be living: no death date, and not impossibly old. */
+export const assumedLiving = (birth: DateLike, death: DateLike) => !death?.value && !tooOldToBeLiving(birth)
+
+function parse(text: string, sheet: Sheet, expected: string[], plan: ImportPlan, t: LibTranslator): { rows: Row[]; headers: string[] } {
+  if (!text.trim()) return { rows: [], headers: [] }
   const result = Papa.parse<Row>(text.replace(/^﻿/, ''), {
     header: true,
     delimiter: ',', // Google Sheets' CSV export
@@ -91,7 +135,7 @@ function parse(text: string, sheet: Sheet, expected: string[], plan: ImportPlan,
   if (unknown.length) {
     plan.warnings.push(t('import.unknownColumns', { sheet: t('import.sheet', { sheet }), columns: unknown.join(', ') }))
   }
-  return result.data
+  return { rows: result.data, headers }
 }
 
 const GENDERS: Record<string, Gender> = {
@@ -108,8 +152,9 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
   const plan: ImportPlan = { people: [], parentLinks: [], partnerships: [], errors: [], warnings: [], fields: SHEET_FIELDS }
   // Row numbers go in as text: as numbers they'd be formatted "1,234".
   const peopleRow = (row: number) => t('import.where', { sheet: 'people', row: String(row) })
-  const rows = parse(peopleCsv, 'people', PEOPLE_COLUMNS, plan, t)
+  const { rows, headers } = parse(peopleCsv, 'people', PEOPLE_COLUMNS, plan, t)
   if (!rows.length) plan.errors.push(t('import.noPeople'))
+  plan.absent = SHEET_FIELDS.filter((f) => !headers.includes(COLUMN_OF[f]!))
 
   const date = (value: string, where: string) => {
     const d = parseFuzzyDateInput(value)
@@ -149,8 +194,9 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
     const birth = date(r.birth_date ?? '', where)
     // A blank "living" means living, unless they'd be impossibly old: a
     // grandparent's grandparent with no death date isn't having birthdays.
-    const tooOld = !living && !death && birth ? (dateRange(birth)?.[1] ?? Infinity) / 10000 < new Date().getFullYear() - OLDEST_LIVING : false
+    const tooOld = !living && !death && tooOldToBeLiving(birth)
     if (tooOld) plan.warnings.push(t('import.assumedNotLiving', { where, name: r.given_name || key }))
+    if (r.email && !EMAIL.test(r.email)) plan.errors.push(t('import.badEmail', { where, value: r.email }))
 
     plan.people.push({
       key,
@@ -164,11 +210,12 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
       death,
       birthOrder: Number.isInteger(birthOrder) ? birthOrder : undefined,
       // Living unless a death date, an explicit "no" or their age says otherwise.
-      isLiving: living ? yes(living) : !death && !tooOld,
+      isLiving: living ? yes(living) : assumedLiving(birth, death),
+      livingStated: Boolean(living),
       nativePlace: optional(r.native_place),
       currentLocation: optional(r.current_city),
       phone: optional(r.phone),
-      email: optional(r.email),
+      email: r.email && EMAIL.test(r.email) ? r.email : undefined,
       occupation: optional(r.occupation),
       nakshatram: traditional(r.nakshatram, NAKSHATRA_OPTIONS, 'nakshatram', where),
       rasi: traditional(r.rasi, RASI_OPTIONS, 'rasi', where),
@@ -196,7 +243,7 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
   }
 
   const seenPairs = new Set<string>()
-  parse(partnershipsCsv, 'partnerships', PARTNERSHIP_COLUMNS, plan, t).forEach((r, i) => {
+  parse(partnershipsCsv, 'partnerships', PARTNERSHIP_COLUMNS, plan, t).rows.forEach((r, i) => {
     const where = t('import.where', { sheet: 'partnerships', row: String(i + 2) })
     if (!keys.has(r.person_key)) return plan.errors.push(t('import.unknownPerson', { where, key: r.person_key }))
     if (!keys.has(r.partner_key)) return plan.errors.push(t('import.unknownPartner', { where, key: r.partner_key }))
@@ -210,11 +257,14 @@ export function planImport(peopleCsv: string, t: LibTranslator, partnershipsCsv 
     if (endReason && !ENDS.includes(endReason)) {
       plan.errors.push(t('import.badEndReason', { where, reasons: ENDS.join(', ') }))
     }
+    // As the wiki stores it (a whole number from 1): 0 or "first" would be refused only when written.
     const order = r.order ? Number(r.order) : undefined
+    const goodOrder = order === undefined || (Number.isInteger(order) && order >= 1)
+    if (!goodOrder) plan.errors.push(t('import.badPartnershipOrder', { where }))
     plan.partnerships.push({
       aKey: r.person_key,
       bKey: r.partner_key,
-      order: Number.isInteger(order) ? order : undefined,
+      order: goodOrder ? order : undefined,
       start: date(r.start_date ?? '', where),
       end: date(r.end_date ?? '', where),
       endReason,
