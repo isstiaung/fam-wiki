@@ -249,6 +249,9 @@
       "fileGone": "The original file couldn’t be found to read again."
     },
     "hasComments": "Can’t undo: the family has left {count, plural, one {a comment} other {# comments}} on memories from this submission. Hide or move those first.",
+    "undoPending": "Can’t put this back yet: {count, plural, one {a change to {names} is} other {changes to {names} are}} waiting for review, and putting the old values back would publish {count, plural, one {it} other {them}} unreviewed. Publish or reject {count, plural, one {it} other {them}} in the review queue first.",
+    "articleOf": "{name}’s article",
+    "undoRecordGone": "{count, plural, one {One change wasn’t put back: the record it was made to no longer exists (merged into another, or deleted).} other {# changes weren’t put back: the records they were made to no longer exist (merged into others, or deleted).}}",
     "busy": "Someone is already working on this submission (in another tab, or a moment ago). Reload to see where it stands.",
     "readAgainSince": "This proposal was read again since this page was opened, so these ticks are for an older one. Reload and review the new proposal."
   },

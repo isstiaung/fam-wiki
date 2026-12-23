@@ -62,6 +62,7 @@
     "undoStopped": "Undoing stopped part-way, so part of what it added may still be there. Finish undoing it.",
     "finishUndo": "Finish undoing",
     "readAgain": "Read again",
+    "unreadableProposal": "The saved proposal can’t be shown: it isn’t in the form this version of the wiki expects. Read it again for a fresh one.",
     "appliedTitle": "Applied",
     "undo": "Undo all of it",
     "undone": "Undone. Everything this submission added was removed, and the facts it changed were put back.",

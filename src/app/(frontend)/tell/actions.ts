@@ -5,7 +5,17 @@ import { getTranslations } from 'next-intl/server'
 
 import { canExtract } from '@/lib/extract'
 import { claim } from '@/lib/stateMachine'
-import { applyTelling, loadSnapshot, prepareTelling, RevertFailed, revertTelling, undoTelling, UndoRefused, type Applied } from '@/lib/tell/apply'
+import {
+  applyTelling,
+  loadSnapshot,
+  prepareTelling,
+  refuseWhilePending,
+  RevertFailed,
+  revertTelling,
+  undoTelling,
+  UndoRefused,
+  type Applied,
+} from '@/lib/tell/apply'
 import { MAX_INPUT_CHARS, Proposal, tellEnabled } from '@/lib/tell/proposal'
 import { Decisions, planTelling } from '@/lib/tell/review'
 import { isStuck, moveTell, proposalStamp, TELL } from '@/lib/tell/status'
@@ -199,7 +209,11 @@ export async function recoverApply(formData: FormData) {
   let error: string | undefined
   try {
     const applied = submission.applied as unknown as Applied | null
-    if (applied?.changeSet) await revertTelling(viewer.payload, applied, tLib)
+    if (applied?.changeSet) {
+      // Putting a field back publishes the record: never over a draft waiting for review.
+      await refuseWhilePending(viewer.payload, applied, tLib)
+      await revertTelling(viewer.payload, applied, tLib)
+    }
     if (!(await moveTell(viewer.payload, 'recover', submission, { error: null, applied: null, changeSet: null }))) error = tLib('tell.busy')
   } catch (e) {
     error = e instanceof Error ? e.message : String(e)
@@ -221,15 +235,17 @@ export async function undoSubmission(formData: FormData) {
   const submission = await payload.findByID({ collection: 'tell-submissions', id, depth: 0, overrideAccess: true })
   if (!(await moveTell(payload, 'undo', submission, { error: null }))) fail(`/tell/${id}`, tLib('tell.busy'))
   let error: string | undefined
+  let warnings: string[] = []
   try {
-    await undoTelling(payload, { ...submission, status: 'undoing' }, tLib)
+    ;({ warnings } = await undoTelling(payload, { ...submission, status: 'undoing' }, tLib))
   } catch (e) {
     error = e instanceof Error ? e.message : String(e)
     if (e instanceof UndoRefused) await claim(payload, TELL, 'undoRefused', { collection: 'tell-submissions', id })
     // Stopped part-way: stay `undoing`, with the error, so the page offers to finish it.
     else await payload.update({ collection: 'tell-submissions', id, data: { error }, overrideAccess: true }).catch(() => {})
   }
-  if (!error) await claim(payload, TELL, 'undone', { collection: 'tell-submissions', id })
+  // What couldn't be put back (a record merged away or deleted since) stays on the submission's page.
+  if (!error) await claim(payload, TELL, 'undone', { collection: 'tell-submissions', id, set: { error: warnings.join(' ') || null } })
   // fail() and redirect() throw, so they stay outside the try.
   if (error) fail(`/tell/${id}`, error)
   redirect(`/tell/${id}`)

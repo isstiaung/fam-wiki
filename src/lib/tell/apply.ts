@@ -7,7 +7,7 @@ import { refId, toFuzzyDate } from '@/lib/family/load'
 import { TELL_PREFIX } from '@/lib/changeSets'
 import { createAll, removeByOrigin } from '@/lib/import/apply'
 import { comparable, same, storable } from '@/lib/import/values'
-import { pendingChanges } from '@/lib/moderation'
+import { pendingChanges, pendingRecordIds } from '@/lib/moderation'
 import type { LibTranslator } from '@/lib/translator'
 import type { Person, TellSubmission, User } from '@/payload-types'
 import { appendParagraphs, type FamilySnapshot, type TellPlan } from './review'
@@ -279,16 +279,60 @@ async function outsideReferences(payload: Payload, changeSet: string): Promise<s
 }
 
 /**
+ * Refuse to put a submission back while a change to a record it updated is
+ * waiting for review. Putting a field back saves the record as published,
+ * and Payload starts every save from the latest version: a member's waiting
+ * draft would go live with it, unreviewed. (What the submission created is
+ * only deleted, never saved, and an apply's own rollback runs seconds after
+ * the apply checked the same thing.)
+ */
+export async function refuseWhilePending(payload: Payload, applied: Pick<Applied, 'updated'>, t: LibTranslator) {
+  const names: string[] = []
+  for (const collection of ['people', 'articles'] as const) {
+    const ids = (applied.updated ?? []).filter((change) => change.collection === collection).map((change) => change.id)
+    const pending = await pendingRecordIds(payload, collection, ids)
+    for (const id of pending) {
+      const doc = (await payload.findByID({
+        collection,
+        id,
+        depth: collection === 'articles' ? 1 : 0,
+        draft: true,
+        overrideAccess: true,
+        disableErrors: true,
+      })) as unknown as Doc | null
+      const person = (collection === 'articles' ? doc?.person : doc) as { displayName?: string | null; givenName?: string | null } | null | undefined
+      const name = person?.displayName || person?.givenName || `#${id}`
+      names.push(collection === 'articles' ? t('tell.articleOf', { name }) : name)
+    }
+  }
+  if (names.length) throw new UndoRefused(t('tell.undoPending', { names: [...new Set(names)].join(', '), count: names.length }))
+}
+
+/**
  * Put back what a submission changed and remove what it created. Safe to run
  * again, or over an apply that stopped part-way: a field is put back only
  * where it still holds what the submission set, and what it created is
- * found by origin.
+ * found by origin. A change to a record that no longer exists (deleted, or
+ * an article a merge folded into another) is skipped and reported in
+ * `warnings`: there is nothing left to put back. Callers other than an
+ * apply's own rollback check refuseWhilePending first.
  */
-export async function revertTelling(payload: Payload, applied: Applied, t: LibTranslator) {
+export async function revertTelling(payload: Payload, applied: Applied, t: LibTranslator): Promise<{ warnings: string[] }> {
   // Restore fields only where they still hold what this submission set, so a
   // later edit by someone else isn't thrown away.
+  let gone = 0
   for (const change of [...applied.updated].reverse()) {
-    const doc = (await payload.findByID({ collection: change.collection, id: change.id, depth: 0, overrideAccess: true })) as unknown as Doc
+    const doc = (await payload.findByID({
+      collection: change.collection,
+      id: change.id,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })) as unknown as Doc | null
+    if (!doc) {
+      gone++
+      continue
+    }
     const data: Doc = {}
     for (const [field, value] of Object.entries(change.after)) {
       if (same(comparable(field, doc[field]), value)) data[field] = storable(field, change.before[field])
@@ -315,11 +359,14 @@ export async function revertTelling(payload: Payload, applied: Applied, t: LibTr
   await payload.delete({ collection: 'entries', where, overrideAccess: true })
   await payload.delete({ collection: 'articles', where, overrideAccess: true })
   await removeByOrigin(payload, applied.changeSet, t)
+  return { warnings: gone ? [t('tell.undoRecordGone', { count: gone })] : [] }
 }
 
 /**
  * Undo an applied submission. Checks first that nothing added since refers
- * to the people it created, so undo either goes through or changes nothing.
+ * to the people it created, and that no change to a record it updated is
+ * waiting for review, so undo either goes through or changes nothing.
+ * Returns warnings for what couldn't be put back (see revertTelling).
  */
 export async function undoTelling(payload: Payload, submission: Pick<TellSubmission, 'applied' | 'status'>, t: LibTranslator) {
   const applied = submission.applied as unknown as Applied | null | undefined
@@ -342,5 +389,6 @@ export async function undoTelling(payload: Payload, submission: Pick<TellSubmiss
     comments += (await payload.count({ collection: 'comments', where: { entry: { in: part } }, overrideAccess: true })).totalDocs
   }
   if (comments) throw new UndoRefused(t('tell.hasComments', { count: comments }))
-  await revertTelling(payload, applied, t)
+  await refuseWhilePending(payload, applied, t)
+  return revertTelling(payload, applied, t)
 }
