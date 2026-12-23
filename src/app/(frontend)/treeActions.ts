@@ -217,13 +217,13 @@ export async function claimPerson(formData: FormData) {
   })
   if (taken.totalDocs) fail('/me', t('personTaken', { name: person.displayName ?? '' }))
 
-  // Users may update their own account; `person` itself stays admin-only.
+  // Only this action writes `requestedPerson` for a member (the field is admin-only through
+  // Payload's API, which would skip the checks above); `person` itself waits for an admin.
   await viewer.payload.update({
     collection: 'users',
     id: viewer.user.id,
     data: { requestedPerson: person.id },
-    user: viewer.user,
-    overrideAccess: false,
+    overrideAccess: true,
   })
   redirect('/me?claimed=1')
 }

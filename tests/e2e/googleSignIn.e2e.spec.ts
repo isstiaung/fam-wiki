@@ -168,8 +168,9 @@ test.describe('Google sign-in, through the plugin’s callback', () => {
     await payload.create({ collection: 'users', data: { email: INVITED, password: crypto.randomUUID(), role: 'member' }, user: admin })
     expect(await account(payload, INVITED)).toMatchObject({ role: 'member', status: 'active' })
 
-    const result = await signInWithGoogle(payload, { email: INVITED, sub: 'google-invited' })
-    expect(await account(payload, INVITED)).toMatchObject({ role: 'member', status: 'active', sub: 'google-invited' })
+    const result = await signInWithGoogle(payload, { email: INVITED, sub: 'google-invited', name: 'Invited Relative' })
+    // Their name comes from Google (the account itself can't set it through the API).
+    expect(await account(payload, INVITED)).toMatchObject({ role: 'member', status: 'active', sub: 'google-invited', name: 'Invited Relative' })
     expect(result.location).toBe('/')
     expect(result.cookie).toContain('payload-token=')
   })

@@ -10,6 +10,7 @@ import { ADMIN, BASE, MEMBER, signedIn } from '../helpers/session'
 
 // Regression tests for the adversarial pass: each was a real hole.
 const other = { email: 'other-e2e@family.local', password: 'other-e2e' }
+const FREE = 'E2e-access-free'
 const photo = readFileSync(fileURLToPath(new URL('../fixtures/photo.png', import.meta.url)))
 const api = { headers: { Origin: BASE } } // what a browser on our site would send
 
@@ -20,6 +21,7 @@ async function cleanUp() {
     await payload.delete({ collection: 'payload-locked-documents', where: { 'user.value': { equals: user.id } } })
   }
   await payload.delete({ collection: 'users', where: { email: { equals: other.email } } })
+  await payload.delete({ collection: 'people', where: { givenName: { equals: FREE } } })
   await payload.delete({ collection: 'media', where: { filename: { like: 'private-e2e' } } })
   await payload.delete({ collection: 'payload-preferences', where: { key: { like: 'e2e-' } } })
 }
@@ -106,6 +108,48 @@ test.describe('Access rules', () => {
     expect(await sessions()).toEqual([])
     expect((await asAdmin.request.get(`${BASE}/api/people`, api)).status()).toBe(403)
     await asAdmin.context().close()
+  })
+
+  test('a member can’t rename themselves or say who they are through the API, only with “This is me”', async ({ browser }) => {
+    const payload = await getPayload({ config })
+    const user = (await payload.find({ collection: 'users', where: { email: { equals: other.email } } })).docs[0]
+    await payload.update({ collection: 'users', id: user.id, data: { status: 'active', role: 'member', name: 'Other', requestedPerson: null } })
+    const page = await signedIn(browser, other)
+    // Someone who already has an account (the seed's member), someone free, and someone not published.
+    const priya = (await payload.find({ collection: 'users', where: { email: { equals: MEMBER.email } }, depth: 0 })).docs[0]
+    const taken = priya.person as number
+    const free = await payload.create({ collection: 'people', data: { givenName: FREE, gender: 'female', _status: 'published' } })
+    const unpublished = await payload.create({ collection: 'people', data: { givenName: FREE, familyName: 'Draft', gender: 'female', _status: 'draft' }, draft: true })
+    const stored = () => payload.findByID({ collection: 'users', id: user.id, depth: 0 })
+
+    // Straight to Payload's API, which lets an account update itself: nothing of who they are changes.
+    for (const data of [
+      { name: 'Arjun (admin)' },
+      { requestedPerson: taken },
+      { requestedPerson: unpublished.id },
+      { requestedPerson: free.id },
+      { name: 'Arjun (admin)', requestedPerson: free.id, person: free.id, role: 'admin', sub: 'made-up' },
+    ]) {
+      await page.request.patch(`${BASE}/api/users/${user.id}`, { ...api, data })
+      expect(await stored(), JSON.stringify(data)).toMatchObject({ name: 'Other', requestedPerson: null, person: null, role: 'member' })
+    }
+    // Their own setting still saves.
+    expect((await page.request.patch(`${BASE}/api/users/${user.id}`, { ...api, data: { kinshipLanguage: 'ta' } })).status()).toBe(200)
+    expect((await stored()).kinshipLanguage).toBe('ta')
+
+    // “This is me” checks who is asked for: not someone who already has an account…
+    await page.goto(`${BASE}/me`)
+    await page.locator('select[name=person]').selectOption(String(taken))
+    await page.getByRole('button', { name: 'This is me' }).click()
+    await expect(page.getByText('already has an account')).toBeVisible()
+    expect((await stored()).requestedPerson).toBeNull()
+    // …and someone free is asked for, for an admin to confirm.
+    await page.goto(`${BASE}/me`)
+    await page.locator('select[name=person]').selectOption(String(free.id))
+    await page.getByRole('button', { name: 'This is me' }).click()
+    await expect(page.getByText('Thanks! An admin will confirm who you are.')).toBeVisible()
+    expect(await stored()).toMatchObject({ requestedPerson: free.id, person: null })
+    await page.context().close()
   })
 
   test('a pending account’s session, if it still has one, opens nothing: not Payload’s own collections either', async ({ browser }) => {

@@ -185,7 +185,14 @@ export const Users: CollectionConfig = {
       index: true,
       access: { update: adminOnlyField },
     },
-    { name: 'name', type: 'text', admin: { description: 'From their Google account.' } },
+    {
+      // Shown beside what they post. It comes from Google at each sign-in; an account can update
+      // itself through the API (selfOrAdmin), and that must not be a way to post under another name.
+      name: 'name',
+      type: 'text',
+      admin: { description: 'From their Google account.' },
+      access: { update: adminOnlyField },
+    },
     {
       // Google's account id. Declared here rather than left to the OAuth plugin
       // so the schema (and migrations) don't depend on whether Google is configured.
@@ -235,6 +242,8 @@ export const Users: CollectionConfig = {
         description:
           'Who they say they are, waiting for an admin to confirm (see the review queue).',
       },
+      // Set by "This is me" (claimPerson), which checks who is asked for; not through the API.
+      access: { update: adminOnlyField },
     },
     {
       name: 'kinshipLanguage',
