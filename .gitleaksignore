@@ -1,0 +1,2 @@
+# A made-up key ("abc") in a unit test for reading GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
+574c986c55ceb6149026c022713f8ab135e9c2d0:tests/unit/googleSheets.spec.ts:private-key:112

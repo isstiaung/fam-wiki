@@ -55,5 +55,9 @@ node_modules/
 # Claude Code agent worktrees
 /.claude/worktrees/
 
+# Backups hold the whole family (people, photos, emails): never commit one
+*.zip
+# Local secrets for wrangler
+.dev.vars*
 # Extra dev servers on other datasets (NEXT_DIST_DIR, see DEV_DATA_SWITCH)
 /.next-*/
