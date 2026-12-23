@@ -23,6 +23,7 @@ test.describe('Sign in', () => {
     await payload.create({
       collection: 'users',
       data: { ...pending, role: 'member', status: 'pending' },
+      context: { trustedSetup: true },
     })
   })
 

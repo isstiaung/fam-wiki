@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+
 import {
   APIError,
   Forbidden,
@@ -12,6 +14,11 @@ import { ACCESS_PENDING, googleVerifiedEmail } from '@/auth/google'
 import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
 
+/** What a sign-up nobody vouches for is told (Payload's first-register endpoint, or code that forgot `trustedSetup`). */
+const NO_SIGN_UP =
+  'Accounts are made by signing in with Google or by an admin’s invitation, not by signing up. ' +
+  'For the first admin, set BOOTSTRAP_ADMIN_EMAIL and sign in with Google (locally: pnpm seed, or pnpm family admin <email>).'
+
 /** The email allowed to become the first admin (set before the first sign-in). */
 const isBootstrapAdmin = (email: unknown) => {
   const allowed = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase()
@@ -19,14 +26,36 @@ const isBootstrapAdmin = (email: unknown) => {
 }
 
 /**
- * Accounts an admin creates are invitations and start active. Accounts created
- * any other way (an unknown Google sign-in, or Payload's first-register
- * endpoint on an empty site) are access requests: pending members, whatever
- * role or status the request asked for. The one exception is
+ * Leave nothing on an account that whoever held it before could use: the
+ * password becomes one nobody knows (a random hash, which no password
+ * matches), and its sessions, password-reset token and lock-out go.
+ */
+function forgetCredentials(data: Record<string, unknown>) {
+  data.salt = randomBytes(32).toString('hex')
+  data.hash = randomBytes(32).toString('hex')
+  data.sessions = []
+  data.resetPasswordToken = null
+  data.resetPasswordExpiration = null
+  data.loginAttempts = 0
+  data.lockUntil = null
+}
+
+/**
+ * Accounts come from two places only: a Google sign-in, or an admin adding
+ * the email (an invitation). Accounts an admin creates start active.
+ * Accounts a Google sign-in creates are access requests: pending members,
+ * whatever role or status the request asked for. The one exception is
  * BOOTSTRAP_ADMIN_EMAIL signing in with Google, which becomes an active
  * admin: being the first to sign up must never be enough, or whoever finds a
- * fresh deploy first would own it. Server-side setup (seed, tests) opts out
- * with `context.trustedSetup`.
+ * fresh deploy first would own it. Server-side setup (seed, tests, a
+ * restore) opts out with `context.trustedSetup`.
+ *
+ * Anything else is refused, and no account is made: that is Payload's
+ * first-register endpoint, open to anyone while a site has no accounts. It
+ * used to leave a pending member behind (the sign-in that follows the create
+ * is refused, but D1 has no transaction to undo the create with), holding a
+ * password its sender chose. For the owner's email, that account was then
+ * promoted at the owner's first Google sign-in, password and all.
  *
  * A Google sign-in is recognised by what our own callback noted on the
  * request (googleVerifiedEmail), never by the data: a sign-up with a
@@ -39,13 +68,21 @@ const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, originalDo
   const google = googleVerifiedEmail(req)
   const sameEmail = (email: unknown) => typeof email === 'string' && email.trim().toLowerCase() === google
   if (operation === 'update') {
-    // The owner's account exists but can't get in (an earlier sign-in, or a
-    // restore, left it a pending member): signing in with Google promotes it.
-    // Only from pending, so an owner another admin made a member stays one.
-    const pendingOwner = google && sameEmail(originalDoc?.email) && isBootstrapAdmin(google) && originalDoc?.status === 'pending'
-    if (pendingOwner && (data.email === undefined || sameEmail(data.email))) {
-      data.role = 'admin'
-      data.status = 'active'
+    // The sign-in callback updating the account Google has just verified.
+    if (google && sameEmail(originalDoc?.email) && (data.email === undefined || sameEmail(data.email))) {
+      // The owner's account exists but can't get in (an earlier sign-in, or a
+      // restore, left it a pending member): signing in with Google promotes it.
+      // Only from pending, so an owner another admin made a member stays one.
+      const pendingOwner = isBootstrapAdmin(google) && originalDoc?.status === 'pending'
+      if (pendingOwner) {
+        data.role = 'admin'
+        data.status = 'active'
+      }
+      // The first time Google vouches for an account that already existed (and
+      // whenever it is promoted), nothing set on it before counts any more: it
+      // may not have been this person who set it. Later sign-ins by the same
+      // Google account (`sub`) leave the password and other sessions alone.
+      if (pendingOwner || !originalDoc?.sub || originalDoc.sub !== data.sub) forgetCredentials(data)
     }
     return data
   }
@@ -57,8 +94,7 @@ const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, originalDo
   } else if (isAdmin(req.user) || req.context.trustedSetup) {
     data.status ??= 'active'
   } else {
-    data.role = 'member'
-    data.status = 'pending'
+    throw new APIError(NO_SIGN_UP, 403)
   }
   return data
 }

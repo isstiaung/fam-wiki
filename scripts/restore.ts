@@ -100,7 +100,7 @@ async function restoringAdmin(payload: Payload) {
       collection: 'users',
       data: { email, role: 'admin', status: 'active', password: randomBytes(32).toString('hex') },
       overrideAccess: true,
-      // Without it, an account made with nobody signed in is a pending access request.
+      // Without it, an account can't be made with nobody signed in.
       context: accountContext,
     })
     payload.logger.info(`Created admin account ${email} (signs in with Google).`)

@@ -18,19 +18,22 @@ const admin = async () => {
 }
 
 test.describe('Integrity rules', () => {
-  test('an account nobody invited starts as a pending member, whatever it asks for', async () => {
+  test('an account nobody invited or vouched for isn’t created, whatever it asks for', async () => {
     const payload = await getPayload({ config })
     const email = `stranger-${Date.now()}@example.com`
     // What Payload's open first-register endpoint does: create without a signed-in admin.
-    const user = await payload.create({
-      collection: 'users',
-      data: { email, password: 'x-long-password', role: 'admin', status: 'active' },
-      overrideAccess: true,
-    })
+    await expect(
+      payload.create({
+        collection: 'users',
+        data: { email, password: 'x-long-password', role: 'admin', status: 'active' },
+        overrideAccess: true,
+      }),
+    ).rejects.toThrow()
+    const found = await payload.find({ collection: 'users', where: { email: { equals: email } }, limit: 1 })
     try {
-      expect(user).toMatchObject({ role: 'member', status: 'pending' })
+      expect(found.docs).toEqual([])
     } finally {
-      await payload.delete({ collection: 'users', id: user.id })
+      for (const user of found.docs) await payload.delete({ collection: 'users', id: user.id })
     }
   })
 

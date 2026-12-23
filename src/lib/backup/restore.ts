@@ -50,8 +50,8 @@ const write = { depth: 0, overrideAccess: true, context } as const
 
 /**
  * Restored accounts keep the role and status they had. Without
- * `trustedSetup`, an account created without a signed-in admin is an access
- * request (a pending member; see Users' defaultStatus).
+ * `trustedSetup`, an account can't be created with no admin signed in (see
+ * Users' defaultStatus).
  */
 export const accountContext = { ...context, trustedSetup: true }
 

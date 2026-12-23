@@ -514,7 +514,7 @@ describe('restore steps', () => {
       ['admin', 'active'],
       ['member', 'pending'],
     ])
-    // Without it, Users' defaultStatus makes every account a script creates a pending member.
+    // Without it, Users' defaultStatus refuses an account a script creates with no admin signed in.
     expect(created.every((c) => c.context?.trustedSetup === true)).toBe(true)
     expect(state.warnings).toEqual([t('backup.devAccountSkipped', { email: 'admin@family.local' })])
     expect(state.ids.users).toEqual({ '2': 500, '3': 501 })
