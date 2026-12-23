@@ -8,6 +8,7 @@ import {
   endRestore,
   newRestoreState,
   recordRestoreStep,
+  requireRunningRestore,
   RESTORE,
   RESTORE_QUIET_MS,
   restoreMarker,
@@ -113,6 +114,19 @@ describe('the restore marker', () => {
     await recordRestoreStep(bucket, state, t)
     expect((await restoreMarker(bucket))?.created).toEqual({ people: [101, 102], media: [33] })
     await expect(recordRestoreStep(bucket, { ...state, restoreId: 'someone-else' }, t)).rejects.toThrow(/stopped or cleared/)
+  })
+
+  it('checks the note before a step writes: only the running restore it belongs to may go on', async () => {
+    const { bucket } = memoryBucket()
+    // No restore at all, e.g. cleared from another tab.
+    await expect(requireRunningRestore(bucket, 'gone', t)).rejects.toThrow(/stopped or cleared/)
+    const state = newRestoreState(1, await beginRestore(bucket, 1, t))
+    await expect(requireRunningRestore(bucket, state.restoreId, t)).resolves.toBeUndefined()
+    await expect(requireRunningRestore(bucket, 'someone-else', t)).rejects.toThrow(/stopped or cleared/)
+    await expect(requireRunningRestore(bucket, undefined, t)).rejects.toThrow(/stopped or cleared/)
+    // Finished: nothing more may be written under its name.
+    await completeRestore(bucket, state, t)
+    await expect(requireRunningRestore(bucket, state.restoreId, t)).rejects.toThrow(/stopped or cleared/)
   })
 })
 

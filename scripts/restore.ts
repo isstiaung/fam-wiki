@@ -42,6 +42,7 @@ import {
   finishRestore,
   newRestoreState,
   recordRestoreStep,
+  requireRunningRestore,
   RESTORE_HEARTBEAT_MS,
   type RestoreState,
   restoreMediaFile,
@@ -117,9 +118,13 @@ async function thumbnailOf(entry: MediaFile, archive: BackupArchive) {
 }
 
 let restoreId: string | undefined
-/** After each step, note what the restore has created (src/lib/backup/restore.ts, RESTORE). */
-const tracked = async <R extends RestoreState | { state: RestoreState }>(result: Promise<R>): Promise<R> => {
-  const value = await result
+/**
+ * A step: only while the note is still this restore's (it may have been cleared from the admin
+ * page meanwhile), and afterwards note what the restore has created (src/lib/backup/restore.ts, RESTORE).
+ */
+const tracked = async <R extends RestoreState | { state: RestoreState }>(run: () => Promise<R>): Promise<R> => {
+  await requireRunningRestore(mediaBucket, restoreId, t)
+  const value = await run()
   await recordRestoreStep(mediaBucket, 'state' in value ? value.state : value, t)
   return value
 }
@@ -132,10 +137,11 @@ const transport: RestoreTransport = {
     restoreId = await beginRestore(mediaBucket, admin, t)
     return newRestoreState(admin, restoreId)
   },
-  users: (users, state) => tracked(restoreUsers(payload, users, state, { createAccounts: process.env.RESTORE_ACCOUNTS === 'yes' }, t)),
+  users: (users, state) => tracked(() => restoreUsers(payload, users, state, { createAccounts: process.env.RESTORE_ACCOUNTS === 'yes' }, t)),
   async media(doc, entry, archive, state) {
     const zipped = archive.file(entry.path)!
-    return tracked(
+    const thumbnail = await thumbnailOf(entry, archive)
+    return tracked(() =>
       restoreMediaFile(
         payload,
         mediaBucket,
@@ -147,14 +153,14 @@ const transport: RestoreTransport = {
           },
         },
         state,
-        await thumbnailOf(entry, archive),
+        thumbnail,
       ),
     )
   },
-  records: (slug, items, state) => tracked(restoreRecords(payload, slug, items, state, t)),
-  finish: (users, kinship, state) => tracked(finishRestore(payload, users, kinship, state)),
+  records: (slug, items, state) => tracked(() => restoreRecords(payload, slug, items, state, t)),
+  finish: (users, kinship, state) => tracked(() => finishRestore(payload, users, kinship, state)),
   complete: (state) => completeRestore(mediaBucket, state, t),
-  undo: (state) => tracked(undoRestore(payload, state, t, 200)),
+  undo: (state) => tracked(() => undoRestore(payload, state, t, 200)),
   end: (state) => endRestore(mediaBucket, state.restoreId),
 }
 

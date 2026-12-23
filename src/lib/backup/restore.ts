@@ -538,10 +538,27 @@ const createdIds = (state: Pick<RestoreState, 'ids'>) =>
 async function updateMarker(bucket: MarkerBucket, restoreId: string | undefined, t: LibTranslator, change: (m: RestoreMarker) => RestoreMarker) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await readMarker(bucket)
-    if (!current || current.marker.id !== restoreId || current.marker.phase !== 'running') throw new Error(t('backup.restoreReplaced'))
+    if (!current || current.marker.id !== restoreId || current.marker.phase !== 'running') throw new RestoreReplaced(t('backup.restoreReplaced'))
     if (await writeMarker(bucket, change(current.marker), current.etag)) return
   }
-  throw new Error(t('backup.restoreReplaced'))
+  throw new RestoreReplaced(t('backup.restoreReplaced'))
+}
+
+/** A step came from a restore whose note is gone, finished or another restore's: it must not write. */
+export class RestoreReplaced extends Error {}
+
+/**
+ * Before a step writes anything: the note must still be this restore's, and
+ * running. Checking only afterwards (recordRestoreStep) refused the step
+ * once it had already written: a tab left open on a restore that was
+ * cleared or replaced would add accounts and records nobody's note lists,
+ * and its undo would delete by id whatever holds those ids now.
+ */
+export async function requireRunningRestore(bucket: Pick<R2Bucket, 'get'>, restoreId: string | undefined, t: LibTranslator) {
+  const current = await readMarker(bucket)
+  if (!restoreId || !current || current.marker.id !== restoreId || current.marker.phase !== 'running') {
+    throw new RestoreReplaced(t('backup.restoreReplaced'))
+  }
 }
 
 /**

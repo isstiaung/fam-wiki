@@ -384,6 +384,57 @@ test.describe('Backup and restore', () => {
     }
   })
 
+  test('a step from a restore that was cleared or replaced writes nothing', async ({ page }) => {
+    const payload = await getPayload({ config })
+    const email = 'e2e-stale-restore@family.example'
+    const made = () => payload.count({ collection: 'users', where: { email: { equals: email } } }).then((r) => r.totalDocs)
+    // What a tab left open on an old restore would send: its own restore id, and an admin account to create.
+    const step = {
+      step: 'users',
+      createAccounts: true,
+      users: [{ id: 9001, email, name: 'Stale restore', role: 'admin', status: 'active' }],
+      state: { restoreId: 'a-restore-cleared-since', ids: {}, createdUsers: [] as number[], fallbackUser: 1, warnings: [] as string[] },
+    }
+    await page.goto(`${BASE}/login`)
+    await signIn(page, ADMIN)
+    await expect(page).toHaveURL(`${BASE}/`)
+    try {
+      // No restore under way at all.
+      await removeRestoreNote(mediaBucket)
+      const none = await page.request.post(`${BASE}/backup/restore`, { data: step, headers: { Origin: BASE } })
+      expect(none.status()).toBe(409)
+      expect((await none.json()).error).toMatch(/stopped or cleared/)
+      expect(await made()).toBe(0)
+
+      // Another restore has started since (its note has another id).
+      await writeRestoreNote(mediaBucket, payload, 'running')
+      const replaced = await page.request.post(`${BASE}/backup/restore`, { data: step, headers: { Origin: BASE } })
+      expect(replaced.ok()).toBe(false)
+      expect((await replaced.json()).error).toMatch(/stopped or cleared/)
+      expect(await made()).toBe(0)
+      // Nor does its undo remove anything: those ids may be the new restore's records by now.
+      const bystander = await payload.create({ collection: 'people', data: { givenName: 'Stalerestore', gender: 'unknown', _status: 'published' }, depth: 0 })
+      const undo = await page.request.post(`${BASE}/backup/restore`, {
+        data: { step: 'undo', state: { ...step.state, ids: { people: { '1': bystander.id } } } },
+        headers: { Origin: BASE },
+      })
+      expect(undo.ok()).toBe(false)
+      expect(await payload.findByID({ collection: 'people', id: bystander.id, depth: 0, disableErrors: true })).not.toBeNull()
+
+      // The same step from the restore the note belongs to goes through.
+      const own = await page.request.post(`${BASE}/backup/restore`, {
+        data: { ...step, state: { ...step.state, restoreId: 'test-running' } },
+        headers: { Origin: BASE },
+      })
+      expect(own.ok()).toBe(true)
+      expect(await made()).toBe(1)
+    } finally {
+      await removeRestoreNote(mediaBucket)
+      await payload.delete({ collection: 'users', where: { email: { equals: email } } })
+      await payload.delete({ collection: 'people', where: { givenName: { equals: 'Stalerestore' } } })
+    }
+  })
+
   test('only admins can download or restore a backup', async ({ browser }) => {
     const page = await signedIn(browser, MEMBER)
     expect((await page.request.get(`${BASE}/backup/download`, { headers: { Origin: BASE } })).status()).toBe(403)
