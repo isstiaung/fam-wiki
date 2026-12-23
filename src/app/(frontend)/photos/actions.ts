@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache.js'
 import { redirect } from 'next/navigation.js'
 import { getTranslations } from 'next-intl/server'
 
-import { pendingEditByOther } from '@/lib/moderation'
+import { isPending, pendingEditByOther } from '@/lib/moderation'
 import { safeReturnTo } from '@/auth/returnTo'
 import { MAX_IN } from '@/lib/chunks'
 import { loadPeopleIndex } from '@/lib/family/load'
@@ -83,7 +83,7 @@ export async function publishPhotos(ids: number[]): Promise<{ ok: boolean; publi
     depth: 0,
     select: { _status: true },
   })
-  const pending = drafts.docs.filter((d) => d._status !== 'published').map((d) => d.id)
+  const pending = drafts.docs.filter(isPending).map((d) => d.id)
   const published = await publishPhotoDrafts(viewer.payload, pending)
   revalidatePath('/photos')
   return { ok: true, published }

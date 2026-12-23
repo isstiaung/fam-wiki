@@ -83,6 +83,7 @@ export async function ImportView({ initPageResult, params, searchParams, user }:
             people: i.people,
             updated: i.updated,
             unfinished: i.unfinished,
+            state: i.state,
           }))}
         />
       </NextIntlClientProvider>

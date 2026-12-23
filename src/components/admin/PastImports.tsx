@@ -14,6 +14,8 @@ export interface PastImportRow {
   people: number
   updated: number
   unfinished?: boolean
+  /** IMPORT in src/lib/import/status.ts: a running import can't be undone yet. */
+  state?: 'applying' | 'stopped' | 'done' | 'undoing'
 }
 
 /**
@@ -65,7 +67,9 @@ export function PastImports({ imports }: { imports: PastImportRow[] }) {
                 <td>
                   {t('pastImport', { when: i.when, people: i.people, updated: i.updated })}
                   {i.source && <span className="fw-kind"> · {i.source}</span>}
-                  {i.unfinished && <span className="fw-kind"> · {t('unfinished')}</span>}
+                  {i.state === 'applying' && <span className="fw-kind"> · {t('running')}</span>}
+                  {i.state === 'stopped' && <span className="fw-kind"> · {t('unfinished')}</span>}
+                  {i.state === 'undoing' && <span className="fw-kind"> · {t('undoStopped')}</span>}
                 </td>
                 <td className="fw-actions">
                   <Button
@@ -73,7 +77,7 @@ export function PastImports({ imports }: { imports: PastImportRow[] }) {
                     buttonStyle="secondary"
                     size="small"
                     margin={false}
-                    disabled={!!busy}
+                    disabled={!!busy || i.state === 'applying'}
                     onClick={() => undo(i.changeSet)}
                   >
                     {busy === i.changeSet ? t('undoing') : t('undo')}

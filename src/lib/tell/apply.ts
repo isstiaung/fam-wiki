@@ -4,15 +4,16 @@ import type { CollectionSlug, Payload, Where } from 'payload'
 
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId, toFuzzyDate } from '@/lib/family/load'
-import { createAll, removeChangeSet } from '@/lib/import/apply'
+import { TELL_PREFIX } from '@/lib/changeSets'
+import { createAll, removeByOrigin } from '@/lib/import/apply'
 import { comparable, same, storable } from '@/lib/import/values'
 import { pendingChanges } from '@/lib/moderation'
 import type { LibTranslator } from '@/lib/translator'
 import type { Person, TellSubmission, User } from '@/payload-types'
 import { appendParagraphs, type FamilySnapshot, type TellPlan } from './review'
 
-/** Change sets of applied submissions; never `import-`, so the spreadsheet undo leaves them alone. */
-export const TELL_PREFIX = 'tell-'
+/** Change sets of applied submissions, and the origin of what they create (src/lib/changeSets.ts). */
+export { TELL_PREFIX }
 
 /** Ids of media the feature keeps: submissions' sources. For the orphan cleanup. */
 export async function tellMediaIds(payload: Payload): Promise<number[]> {
@@ -102,22 +103,23 @@ export interface Applied {
 
 type Doc = Record<string, unknown>
 
+/** An apply failed and so did taking back what it had written: some of it is live. */
+export class RevertFailed extends Error {}
+
+/** Undo refused before changing anything (something added since refers to the submission's people). */
+export class UndoRefused extends Error {}
+
 /**
- * Write a checked plan, published, as one change set: an admin approving
- * their own changes (spec §1), like the spreadsheet import. If any step
- * fails, everything done so far is undone before the error is reported.
+ * Everything an apply will do, worked out before it writes anything: its
+ * change set, its counts, and for each existing person or article it will
+ * change, the fields as they are and as it will leave them. Stored on the
+ * submission when the apply starts, so if the request dies part-way the
+ * page can still put back exactly what it wrote (see TELL `recover`).
  */
-export async function applyTelling(
-  payload: Payload,
-  plan: TellPlan,
-  user: User,
-  t: LibTranslator,
-  options: { source?: number | null } = {},
-): Promise<Applied> {
+export async function prepareTelling(payload: Payload, plan: TellPlan, t: LibTranslator): Promise<Applied> {
   if (plan.errors.length) throw new Error(t('import.fixErrorsFirst'))
-  const changeSet = `${TELL_PREFIX}${randomUUID()}`
   const applied: Applied = {
-    changeSet,
+    changeSet: `${TELL_PREFIX}${randomUUID()}`,
     counts: {
       people: plan.import.people.length,
       parentLinks: plan.import.parentLinks.length,
@@ -128,22 +130,53 @@ export async function applyTelling(
     },
     updated: [],
   }
+  const read = { overrideAccess: true, depth: 0 } as const
+  for (const u of plan.updates) {
+    const doc = (await payload.findByID({ collection: 'people', id: u.personId, ...read })) as unknown as Doc
+    const before: Doc = {}
+    const after: Doc = {}
+    for (const [field, value] of Object.entries(u.data)) {
+      before[field] = comparable(field, doc[field])
+      after[field] = comparable(field, value)
+    }
+    applied.updated.push({ collection: 'people', id: u.personId, before, after })
+  }
+  for (const a of plan.articles) {
+    const person = plan.existing.get(a.person)
+    if (person === undefined) continue
+    const article = (await payload.find({ collection: 'articles', where: { person: { equals: person } }, limit: 1, ...read })).docs[0]
+    if (article) {
+      applied.updated.push({ collection: 'articles', id: article.id, before: { body: article.body ?? null }, after: { body: appendParagraphs(article.body, a.paragraphs) } })
+    }
+  }
+  return applied
+}
+
+/**
+ * Write a checked plan, published, as one change set: an admin approving
+ * their own changes (spec §1), like the spreadsheet import. `prepared` is
+ * prepareTelling's record (made here if not given). If any step fails,
+ * everything done so far is undone before the error is reported; if that
+ * undo fails too, RevertFailed says so.
+ */
+export async function applyTelling(
+  payload: Payload,
+  plan: TellPlan,
+  user: User,
+  t: LibTranslator,
+  options: { source?: number | null; prepared?: Applied } = {},
+): Promise<Applied> {
+  const applied = options.prepared ?? (await prepareTelling(payload, plan, t))
+  const { changeSet } = applied
   const common = { user, overrideAccess: true, depth: 0 } as const
+  const change = (collection: AppliedChange['collection'], id: number) => applied.updated.find((c) => c.collection === collection && c.id === id)
 
   try {
     const ids = await createAll(payload, plan.import, user, changeSet, plan.existing)
     const id = (key: string) => ids.get(key)!
 
     for (const u of plan.updates) {
-      const doc = (await payload.findByID({ collection: 'people', id: u.personId, ...common })) as unknown as Doc
-      const before: Doc = {}
-      const after: Doc = {}
-      for (const [field, value] of Object.entries(u.data)) {
-        before[field] = comparable(field, doc[field])
-        after[field] = comparable(field, value)
-      }
       await payload.update({ collection: 'people', id: u.personId, data: { ...u.data, _status: 'published' } as Partial<Person>, ...common })
-      applied.updated.push({ collection: 'people', id: u.personId, before, after })
     }
 
     for (const e of plan.entries) {
@@ -174,9 +207,10 @@ export async function applyTelling(
       })
       const article = existing.docs[0]
       if (article) {
-        const body = appendParagraphs(article.body, a.paragraphs)
+        const planned = change('articles', article.id)
+        const body = planned ? planned.after.body : appendParagraphs(article.body, a.paragraphs)
         await payload.update({ collection: 'articles', id: article.id, data: { body: body as never, _status: 'published' }, ...common })
-        applied.updated.push({ collection: 'articles', id: article.id, before: { body: article.body ?? null }, after: { body } })
+        if (!planned) applied.updated.push({ collection: 'articles', id: article.id, before: { body: article.body ?? null }, after: { body } })
       } else {
         await payload.create({
           collection: 'articles',
@@ -188,20 +222,26 @@ export async function applyTelling(
     return applied
   } catch (error) {
     // Never leave half a submission live.
-    await revert(payload, applied, t).catch((undoError) =>
-      payload.logger.error({ err: undoError, changeSet }, 'Could not undo a failed Tell the wiki apply'),
-    )
+    try {
+      await revertTelling(payload, applied, t)
+    } catch (undoError) {
+      payload.logger.error({ err: undoError, changeSet }, 'Could not undo a failed Tell the wiki apply')
+      throw new RevertFailed(error instanceof Error ? error.message : String(error))
+    }
     throw error
   }
 }
 
 // ---------- Undo ----------
 
-/** People this change set created that something outside it now refers to. */
+/**
+ * People this submission created that something outside it now refers to.
+ * What it created is found by `origin`, which edits since don't change.
+ */
 async function outsideReferences(payload: Payload, changeSet: string): Promise<string[]> {
   const people = await payload.find({
     collection: 'people',
-    where: { changeSet: { equals: changeSet } },
+    where: { origin: { equals: changeSet } },
     pagination: false,
     depth: 0,
     select: { displayName: true },
@@ -213,7 +253,7 @@ async function outsideReferences(payload: Payload, changeSet: string): Promise<s
     collection: CollectionSlug,
     where: (ids: number[]) => Where,
     fields: string[],
-    ours: (doc: Doc) => boolean = (doc) => doc.changeSet === changeSet,
+    ours: (doc: Doc) => boolean = (doc) => doc.origin === changeSet,
   ) => {
     // Most checks list the chunk twice (parent or child…), so half of D1's budget.
     for (const ids of chunks([...names.keys()], MAX_IN / 2)) {
@@ -238,8 +278,13 @@ async function outsideReferences(payload: Payload, changeSet: string): Promise<s
   return [...referenced].map((id) => names.get(id)!)
 }
 
-/** Put back what a submission changed and remove what it created. */
-async function revert(payload: Payload, applied: Applied, t: LibTranslator) {
+/**
+ * Put back what a submission changed and remove what it created. Safe to run
+ * again, or over an apply that stopped part-way: a field is put back only
+ * where it still holds what the submission set, and what it created is
+ * found by origin.
+ */
+export async function revertTelling(payload: Payload, applied: Applied, t: LibTranslator) {
   // Restore fields only where they still hold what this submission set, so a
   // later edit by someone else isn't thrown away.
   for (const change of [...applied.updated].reverse()) {
@@ -259,7 +304,8 @@ async function revert(payload: Payload, applied: Applied, t: LibTranslator) {
     }
   }
 
-  const where = { changeSet: { equals: applied.changeSet } }
+  // What it created, however it has been edited since.
+  const where = { origin: { equals: applied.changeSet } }
   // An entry's files go with it unless another entry uses them; keep the
   // submission's source by detaching it first.
   const entries = await payload.find({ collection: 'entries', where, pagination: false, depth: 0, overrideAccess: true })
@@ -268,7 +314,7 @@ async function revert(payload: Payload, applied: Applied, t: LibTranslator) {
   }
   await payload.delete({ collection: 'entries', where, overrideAccess: true })
   await payload.delete({ collection: 'articles', where, overrideAccess: true })
-  await removeChangeSet(payload, applied.changeSet, t)
+  await removeByOrigin(payload, applied.changeSet, t)
 }
 
 /**
@@ -277,23 +323,24 @@ async function revert(payload: Payload, applied: Applied, t: LibTranslator) {
  */
 export async function undoTelling(payload: Payload, submission: Pick<TellSubmission, 'applied' | 'status'>, t: LibTranslator) {
   const applied = submission.applied as unknown as Applied | null | undefined
-  if (submission.status !== 'applied' || !applied) throw new Error(t('tell.notApplied'))
-  if (!applied.changeSet?.startsWith(TELL_PREFIX)) throw new Error(t('tell.unknownChangeSet'))
+  // `undoing`: claimed for this undo (TELL in ./status.ts), or finishing one that stopped part-way.
+  if (!['applied', 'undoing'].includes(submission.status) || !applied) throw new UndoRefused(t('tell.notApplied'))
+  if (!applied.changeSet?.startsWith(TELL_PREFIX)) throw new UndoRefused(t('tell.unknownChangeSet'))
   const blocked = await outsideReferences(payload, applied.changeSet)
-  if (blocked.length) throw new Error(t('tell.outsideReferences', { names: blocked.join(', '), count: blocked.length }))
+  if (blocked.length) throw new UndoRefused(t('tell.outsideReferences', { names: blocked.join(', '), count: blocked.length }))
   // Deleting its memories would take the family's comments on them too.
   const entries = await payload.find({
     collection: 'entries',
-    where: { changeSet: { equals: applied.changeSet } },
+    where: { origin: { equals: applied.changeSet } },
     pagination: false,
     depth: 0,
-    select: { changeSet: true },
+    select: { origin: true },
     overrideAccess: true,
   })
   let comments = 0
   for (const part of chunks(entries.docs.map((e) => e.id))) {
     comments += (await payload.count({ collection: 'comments', where: { entry: { in: part } }, overrideAccess: true })).totalDocs
   }
-  if (comments) throw new Error(t('tell.hasComments', { count: comments }))
-  await revert(payload, applied, t)
+  if (comments) throw new UndoRefused(t('tell.hasComments', { count: comments }))
+  await revertTelling(payload, applied, t)
 }

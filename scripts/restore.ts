@@ -19,8 +19,10 @@
  *   pnpm payload run scripts/restore.ts clear
  *
  * removes what a restore that stopped part-way (killed, or its machine went
- * to sleep) left on the site: all people, posts, files and the rest, as the
- * site was empty when it started. Accounts stay.
+ * to sleep) left on the site: the people, posts, files and the rest it
+ * created; anything added since stays, and so do accounts. It refuses while
+ * that restore is still running (in a browser tab or another terminal) and
+ * once it has finished (see RESTORE in src/lib/backup/restore.ts).
  */
 import { randomBytes } from 'node:crypto'
 
@@ -33,11 +35,15 @@ import { FileReader } from '@/lib/backup/fileReader'
 import type { MediaFile } from '@/lib/backup/format'
 import {
   accountContext,
+  beginRestore,
   clearPartialRestore,
+  completeRestore,
   endRestore,
   finishRestore,
-  markRestoreStarted,
   newRestoreState,
+  recordRestoreStep,
+  RESTORE_HEARTBEAT_MS,
+  type RestoreState,
   restoreMediaFile,
   restoreProblem,
   restoreRecords,
@@ -61,7 +67,7 @@ const payload = await getPayload({ config })
 if (file === 'clear') {
   try {
     for (let done = false; !done; ) ({ done } = await clearPartialRestore(payload, mediaBucket, t, 200))
-    payload.logger.info('Removed what the unfinished restore had added. The site is empty again; accounts were kept.')
+    payload.logger.info('Removed what the unfinished restore had added. Accounts, and anything added since, were kept.')
     process.exit(0)
   } catch (error) {
     payload.logger.error(error instanceof Error ? error.message : String(error))
@@ -110,36 +116,52 @@ async function thumbnailOf(entry: MediaFile, archive: BackupArchive) {
   return zipped ? zipped.getData(new Uint8ArrayWriter()) : undefined
 }
 
+let restoreId: string | undefined
+/** After each step, note what the restore has created (src/lib/backup/restore.ts, RESTORE). */
+const tracked = async <R extends RestoreState | { state: RestoreState }>(result: Promise<R>): Promise<R> => {
+  const value = await result
+  await recordRestoreStep(mediaBucket, 'state' in value ? value.state : value, t)
+  return value
+}
+
 const transport: RestoreTransport = {
   async start() {
     const problem = await restoreProblem(payload, archive.manifest.schema, t)
     if (problem) throw new Error(problem)
     const admin = await restoringAdmin(payload)
-    await markRestoreStarted(mediaBucket, admin)
-    return newRestoreState(admin)
+    restoreId = await beginRestore(mediaBucket, admin, t)
+    return newRestoreState(admin, restoreId)
   },
-  users: (users, state) => restoreUsers(payload, users, state, { createAccounts: process.env.RESTORE_ACCOUNTS === 'yes' }, t),
+  users: (users, state) => tracked(restoreUsers(payload, users, state, { createAccounts: process.env.RESTORE_ACCOUNTS === 'yes' }, t)),
   async media(doc, entry, archive, state) {
     const zipped = archive.file(entry.path)!
-    return restoreMediaFile(
-      payload,
-      mediaBucket,
-      doc,
-      {
-        size: entry.size,
-        read: async (onChunk) => {
-          await zipped.getData(new WritableStream({ write: (chunk: Uint8Array) => onChunk(chunk) }))
+    return tracked(
+      restoreMediaFile(
+        payload,
+        mediaBucket,
+        doc,
+        {
+          size: entry.size,
+          read: async (onChunk) => {
+            await zipped.getData(new WritableStream({ write: (chunk: Uint8Array) => onChunk(chunk) }))
+          },
         },
-      },
-      state,
-      await thumbnailOf(entry, archive),
+        state,
+        await thumbnailOf(entry, archive),
+      ),
     )
   },
-  records: (slug, items, state) => restoreRecords(payload, slug, items, state, t),
-  finish: (users, kinship, state) => finishRestore(payload, users, kinship, state),
-  undo: (state) => undoRestore(payload, state, t, 200),
-  end: () => endRestore(mediaBucket),
+  records: (slug, items, state) => tracked(restoreRecords(payload, slug, items, state, t)),
+  finish: (users, kinship, state) => tracked(finishRestore(payload, users, kinship, state)),
+  complete: (state) => completeRestore(mediaBucket, state, t),
+  undo: (state) => tracked(undoRestore(payload, state, t, 200)),
+  end: (state) => endRestore(mediaBucket, state.restoreId),
 }
+
+// A big file can take many minutes: keep saying the restore is alive, so nobody clears it meanwhile.
+const heartbeat = setInterval(() => {
+  if (restoreId) recordRestoreStep(mediaBucket, { restoreId }, t).catch(() => {})
+}, RESTORE_HEARTBEAT_MS)
 
 let lastStage = ''
 try {
@@ -162,10 +184,12 @@ try {
   } else {
     payload.logger.error(`Restore failed; nothing was kept. ${error instanceof Error ? error.message : error}`)
   }
+  clearInterval(heartbeat)
   await archive.close()
   await zipFile.close()
   process.exit(1)
 }
+clearInterval(heartbeat)
 await archive.close()
 await zipFile.close()
 process.exit(0)

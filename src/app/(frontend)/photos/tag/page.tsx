@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation.js'
 import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
+import { isOwnPhotoBatch } from '@/lib/changeSets'
 import { loadPeopleIndex } from '@/lib/family/load'
 import { shortLabels, viewerGraph } from '@/lib/labels'
 import { canDeletePhoto, canSeePhoto, dateInputValue, everPublishedIds, photoForViewer, toPhotoView } from '@/lib/photos'
@@ -39,7 +40,7 @@ export default async function TagPage({ searchParams }: PageProps<'/photos/tag'>
   const photoId = typeof query.photo === 'string' && /^\d+$/.test(query.photo) ? query.photo : undefined
 
   // Members tag their own batches; admins anyone's (from the review queue).
-  if (set && viewer.role !== 'admin' && !set.startsWith(`photos-${viewer.user.id}-`)) notFound()
+  if (set && viewer.role !== 'admin' && !isOwnPhotoBatch(set, viewer.user.id)) notFound()
 
   let docs: Entry[]
   if (photoId) {

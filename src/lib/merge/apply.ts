@@ -6,7 +6,8 @@ import { chunks, MAX_IN } from '@/lib/chunks'
 import { refId } from '@/lib/family/load'
 import type { Gender, ParentKind, PartnershipEnd } from '@/lib/family/types'
 import { TRUSTED_IMPORT } from '@/lib/import/apply'
-import { isModerated, markLatestVersion, MERGED, MODERATED, type ModeratedSlug } from '@/lib/moderation'
+import { isModerated, LATEST_DRAFT, markLatestVersion, MERGED, MODERATED, type ModeratedSlug } from '@/lib/moderation'
+import { claimKv, defineMachine, isStale, nextState } from '@/lib/stateMachine'
 import type { LibTranslator } from '@/lib/translator'
 import type { Person, User } from '@/payload-types'
 import {
@@ -34,9 +35,40 @@ export type MergeStep =
   | { op: 'update'; collection: CollectionSlug; id: number; before: Doc; after: Doc }
   | { op: 'delete'; collection: CollectionSlug; id: number; doc: Doc }
 
+/**
+ * A merge record's life (its `status`):
+ *
+ *   running ──finish──▶ done ──undo──▶ undoing ──undone──▶ undone
+ *      │                                 ▲  │
+ *      └── stuck (died part-way) ──undo──┘  └─ stuck (died part-way) ──undo (finish it)
+ *
+ * The record is written, with every step the merge will take, before it
+ * changes anything, so a merge whose request dies part-way can still be
+ * undone (a step that never ran is skipped). A merge that fails and rolls
+ * itself back deletes its record. `undo` is a compare-and-set on the stored
+ * status (claimKv), so two tabs can't both run it; from `running` or
+ * `undoing` only once stuck (quiet for MERGE_QUIET_MS, or an error
+ * recorded). Undo is safe to run again: what it re-created is remembered.
+ */
+export const MERGE = defineMachine({
+  name: 'merge',
+  states: ['running', 'done', 'undoing', 'undone'],
+  events: {
+    finish: { from: ['running'], to: 'done', by: ['system'] },
+    undo: { from: ['done', 'running', 'undoing'], to: 'undoing', by: ['admin'] },
+    undone: { from: ['undoing'], to: 'undone', by: ['system'] },
+  },
+})
+export type MergeStatus = (typeof MERGE.states)[number]
+
+/** A merge, or its undo, takes seconds: this long without finishing, its request died. */
+export const MERGE_QUIET_MS = 2 * 60_000
+
 export interface MergeLog {
   id: string
-  status: 'done' | 'undone'
+  status: MergeStatus
+  /** Why it stopped part-way: the merge, or its own rollback, failed. */
+  error?: string
   at: string
   by: { id: number; name: string }
   kept: { id: number; name: string; slug: string }
@@ -57,6 +89,16 @@ export interface MergeLog {
   warnings: string[]
   steps: MergeStep[]
   undone?: { at: string; by: { id: number; name: string }; personId: number; slug: string; skipped: number }
+  /** While undoing: when it started, why it stopped if it did, and the records it has re-created so far (step index → new id). */
+  undoing?: { at: string; by: { id: number; name: string }; error?: string; recreated?: Record<string, number> }
+}
+
+/** Where a merge stands for its page: stuck (died part-way), and whether Undo is offered. */
+export function mergeView(log: Pick<MergeLog, 'status' | 'at' | 'error' | 'undoing'>, now = Date.now()) {
+  const stuck =
+    (log.status === 'running' && (Boolean(log.error) || isStale(log.at, MERGE_QUIET_MS, now))) ||
+    (log.status === 'undoing' && (Boolean(log.undoing?.error) || isStale(log.undoing?.at, MERGE_QUIET_MS, now)))
+  return { status: log.status, stuck, busy: (log.status === 'running' || log.status === 'undoing') && !stuck, canUndo: log.status === 'done' || stuck }
 }
 
 export const MERGE_KEY = 'merge:'
@@ -73,6 +115,10 @@ async function saveLog(payload: Payload, log: MergeLog) {
   const data = log as never
   if (existing.docs[0]) await payload.update({ ...common, id: existing.docs[0].id, data: { data } })
   else await payload.create({ ...common, data: { key, data } })
+}
+
+async function deleteLog(payload: Payload, id: string) {
+  await payload.delete({ collection: 'payload-kv', where: { key: { equals: `${MERGE_KEY}${id}` } }, overrideAccess: true })
 }
 
 /** Record fields that point at people, so undo can point them at the restored duplicate. */
@@ -210,7 +256,8 @@ export function mergeStamp(loaded: LoadedMerge): string {
   return createHash('sha256').update(seen.join('\n')).digest('hex').slice(0, 32)
 }
 
-const draftLatest: Where[] =[{ latest: { equals: true } }, { 'version._status': { equals: 'draft' } }]
+/** Changes waiting for review: the same test as everywhere (LATEST_DRAFT in src/lib/moderation.ts). */
+const draftLatest: Where[] = LATEST_DRAFT
 
 /** What a version or a change is called in the review queue. */
 const titleOf = (version: Doc) => {
@@ -266,9 +313,11 @@ export async function pendingInvolving(payload: Payload, people: number[], recor
 
 class Writer {
   steps: MergeStep[] = []
+  /** `planOnly`: record the steps without writing anything (for the merge record written up front). */
   constructor(
     private payload: Payload,
     private user: User,
+    private planOnly = false,
   ) {}
 
   private get common() {
@@ -278,6 +327,10 @@ class Writer {
   /** Change some fields, remembering what they were. Moderated records stay published. */
   async update(collection: CollectionSlug, id: number, data: Doc, current: Doc) {
     const before = Object.fromEntries(Object.keys(data).map((f) => [f, current[f] ?? null]))
+    if (this.planOnly) {
+      this.steps.push({ op: 'update', collection, id, before, after: data })
+      return
+    }
     await this.payload.update({
       collection,
       id,
@@ -289,7 +342,7 @@ class Writer {
   }
 
   async delete(collection: CollectionSlug, id: number, current: Doc) {
-    await this.payload.delete({ collection, id, ...this.common })
+    if (!this.planOnly) await this.payload.delete({ collection, id, ...this.common })
     this.steps.push({ op: 'delete', collection, id, doc: contentOf(current) })
   }
 
@@ -316,11 +369,11 @@ export async function applyMerge(payload: Payload, loaded: LoadedMerge, plan: Me
   const { ctx, docs } = loaded
   const [K, R] = [ctx.kept.id, ctx.removed.id]
   const doc = (collection: string, id: number) => docs.get(key(collection, id))!
-  const w = new Writer(payload, user)
   const removedName = ctx.removed.displayName || ctx.removed.givenName
   let article: MergeLog['article']
 
-  try {
+  /** Every write of the merge, in order; run once to plan, once for real. */
+  const writeAll = async (w: Writer) => {
     for (const l of plan.dropLinks) await w.delete('parent-links', l.id, doc('parent-links', l.id))
     for (const d of plan.dropPartnerships) {
       if (Object.keys(d.fill).length) await w.update('partnerships', d.into, d.fill, doc('partnerships', d.into))
@@ -354,37 +407,53 @@ export async function applyMerge(payload: Payload, loaded: LoadedMerge, plan: Me
     }
     // Refused by the People delete guard if anything still names them, which undoes the lot.
     await w.delete('people', R, doc('people', R))
+  }
 
-    const log: MergeLog = {
-      id: randomUUID(),
-      status: 'done',
-      at: new Date().toISOString(),
-      by: { id: user.id, name: userName(user) },
-      kept: { id: K, name: ctx.kept.displayName || ctx.kept.givenName, slug: ctx.kept.slug ?? '' },
-      removed: { id: R, name: removedName, slug: ctx.removed.slug ?? '' },
-      removedDoc: contentOf(doc('people', R)),
-      counts: {
-        parentLinks: plan.links.length,
-        droppedLinks: plan.dropLinks.length,
-        partnerships: plan.partnerships.length,
-        droppedPartnerships: plan.dropPartnerships.length,
-        entries: plan.entries.length,
-        messages: plan.messages.length,
-        accounts: plan.accounts.length,
-        submissions: plan.submissions.length,
-      },
-      article,
-      warnings: plan.warnings,
-      steps: w.steps,
-    }
-    await saveLog(payload, log)
-    return log
+  // The record first (MERGE `running`), with every step planned, so a merge that dies part-way can be undone.
+  const planned = new Writer(payload, user, true)
+  await writeAll(planned)
+  const log: MergeLog = {
+    id: randomUUID(),
+    status: 'running',
+    at: new Date().toISOString(),
+    by: { id: user.id, name: userName(user) },
+    kept: { id: K, name: ctx.kept.displayName || ctx.kept.givenName, slug: ctx.kept.slug ?? '' },
+    removed: { id: R, name: removedName, slug: ctx.removed.slug ?? '' },
+    removedDoc: contentOf(doc('people', R)),
+    counts: {
+      parentLinks: plan.links.length,
+      droppedLinks: plan.dropLinks.length,
+      partnerships: plan.partnerships.length,
+      droppedPartnerships: plan.dropPartnerships.length,
+      entries: plan.entries.length,
+      messages: plan.messages.length,
+      accounts: plan.accounts.length,
+      submissions: plan.submissions.length,
+    },
+    article,
+    warnings: plan.warnings,
+    steps: planned.steps,
+  }
+  await saveLog(payload, log)
+
+  const w = new Writer(payload, user)
+  try {
+    await writeAll(w)
   } catch (error) {
-    await revertSteps(payload, w.steps, user, R)
-      .then((r) => r.skipped && payload.logger.error({ skipped: r.skipped }, 'Merge rollback skipped changed records'))
-      .catch((undoError) => payload.logger.error({ err: undoError }, 'Could not undo a failed merge'))
+    try {
+      const r = await revertSteps(payload, w.steps, user, R)
+      if (r.skipped) payload.logger.error({ skipped: r.skipped }, 'Merge rollback skipped changed records')
+      // Rolled back: nothing happened, so there's nothing to record.
+      await deleteLog(payload, log.id)
+    } catch (undoError) {
+      payload.logger.error({ err: undoError }, 'Could not undo a failed merge')
+      // Left `running`, with why: its page offers Undo, which puts back what did happen.
+      await saveLog(payload, { ...log, error: error instanceof Error ? error.message : String(error) }).catch(() => {})
+    }
     throw error
   }
+  await claimKv(payload, MERGE, 'finish', `${MERGE_KEY}${log.id}`)
+  return { ...log, status: 'done' }
 }
 
 /**
@@ -394,7 +463,13 @@ export async function applyMerge(payload: Payload, loaded: LoadedMerge, plan: Me
  * the merge set, so later edits aren't lost; those records are counted as
  * skipped.
  */
-async function revertSteps(payload: Payload, steps: MergeStep[], user: User, removedId: number) {
+async function revertSteps(
+  payload: Payload,
+  steps: MergeStep[],
+  user: User,
+  removedId: number,
+  { recreated = {}, onRecreated = async () => {} }: { recreated?: Record<string, number>; onRecreated?: (index: number, id: number) => Promise<void> } = {},
+) {
   const w = new Writer(payload, user)
   let personId = removedId
   let slug = ''
@@ -409,8 +484,20 @@ async function revertSteps(payload: Payload, steps: MergeStep[], user: User, rem
   }
   const remapDoc = (doc: Doc) => Object.fromEntries(Object.entries(doc).map(([f, v]) => [f, remap(f, v)]))
 
-  for (const step of [...steps].reverse()) {
+  for (let index = steps.length - 1; index >= 0; index--) {
+    const step = steps[index]
     if (step.op === 'delete') {
+      const again = recreated[String(index)]
+      if (again !== undefined) {
+        // Re-created by an earlier run of this undo that stopped part-way.
+        if (step.collection === 'people') {
+          personId = again
+          slug = String((await payload.findByID({ collection: 'people', id: again, depth: 0, overrideAccess: true })).slug)
+        }
+        continue
+      }
+      // Never deleted: the merge stopped before this step.
+      if (await payload.findByID({ collection: step.collection, id: step.id, depth: 0, overrideAccess: true }).catch((): null => null)) continue
       const data = remapDoc(step.doc)
       if (step.collection === 'people') {
         // Their old address, unless someone has taken it since.
@@ -418,8 +505,9 @@ async function revertSteps(payload: Payload, steps: MergeStep[], user: User, rem
         if (taken.totalDocs) delete data.slug
         personId = await w.create('people', data)
         slug = String((await payload.findByID({ collection: 'people', id: personId, depth: 0, overrideAccess: true })).slug)
+        await onRecreated(index, personId)
       } else {
-        await w.create(step.collection, data)
+        await onRecreated(index, await w.create(step.collection, data))
       }
       continue
     }
@@ -468,9 +556,11 @@ export async function mergeLog(payload: Payload, id: string): Promise<MergeLog |
  * accounts, and the kept person's fields go back where nobody has changed
  * them since. Anything added to the kept person after the merge stays with
  * them. Refused while changes involving the kept person wait for review.
+ * Also undoes a merge that died part-way, and finishes an undo that did.
  */
 export async function undoMerge(payload: Payload, log: MergeLog, user: User, t: LibTranslator): Promise<MergeLog> {
-  if (log.status !== 'done') throw new Error(t('merge.alreadyUndone'))
+  const view = mergeView(log)
+  if (!view.canUndo) throw new Error(t(log.status === 'undone' ? 'merge.alreadyUndone' : 'merge.busy'))
   const kept = await payload.findByID({ collection: 'people', id: log.kept.id, depth: 0, overrideAccess: true }).catch((): null => null)
   if (!kept) throw new Error(t('merge.keptGone', { name: log.kept.name }))
   const records = (collection: ModeratedSlug) =>
@@ -481,12 +571,36 @@ export async function undoMerge(payload: Payload, log: MergeLog, user: User, t: 
     throw new Error(t('merge.pending', { count: pending.length, changes: titles.slice(0, 6).join(', ') }))
   }
 
-  const { personId, slug, skipped } = await revertSteps(payload, log.steps, user, log.removed.id)
-  const undone: MergeLog = {
-    ...log,
-    status: 'undone',
-    undone: { at: new Date().toISOString(), by: { id: user.id, name: userName(user) }, personId, slug, skipped },
+  // Claim it (MERGE `undo`): of two tabs, one goes ahead. Taking over a stuck undo only if no one else just did.
+  const by = { id: user.id, name: userName(user) }
+  const undoing: NonNullable<MergeLog['undoing']> = { recreated: {}, ...log.undoing, at: new Date().toISOString(), by, error: undefined }
+  const claimed = await claimKv(payload, MERGE, 'undo', `${MERGE_KEY}${log.id}`, {
+    from: [log.status],
+    patch: { undoing: { ...undoing, error: null } },
+    ...(log.status === 'undoing' ? { match: { '$.undoing.at': log.undoing?.at ?? null } } : {}),
+  })
+  if (!claimed) throw new Error(t('merge.busy'))
+
+  let current: MergeLog = { ...log, status: 'undoing', undoing }
+  try {
+    const { personId, slug, skipped } = await revertSteps(payload, log.steps, user, log.removed.id, {
+      recreated: undoing.recreated,
+      // Remembered at once, so an undo that stops part-way doesn't bring anyone back twice.
+      onRecreated: async (index, id) => {
+        current = { ...current, undoing: { ...current.undoing!, recreated: { ...current.undoing!.recreated, [index]: id } } }
+        await saveLog(payload, current)
+      },
+    })
+    const undone: MergeLog = {
+      ...current,
+      status: nextState(MERGE, 'undone', current.status),
+      undone: { at: new Date().toISOString(), by, personId, slug, skipped },
+    }
+    await saveLog(payload, undone)
+    return undone
+  } catch (error) {
+    // Stays `undoing`, with why: the page offers to finish it.
+    await saveLog(payload, { ...current, undoing: { ...current.undoing!, error: error instanceof Error ? error.message : String(error) } }).catch(() => {})
+    throw error
   }
-  await saveLog(payload, undone)
-  return undone
 }

@@ -10,7 +10,7 @@ import { UploadFailed, uploadDirect } from '@/app/(frontend)/directUpload'
 import { openBackup, type BackupArchive } from '@/lib/backup/archive'
 import { MAX_THUMBNAIL_BYTES } from '@/lib/backup/format'
 import { setMapped } from '@/lib/backup/remap'
-import type { RestoreState } from '@/lib/backup/restore'
+import { RESTORE_HEARTBEAT_MS, type RestoreState } from '@/lib/backup/restore'
 import { runRestore, StepFailed, UndoFailed, type RestoreProgress, type RestoreSummary, type RestoreTransport } from '@/lib/backup/run'
 
 /** A thumbnail rides along in the JSON step as base64 (it's tens of kilobytes). */
@@ -59,9 +59,10 @@ function webTransport(schema: string | null, createAccounts: boolean): RestoreTr
     },
     records: async (slug, items, state) => (await step<{ state: RestoreState }>({ step: 'records', slug, items, state })).state,
     finish: async (users, kinship, state) => (await step<{ state: RestoreState }>({ step: 'finish', users, kinship, state })).state,
+    complete: async (state) => (await step<{ state: RestoreState }>({ step: 'complete', state })).state,
     undo: (state) => step({ step: 'undo', state }),
-    end: async () => {
-      await step({ step: 'end' })
+    end: async (state) => {
+      await step({ step: 'end', state: { restoreId: state.restoreId } })
     },
   }
 }
@@ -75,8 +76,18 @@ const noSubscribe = () => () => {}
  * and files go to the site a small batch at a time, so a large backup never
  * hits a Worker's request or CPU limits. `unfinished` is when a restore that
  * stopped part-way started: what it left can be cleared from here.
+ * `running` is a restore still going in another tab or on the command line
+ * (RESTORE in src/lib/backup/restore.ts): nothing to do here but wait.
  */
-export function RestoreForm({ blocked, unfinished }: { blocked: boolean; unfinished?: string }) {
+export function RestoreForm({
+  blocked,
+  unfinished,
+  running,
+}: {
+  blocked: boolean
+  unfinished?: string
+  running?: { startedAt: string; heartbeatAt: string }
+}) {
   const t = useTranslations('admin.backup')
   const tLib = useTranslations('lib')
   const [archive, setArchive] = useState<BackupArchive>()
@@ -119,14 +130,28 @@ export function RestoreForm({ blocked, unfinished }: { blocked: boolean; unfinis
     if (!archive) return
     setPhase('restoring')
     setError(undefined)
+    // While a big file uploads no step runs: keep telling the site this restore is alive.
+    let restoreId: string | undefined
+    const transport = webTransport(archive.manifest.schema, createAccounts)
+    const start = transport.start
+    transport.start = async () => {
+      const state = await start()
+      restoreId = state.restoreId
+      return state
+    }
+    const heartbeat = setInterval(() => {
+      if (restoreId) step({ step: 'heartbeat', state: { restoreId } }).catch(() => {})
+    }, RESTORE_HEARTBEAT_MS)
     try {
-      const result = await runRestore(archive, webTransport(archive.manifest.schema, createAccounts), tLib, setProgress)
+      const result = await runRestore(archive, transport, tLib, setProgress)
       setSummary(result)
       setPhase('done')
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       setError(e instanceof UndoFailed ? t('undoFailed', { error: message }) : t('failed', { error: message }))
       setPhase('failed')
+    } finally {
+      clearInterval(heartbeat)
     }
   }
 
@@ -147,6 +172,16 @@ export function RestoreForm({ blocked, unfinished }: { blocked: boolean; unfinis
   const counts = archive?.manifest.counts ?? {}
   const missing = archive?.manifest.missing ?? []
   const percent = progress ? Math.round((progress.done / Math.max(progress.total, 1)) * 100) : 0
+
+  if (running) {
+    return (
+      <div className="fw-import-form" role="status">
+        <Banner type="info">
+          {t('runningElsewhere', { started: new Date(running.startedAt).toLocaleString(), last: new Date(running.heartbeatAt).toLocaleString() })}
+        </Banner>
+      </div>
+    )
+  }
 
   if (unfinished && phase !== 'cleared') {
     return (

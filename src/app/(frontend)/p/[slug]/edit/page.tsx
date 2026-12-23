@@ -6,7 +6,7 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { loadPeopleIndex } from '@/lib/family/load'
-import { heldForReview, pendingEditByOther } from '@/lib/moderation'
+import { heldForReview, isPending, pendingEditByOther } from '@/lib/moderation'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import config from '@/payload.config'
 import { HeldNotice, Notice } from '../../../components'
@@ -67,7 +67,7 @@ export default async function EditArticlePage({ params, searchParams }: PageProp
       {held ? (
         <HeldNotice who={held.name} />
       ) : (
-        article && article._status !== 'published' && <p className="notice pending">{t('pendingEdit')}</p>
+        article && isPending(article) && <p className="notice pending">{t('pendingEdit')}</p>
       )}
       <ArticleEditorForm
         personId={person.id}

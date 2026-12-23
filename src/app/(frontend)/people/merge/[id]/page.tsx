@@ -10,7 +10,7 @@ import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { formatDateTime } from '@/lib/dates'
-import { mergeLog } from '@/lib/merge/apply'
+import { mergeLog, mergeView } from '@/lib/merge/apply'
 import { fieldValue, MERGE_FIELDS, type MergeField, type MergePerson } from '@/lib/merge/plan'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Notice } from '../../../components'
@@ -36,6 +36,8 @@ export default async function MergeLogPage({ params, searchParams }: PageProps<'
   if (viewer.role !== 'admin') notFound()
   const log = await mergeLog(viewer.payload, id)
   if (!log) notFound()
+  // MERGE in src/lib/merge/apply.ts: still running, stopped part-way, done, being undone, undone.
+  const view = mergeView(log)
   const t = await getTranslations('merge')
   const tc = await getTranslations('common')
   const names = { kept: log.kept.name, removed: log.removed.name }
@@ -68,6 +70,15 @@ export default async function MergeLogPage({ params, searchParams }: PageProps<'
         <span className={`merge-badge${log.status === 'done' ? ' ok' : ''}`}>{t(`log.${log.status}`)}</span>
       </p>
       <Notice error={query.error} />
+      {(log.status === 'running' || log.status === 'undoing') && (
+        <p className={`notice ${view.stuck ? 'error' : 'pending'}`} role="status">
+          {log.status === 'running'
+            ? t(view.stuck ? 'log.runningStuck' : 'log.runningBusy')
+            : view.stuck
+              ? t('log.undoingStuck', { error: log.undoing?.error || 'none' })
+              : t('log.undoingBusy')}
+        </p>
+      )}
 
       <div className="merge-record">
         {log.undone && (
@@ -165,7 +176,7 @@ export default async function MergeLogPage({ params, searchParams }: PageProps<'
           </section>
         )}
 
-        {log.status === 'done' && (
+        {view.canUndo && (
           <section>
             <h2 className="section-title">{t('log.undoHeading')}</h2>
             <p className="hint">{t('log.undoHint', names)}</p>

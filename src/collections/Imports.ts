@@ -5,7 +5,8 @@ import { adminOnly } from '@/access'
 /**
  * One spreadsheet or GEDCOM import: what it created and, for the people it
  * updated, what they were before, so it can be undone. Written a batch at a
- * time while the import runs (src/lib/import/apply.ts).
+ * time while the import runs (src/lib/import/apply.ts). Its states and
+ * their moves are declared in src/lib/import/status.ts (IMPORT).
  */
 export const Imports: CollectionConfig = {
   slug: 'imports',

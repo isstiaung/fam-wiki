@@ -8,7 +8,7 @@ import { getMessages, getTranslations } from 'next-intl/server'
 import React from 'react'
 
 import { isAdmin } from '@/access'
-import { existingContent, restoreMarker } from '@/lib/backup/restore'
+import { existingContent, restoreMarker, restoreStatus } from '@/lib/backup/restore'
 import { mediaBucket } from '@/payload.config'
 import { RestoreForm } from './RestoreForm'
 
@@ -36,8 +36,12 @@ export async function BackupView({ initPageResult, params, searchParams, user }:
 
   const existing = await existingContent(req.payload)
   const blocked = Object.keys(existing).length > 0
-  // A restore that stopped part-way: the content here is what it left.
-  const unfinished = blocked ? (await restoreMarker(mediaBucket))?.startedAt : undefined
+  // Where the last restore stands (RESTORE in src/lib/backup/restore.ts): still running somewhere
+  // (wait), or stopped part-way with content here that it left (clear it). A finished one is just content.
+  const marker = await restoreMarker(mediaBucket)
+  const status = restoreStatus(marker)
+  const running = status === 'running' && marker ? { startedAt: marker.startedAt, heartbeatAt: marker.heartbeatAt } : undefined
+  const unfinished = blocked && status === 'stopped' ? marker?.startedAt : undefined
   const { admin, lib } = await getMessages()
 
   return template(
@@ -73,7 +77,7 @@ export async function BackupView({ initPageResult, params, searchParams, user }:
       <section className="fw-panel">
         <h2>{t('restoreTitle')}</h2>
         <p className="fw-lede">{t.rich('restoreText', { code: (chunks) => <code>{chunks}</code> })}</p>
-        {blocked && !unfinished && (
+        {blocked && !unfinished && !running && (
           <Banner type="info">
             {t('notEmpty', {
               list: Object.entries(existing)
@@ -84,7 +88,7 @@ export async function BackupView({ initPageResult, params, searchParams, user }:
         )}
         {/* Payload's admin layout has no NextIntlClientProvider, so hand the form its strings here. */}
         <NextIntlClientProvider messages={{ admin, lib }}>
-          <RestoreForm blocked={blocked} unfinished={unfinished} />
+          <RestoreForm blocked={blocked} unfinished={unfinished} running={running} />
         </NextIntlClientProvider>
       </section>
     </>,
