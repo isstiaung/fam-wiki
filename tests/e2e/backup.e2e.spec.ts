@@ -9,11 +9,11 @@ import { expect, test } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import { objectKeyOf } from '../../src/lib/backup/format.js'
-import { endRestore, markRestoreStarted } from '../../src/lib/backup/restore.js'
 import { saveDraft } from '../../src/lib/moderation.js'
 import { storeThumbnail } from '../../src/lib/photos.js'
 import config, { mediaBucket } from '../../src/payload.config.js'
 import { backupSummary } from '../helpers/backupSummary'
+import { removeRestoreNote, writeRestoreNote } from '../helpers/restoreNote'
 import { ADMIN, BASE, MEMBER, signIn, signedIn } from '../helpers/session'
 
 // Needs the dev seed (`pnpm seed`). Adds a few records of every kind the
@@ -307,11 +307,16 @@ test.describe('Backup and restore', () => {
       expect(users.length).toBeGreaterThanOrEqual(2)
       for (const u of users) expect(Object.keys(u).sort()).not.toEqual(expect.arrayContaining(['hash', 'salt', 'sessions']))
 
-      // A restore that stopped part-way (simulated: the note it leaves while it runs) can be cleared:
-      // all content goes, accounts stay. Without that note, there's nothing to clear.
+      // A restore that finished but left its note behind is never cleared, nor is one still running elsewhere.
+      // One that stopped part-way (simulated: the note it keeps, gone quiet) can be: what it created goes,
+      // accounts stay. Without a note, there's nothing to clear.
       expect(runFailing(['payload', 'run', 'scripts/restore.ts', 'clear'], env)).toContain('no unfinished restore')
-      run(['payload', 'run', 'tests/helpers/markRestore.ts'], env)
-      expect(run(['payload', 'run', 'scripts/restore.ts', 'clear'], env)).toContain('The site is empty again')
+      run(['payload', 'run', 'tests/helpers/markRestore.ts', 'finished'], env)
+      expect(runFailing(['payload', 'run', 'scripts/restore.ts', 'clear'], env)).toContain('That restore finished')
+      run(['payload', 'run', 'tests/helpers/markRestore.ts', 'running'], env)
+      expect(runFailing(['payload', 'run', 'scripts/restore.ts', 'clear'], env)).toContain('still running')
+      run(['payload', 'run', 'tests/helpers/markRestore.ts', 'stopped'], env)
+      expect(run(['payload', 'run', 'scripts/restore.ts', 'clear'], env)).toContain('Removed what the unfinished restore had added')
       const cleared = path.join(dir, 'cleared.zip')
       run(['payload', 'run', 'scripts/backup.ts', cleared], env)
       const { manifest } = await backupSummary(cleared)
@@ -350,14 +355,31 @@ test.describe('Backup and restore', () => {
       expect((await clear.json()).error).toMatch(/no unfinished restore/)
       expect((await payload.count({ collection: 'people', where: { givenName: { equals: PROBE } } })).totalDocs).toBe(1)
 
-      // With a restore's note left behind, the page offers to clear it instead of restoring (not clicked: it would empty this site).
-      await markRestoreStarted(mediaBucket, 1)
+      // A restore still running in another tab: the page says to wait, offers nothing to clear, and the route
+      // refuses to clear it or to start a second one.
+      await writeRestoreNote(mediaBucket, payload, 'running')
       await page.reload()
-      await expect(page.getByText(/A restore started on .* didn’t finish/)).toBeVisible()
+      await expect(page.getByText(/is still running in another tab or on the command line/)).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Clear the unfinished restore' })).toHaveCount(0)
+      const busy = await page.request.post(`${BASE}/backup/restore`, { data: { step: 'clear' }, headers: { Origin: BASE } })
+      expect((await busy.json()).error).toMatch(/still running/)
+
+      // One that finished but left its note: just this site's content; clearing refuses and removes the note.
+      await writeRestoreNote(mediaBucket, payload, 'finished')
+      await page.reload()
+      await expect(page.getByText(/This site already has content/)).toBeVisible()
+      const finished = await page.request.post(`${BASE}/backup/restore`, { data: { step: 'clear' }, headers: { Origin: BASE } })
+      expect((await finished.json()).error).toMatch(/That restore finished/)
+      expect((await payload.count({ collection: 'people', where: { givenName: { equals: PROBE } } })).totalDocs).toBe(1)
+
+      // One that stopped part-way: the page offers to clear it instead of restoring (not clicked: it would empty this site).
+      await writeRestoreNote(mediaBucket, payload, 'stopped')
+      await page.reload()
+      await expect(page.getByText(/A restore started on .* stopped part-way/)).toBeVisible()
       await expect(page.getByRole('button', { name: 'Clear the unfinished restore' })).toBeEnabled({ timeout: 15_000 })
       await expect(page.getByText(/This site already has content/)).toHaveCount(0)
     } finally {
-      await endRestore(mediaBucket)
+      await removeRestoreNote(mediaBucket)
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })

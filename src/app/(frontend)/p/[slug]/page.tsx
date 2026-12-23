@@ -7,7 +7,7 @@ import '../../photos/photos.css'
 import { categoriesFor } from '@/lib/categories'
 import { loadPersonContent } from '@/lib/content'
 import { findPhotos } from '@/lib/photos'
-import { headings, linkedSlugs, makeResolver, resolveWikiLinks, type EditorState } from '@/lib/wikiLinks'
+import { headings, linkedSlugs, makeResolver, plainText, resolveWikiLinks, type EditorState } from '@/lib/wikiLinks'
 import { Notice } from '../../components'
 import { PhotoGallery } from '../../photos/PhotoGallery'
 import { galleryPhotos } from '../../photos/PhotoPage'
@@ -57,7 +57,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<'/p
   ])
   const photos = photoPage ? galleryPhotos(photoPage.docs, index, await getTranslations('lib')) : []
 
-  const article = content.article ? resolveWikiLinks(content.article as unknown as EditorState, resolve) : null
+  const saved = content.article as unknown as EditorState | null
+  // An article saved with nothing in it reads as no article: say so and offer to write one.
+  const article = saved?.root && plainText(saved.root).trim() ? resolveWikiLinks(saved, resolve) : null
   const contents = [
     ...headings(article).filter((h) => h.level <= 2),
     ...(photos.length ? [{ id: 'photos', text: t('page.photos'), level: 2 }] : []),

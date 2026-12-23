@@ -6,6 +6,8 @@ import type { User } from '@/payload-types'
  * A signed-in account that hasn't been set back to pending. Setting an
  * account to pending is how admins remove someone, so it must cut off access
  * immediately — not just in the pages, but for any token they still hold.
+ * The one check for it everywhere (sign-in, pages, routes, access rules);
+ * the account states are declared in src/lib/accounts.ts (ACCOUNT).
  */
 export const isActive = (user: unknown): user is User =>
   Boolean(user) && (user as User).status !== 'pending'

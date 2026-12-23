@@ -1,12 +1,13 @@
 import './login.css'
 
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { headers } from 'next/headers.js'
 import { redirect } from 'next/navigation.js'
 import { getTranslations } from 'next-intl/server'
 import { getPayload } from 'payload'
 import React from 'react'
 
+import { isActive } from '@/access'
 import { googleEnabled } from '@/auth/google'
 import { safeReturnTo } from '@/auth/returnTo'
 import config from '@/payload.config'
@@ -18,6 +19,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('account.login')
   return { title: t('metaTitle') }
 }
+
+// The browser bar matches this page's grey background, not the wiki's white.
+export const viewport: Viewport = { themeColor: '#f5f6f8' }
 
 /** The ?error= codes this page explains; the text is the message key of the same name. */
 const MESSAGES = {
@@ -37,7 +41,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
 
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await headers() })
-  if (user && user.status !== 'pending') redirect(returnTo)
+  if (isActive(user)) redirect(returnTo)
 
   const google = googleEnabled()
   const passwordAllowed = passwordLoginAllowed()

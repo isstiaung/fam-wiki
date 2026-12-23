@@ -12,6 +12,9 @@ import type { ImportField } from '@/lib/import/values'
 import { checkImport, importStepAction, undoImportStep, type ImportState, type StepResult } from './importActions'
 import { ImportPreview } from './ImportPreview'
 
+/** Warnings shown before the rest fold away. */
+const FOLD_WARNINGS = 12
+
 const initial: ImportState = { errors: [], warnings: [] }
 const noSubscribe = () => () => {}
 
@@ -25,7 +28,7 @@ type Phase =
   | { kind: 'importing'; done: number; total: number }
   | { kind: 'undoing' }
   | { kind: 'imported'; result: NonNullable<StepResult['imported']>; notes: string[] }
-  | { kind: 'failed'; error: string; undone: boolean }
+  | { kind: 'failed'; error: string; undone: boolean; undoError?: string }
 
 /**
  * Check, preview, then import. The sheet is known by a name, so importing it
@@ -101,15 +104,20 @@ export function ImportForm({
       // Never leave half a sheet live: take back what the earlier batches wrote.
       setPhase({ kind: 'undoing' })
       let undone = false
+      let undoError: string | undefined
       for (let i = 0; i < 1000; i++) {
-        const step = await undoImportStep(changeSet).catch(() => ({ error: '' }))
-        if ('error' in step) break
+        const step = await undoImportStep(changeSet, true).catch((e: unknown) => ({ error: e instanceof Error ? e.message : '' }))
+        if ('error' in step) {
+          // Say why, rather than only that part of it is live.
+          undoError = step.error
+          break
+        }
         if (step.done) {
           undone = true
           break
         }
       }
-      setPhase({ kind: 'failed', error: error instanceof Error ? error.message : '', undone })
+      setPhase({ kind: 'failed', error: error instanceof Error ? error.message : '', undone, undoError })
     }
     router.refresh()
   }
@@ -214,8 +222,9 @@ export function ImportForm({
           <Banner type="error">
             <strong>{t('fixTheseFirst')}</strong>
             <ul>
-              {state.errors.map((e) => (
-                <li key={e}>{e}</li>
+              {/* By position: two rows can have the same message. */}
+              {state.errors.map((e, i) => (
+                <li key={i}>{e}</li>
               ))}
             </ul>
           </Banner>
@@ -224,10 +233,21 @@ export function ImportForm({
       {state.warnings.length > 0 && (
         <Banner type="warning">
           <ul>
-            {state.warnings.map((w) => (
-              <li key={w}>{w}</li>
+            {state.warnings.slice(0, FOLD_WARNINGS).map((w, i) => (
+              <li key={i}>{w}</li>
             ))}
           </ul>
+          {/* A sheet with hundreds of rows can warn about each: keep the preview in view. */}
+          {state.warnings.length > FOLD_WARNINGS && (
+            <details>
+              <summary>{t('moreWarnings', { count: state.warnings.length - FOLD_WARNINGS })}</summary>
+              <ul>
+                {state.warnings.slice(FOLD_WARNINGS).map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </Banner>
       )}
 
@@ -258,7 +278,7 @@ export function ImportForm({
       {phase.kind === 'undoing' && <span className="fw-kind">{t('undoingFailed')}</span>}
       {phase.kind === 'failed' && (
         <div role="alert">
-          <Banner type="error">{t(phase.undone ? 'failedUndone' : 'failedNotUndone', { error: phase.error })}</Banner>
+          <Banner type="error">{phase.undone ? t('failedUndone', { error: phase.error }) : t('failedNotUndone', { error: phase.error, undoError: phase.undoError || 'none' })}</Banner>
         </div>
       )}
       {phase.kind === 'imported' && (
@@ -272,8 +292,8 @@ export function ImportForm({
             })}
             {phase.notes.length > 0 && (
               <ul>
-                {phase.notes.map((n) => (
-                  <li key={n}>{n}</li>
+                {phase.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
                 ))}
               </ul>
             )}

@@ -73,6 +73,11 @@ export const mediaBucket = cloudflare.env.R2
 
 export default buildConfig({
   serverURL,
+  // Development only: dev servers on other datasets (DEV_DATA_SWITCH) each keep
+  // their own sign-in, since browsers share localhost cookies across ports.
+  ...(process.env.NODE_ENV === 'development' && process.env.DEV_DATA_SWITCH && process.env.PORT
+    ? { cookiePrefix: `payload-${process.env.PORT}` }
+    : {}),
   admin: {
     user: Users.slug,
     // A wiki reads on light pages; don't follow the OS into dark mode.
@@ -82,6 +87,8 @@ export default buildConfig({
     },
     components: {
       afterNavLinks: ['/components/admin/AdminNavLinks#AdminNavLinks'],
+      // Development only, and only with DEV_DATA_SWITCH set (renders nothing otherwise).
+      header: ['/components/dev/DevDataSwitch#DevDataSwitch'],
       views: {
         reviewQueue: {
           Component: '/components/admin/ReviewQueue#ReviewQueue',

@@ -130,9 +130,13 @@ export async function featuredPerson(
 export interface ArchiveItem {
   entry: Pick<Entry, 'id' | 'title' | 'body'>
   photoUrl?: string
+  /** The photo's size, so the page keeps its space before it loads. */
+  photoSize?: { width: number; height: number }
   person?: { name: string; slug: string }
   when?: FuzzyDate | null
 }
+
+const sizeOf = (m: Media | undefined) => (m?.width && m.height ? { width: m.width, height: m.height } : undefined)
 
 /** A random published memory, preferring ones with a photo. */
 export async function fromTheArchives(payload: Payload): Promise<ArchiveItem | undefined> {
@@ -143,8 +147,9 @@ export async function fromTheArchives(payload: Payload): Promise<ArchiveItem | u
     depth: 1,
   })
   if (!memories.docs.length) return undefined
-  const photoOf = (e: Entry) =>
-    (e.media ?? []).find((m): m is Media => typeof m === 'object' && m.kind === 'photo' && Boolean(m.url))?.url ?? undefined
+  const photoMedia = (e: Entry) =>
+    (e.media ?? []).find((m): m is Media => typeof m === 'object' && m.kind === 'photo' && Boolean(m.url))
+  const photoOf = (e: Entry) => photoMedia(e)?.url ?? undefined
   const withPhoto = memories.docs.filter(photoOf)
   const pool = withPhoto.length ? withPhoto : memories.docs
   const e = pool[Math.floor(Math.random() * pool.length)]
@@ -152,6 +157,7 @@ export async function fromTheArchives(payload: Payload): Promise<ArchiveItem | u
   return {
     entry: { id: e.id, title: e.title, body: e.body },
     photoUrl: photoOf(e),
+    photoSize: sizeOf(photoMedia(e)),
     person: subject ? { name: subject.displayName ?? '?', slug: subject.slug ?? '' } : undefined,
     when: toFuzzyDate(e.occurredOn),
   }
@@ -363,7 +369,8 @@ export async function recentChanges(payload: Payload, t: LibTranslator, limit = 
       ]
     }),
     // Merges of two people, and their undoing, each as one change by the admin.
-    ...(await mergeLogs(payload)).slice(0, limit).flatMap((log) => {
+    // Not one still running or stopped part-way (MERGE in src/lib/merge/apply.ts): it isn't a merge yet.
+    ...(await mergeLogs(payload)).filter((log) => log.status !== 'running').slice(0, limit).flatMap((log) => {
       const names = { removed: log.removed.name, kept: log.kept.name }
       const merged = { id: `merge-${log.id}`, what: t('changes.merged', names), href: `/p/${log.kept.slug}`, by: log.by.name, at: log.at }
       if (!log.undone) return [merged]

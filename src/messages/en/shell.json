@@ -35,7 +35,15 @@
   "search": "Search",
   "quickSearchPlaceholder": "Find a person, or search everything…",
   "noOneByThatName": "No one by that name.",
+  "loadingPeople": "Getting everyone’s names…",
   "searchEverything": "Search stories and files for “{query}”",
   "people": "People",
-  "siteName": "Family Wiki"
+  "siteName": "Family Wiki",
+  "devData": {
+    "label": "Dataset (development only)",
+    "demo": "Demo",
+    "worst": "Worst case",
+    "empty": "Empty",
+    "many": "1,000 people"
+  }
 }

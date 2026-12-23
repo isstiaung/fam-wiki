@@ -86,6 +86,15 @@ export function PhotoGallery({
         plugins={[Captions, Zoom]}
         captions={{ descriptionTextAlign: 'start', descriptionMaxLines: 4 }}
         carousel={{ finite: photos.length < 3 }}
+        // Quicker than the library's 500ms: a photo slides in with a strong
+        // ease-out (moving at once, settling gently), and the lightbox fades
+        // in 200ms. It drops all of this itself for prefers-reduced-motion.
+        animation={{
+          fade: 200,
+          swipe: 350,
+          navigation: 280,
+          easing: { fade: 'ease', swipe: 'cubic-bezier(0.23, 1, 0.32, 1)', navigation: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        }}
         labels={{
           Previous: t('previous'),
           Next: t('next'),

@@ -30,8 +30,11 @@ export function TellReview({
   family,
   initial,
   hasSource,
+  stamp,
 }: {
   id: number
+  /** The proposal's fingerprint (proposalStamp), sent back so the apply uses the proposal shown here. */
+  stamp: string
   proposal: Proposal
   family: FamilySnapshot
   initial: Decisions
@@ -406,13 +409,14 @@ export function TellReview({
         <form action={action} className="tell-apply">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="decisions" value={JSON.stringify(d)} />
+          <input type="hidden" name="proposal" value={stamp} />
           {live.errors.length === 0 && <p>{t('willApply', { count: live.records })}</p>}
           {(live.errors.length > 0 || state.errors.length > 0) && (
             <div className="notice error" role="alert">
               <strong>{t('fixFirst')}</strong>
               <ul>
-                {[...new Set([...live.errors, ...state.errors])].map((e) => (
-                  <li key={e}>{e}</li>
+                {[...new Set([...live.errors, ...state.errors])].map((e, i) => (
+                  <li key={i}>{e}</li>
                 ))}
               </ul>
             </div>
@@ -420,15 +424,23 @@ export function TellReview({
           {live.warnings.length > 0 && (
             <div className="notice pending">
               <ul>
-                {live.warnings.map((w) => (
-                  <li key={w}>{w}</li>
+                {live.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
                 ))}
               </ul>
             </div>
           )}
           <div className="form-actions">
             <button type="submit" className="button" disabled={pending || live.errors.length > 0}>
-              {pending ? t('applying') : t('apply')}
+              {/* As wide as its longer label, so "Applying…" doesn't shrink it. */}
+              <span className="button-labels">
+                <span aria-hidden={pending} data-hidden={pending || undefined}>
+                  {t('apply')}
+                </span>
+                <span aria-hidden={!pending} data-hidden={!pending || undefined}>
+                  {t('applying')}
+                </span>
+              </span>
             </button>
           </div>
         </form>

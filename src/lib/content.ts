@@ -4,6 +4,7 @@ import { notHidden } from '@/collections/Comments'
 import { chunks } from '@/lib/chunks'
 import { dateRange } from '@/lib/family/fuzzyDate'
 import { toFuzzyDate } from '@/lib/family/load'
+import { isPending } from '@/lib/moderation'
 import type { FuzzyDate } from '@/lib/family/types'
 import type { Viewer } from '@/lib/viewer'
 import type { Comment, DiscussionMessage, Entry, Media, Person, User } from '@/payload-types'
@@ -14,6 +15,9 @@ export interface MediaView {
   kind: 'photo' | 'audio' | 'video' | 'document'
   filename: string
   alt?: string | null
+  /** A photo's size, so the page keeps its space before it loads. */
+  width?: number | null
+  height?: number | null
   extractedText?: string | null
   /** The tidied transcript of a voice note or video, else Whisper's own. */
   transcript?: string | null
@@ -64,6 +68,8 @@ const toMedia = (m: number | Media): MediaView[] =>
           kind: (m.kind ?? 'document') as MediaView['kind'],
           filename: m.filename ?? 'file',
           alt: m.alt,
+          width: m.width,
+          height: m.height,
           extractedText: m.extractedText,
           transcript: m.transcriptClean || m.transcript,
         },
@@ -173,7 +179,7 @@ export async function loadPersonContent(viewer: Viewer, personId: string) {
       body: e.body,
       occurredOn: toFuzzyDate(e.occurredOn),
       createdAt: e.createdAt,
-      pending: e._status !== 'published',
+      pending: isPending(e),
       source: source ? { name: source.displayName ?? '?', slug: source.slug ?? '' } : undefined,
       sharedBy: displayUser(e.submittedBy),
       media: (e.media ?? []).flatMap(toMedia),

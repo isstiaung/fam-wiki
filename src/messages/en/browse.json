@@ -1,7 +1,7 @@
 {
   "everyone": {
     "title": "Everyone",
-    "lede": "{count, plural, one {# person in the family tree, from A to Z.} other {# people in the family tree, from A to Z.}}",
+    "lede": "{count, plural, =0 {Nobody is in the family tree yet.} one {# person in the family tree, from A to Z.} other {# people in the family tree, from A to Z.}}",
     "empty": "Nobody is in the tree yet. <link>Add the first person</link>.",
     "jumpToLetter": "Jump to letter"
   },
@@ -25,10 +25,10 @@
     "label": "Search the family",
     "submit": "Search",
     "tooShort": "Type at least two letters.",
-    "people": "People ({count})",
+    "people": "People ({count, number})",
     "nobody": "Nobody by that name.",
     "born": "born {date}",
-    "stories": "Stories and files ({count})",
+    "stories": "Stories and files ({count, number})",
     "noStories": "No stories mention that.",
     "hitSource": "{kind, select, memory {Memory} news {News} photo {Photo} article {Article} file {In a file} other {}}: {title}",
     "openPhoto": "See the photo"

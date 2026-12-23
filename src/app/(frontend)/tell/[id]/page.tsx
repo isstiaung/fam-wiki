@@ -11,13 +11,14 @@ import { formatDateTime } from '@/lib/dates'
 import { loadSnapshot, type Applied } from '@/lib/tell/apply'
 import { Proposal, tellEnabled, tellFixtureMode } from '@/lib/tell/proposal'
 import { initialDecisions } from '@/lib/tell/review'
+import { proposalStamp, tellView } from '@/lib/tell/status'
 import { transcriptOf } from '@/lib/tell/submit'
 import { isAudioOrVideo } from '@/lib/transcribe'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import type { Person } from '@/payload-types'
 import { Notice } from '../../components'
 import { Shell } from '../../shell/Shell'
-import { readAgain, undoSubmission } from '../actions'
+import { readAgain, recoverApply, undoSubmission } from '../actions'
 import { SubmitButton } from '../SubmitButton'
 import { TellReview } from '../TellReview'
 
@@ -26,7 +27,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('metaTitle') }
 }
 
-/** One submission: still reading, failed, ready for review, applied or undone. */
+/**
+ * One submission, in whichever state it's in (TELL in src/lib/tell/status.ts):
+ * reading, failed, ready for review, being applied, applied, being undone or
+ * undone; and, for a request that stopped part-way, the way on.
+ */
 export default async function TellSubmissionPage({ params, searchParams }: PageProps<'/tell/[id]'>) {
   const { id } = await params
   const query = await searchParams
@@ -45,7 +50,8 @@ export default async function TellSubmissionPage({ params, searchParams }: PageP
   const about = (submission.about ?? []).filter((p): p is Person => typeof p === 'object')
   const toldBy = typeof submission.toldBy === 'object' ? submission.toldBy : null
   const proposal = Proposal.safeParse(submission.proposal)
-  const ready = submission.status === 'ready' && proposal.success
+  const view = tellView(submission)
+  const ready = view.actions.includes('review') && proposal.success
   const family = ready ? await loadSnapshot(viewer.payload) : null
   const applied = submission.applied as unknown as Applied | null
 
@@ -85,8 +91,35 @@ export default async function TellSubmissionPage({ params, searchParams }: PageP
 
       {submission.status === 'reading' && (
         <>
-          <p className="notice pending">{t('submission.stillReading')}</p>
-          {readAgainForm}
+          <p className="notice pending">{view.stuck ? t('submission.readingStopped') : t('submission.stillReading')}</p>
+          {view.actions.includes('readAgain') && readAgainForm}
+        </>
+      )}
+      {submission.status === 'applying' && (
+        <>
+          <p className={`notice ${view.stuck ? 'error' : 'pending'}`} role="status">
+            {view.stuck ? t('submission.applyStopped') : t('submission.applying')}
+          </p>
+          {view.stuck && submission.error && <p className="notice error">{submission.error}</p>}
+          {view.actions.includes('recover') && (
+            <form action={recoverApply} className="form-actions">
+              <input type="hidden" name="id" value={submission.id} />
+              <SubmitButton label={t('submission.recover')} pendingLabel={t('submission.recover')} />
+            </form>
+          )}
+        </>
+      )}
+      {submission.status === 'undoing' && (
+        <>
+          <p className={`notice ${view.stuck ? 'error' : 'pending'}`} role="status">
+            {view.stuck ? t('submission.undoStopped') : t('submission.undoing')}
+          </p>
+          {view.actions.includes('finishUndo') && (
+            <form action={undoSubmission} className="form-actions">
+              <input type="hidden" name="id" value={submission.id} />
+              <SubmitButton label={t('submission.finishUndo')} pendingLabel={t('submission.finishUndo')} />
+            </form>
+          )}
         </>
       )}
       {submission.status === 'failed' && (
@@ -102,6 +135,7 @@ export default async function TellSubmissionPage({ params, searchParams }: PageP
           family={family}
           initial={initialDecisions(proposal.data, family)}
           hasSource={Boolean(source)}
+          stamp={proposalStamp(submission.proposal)}
         />
       )}
       {submission.status === 'applied' && applied && (

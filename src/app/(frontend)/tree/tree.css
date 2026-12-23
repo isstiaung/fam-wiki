@@ -18,8 +18,18 @@
   text-align: left;
 }
 
-.f3.family-tree div.card:hover .card-inner.tree-card {
-  box-shadow: inset 0 0 0 1px #c9cfd7, 0 6px 16px rgba(28, 32, 36, 0.1);
+@media (hover: hover) and (pointer: fine) {
+  .f3.family-tree div.card:hover .card-inner.tree-card {
+    box-shadow: inset 0 0 0 1px #c9cfd7, 0 6px 16px rgba(28, 32, 36, 0.1);
+  }
+}
+
+/* family-chart lifts a hovered card 2px; on a touch screen that stuck to the
+   last card tapped. Only a mouse gets it. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .f3.family-tree div.card:hover > div {
+    transform: none;
+  }
 }
 
 .f3.family-tree div.card.card-main .card-inner.tree-card {
@@ -58,12 +68,15 @@
   line-height: 1.25;
 }
 
+/* Names identify people: two lines before they're cut (the card's title has the rest). */
 .f3.family-tree .tree-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: 0.92rem;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .f3.family-tree .tree-label {
@@ -96,6 +109,15 @@
 
 .tree-lede {
   margin: 6px 0 18px;
+}
+
+/* Clicking a card re-centres the tree a moment later, and "Centred on …" gains
+   "Back to you" or a longer name. On a phone that's a second line, which pushed
+   the tree down under the finger: keep two lines for it. */
+@media (max-width: 900px) {
+  .tree-lede {
+    min-height: 2lh;
+  }
 }
 
 .tree-note {

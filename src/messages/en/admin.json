@@ -48,6 +48,7 @@
     "working": "Working…",
     "found": "Found {people, plural, one {# person} other {# people}}, {links, plural, one {# parent link} other {# parent links}} and {partnerships, plural, one {# partnership} other {# partnerships}}.",
     "fixTheseFirst": "Fix these first:",
+    "moreWarnings": "{count, plural, one {# more warning} other {# more warnings}}",
     "imported": "Done: {people, plural, =0 {nobody added} one {# person added} other {# people added}}, {updated, plural, one {# updated} other {# updated}}, {links, plural, one {# parent link} other {# parent links}} and {partnerships, plural, one {# partnership} other {# partnerships}} added.",
     "tooBig": "{file} is over {mb} MB.",
     "removed": "Removed {people, plural, one {# person} other {# people}} and their links.",
@@ -76,10 +77,10 @@
     "nameTooLong": "Keep the sheet’s name under {max} characters.",
     "nothingToDo": "The wiki already matches the sheet.",
     "conflictsDefault": "{count, plural, one {# field keeps} other {# fields keep}} the wiki’s value unless you choose the sheet’s above.",
-    "importing": "Importing… {done} of {total}",
+    "importing": "Importing… {done, number} of {total, number}",
     "undoingFailed": "Something went wrong; taking back what was written…",
     "failedUndone": "The import stopped: {error} Nothing was left half-done; the wiki is as it was.",
-    "failedNotUndone": "The import stopped: {error} Part of it is live; undo it from Past imports below.",
+    "failedNotUndone": "The import stopped: {error} Taking back what it wrote failed too{undoError, select, none {} other { ({undoError})}}, so part of it is live; undo it from Past imports below.",
     "preview": {
       "title": "What importing will change",
       "titleFirst": "What importing will add",
@@ -91,21 +92,23 @@
         "missing": "no longer in the sheet",
         "skipped": "skipped"
       },
-      "updated": "Updated ({count})",
+      "updated": "Updated ({count, number})",
       "conflict": "Changed in the wiki since the last import",
       "keepWiki": "Keep the wiki’s: {value}",
       "useSheet": "Use the sheet’s: {value}",
-      "new": "New people ({count})",
-      "links": "Parent links and partnerships added ({count})",
-      "skipped": "Skipped ({count})",
-      "missing": "In the wiki but no longer in the sheet ({count})",
+      "new": "New people ({count, number})",
+      "links": "Parent links and partnerships added ({count, number})",
+      "skipped": "Skipped ({count, number})",
+      "missing": "In the wiki but no longer in the sheet ({count, number})",
       "missingNote": "An import never removes anyone: a row that disappears is more often a filter or a slip than a death in the family. If someone really should go, delete them in the wiki (it will say what still refers to them).",
       "key": "key {key}",
-      "kept": "Edited in the wiki; the sheet still has the old value ({count})",
+      "kept": "Edited in the wiki; the sheet still has the old value ({count, number})",
       "keptNote": "These wiki edits stay. Update the sheet so it doesn’t fall behind.",
       "keptField": "{field} is “{wiki}” in the wiki, “{sheet}” in the sheet",
-      "notes": "Left as they are ({count})"
-    }
+      "notes": "Left as they are ({count, number})"
+    },
+    "running": "still running",
+    "undoStopped": "undo stopped part-way: Undo again to finish"
   },
   "backup": {
     "onlyAdmins": "Only admins can back up or restore the site.",
@@ -127,7 +130,7 @@
     "contains": "Backup from {when}: {people, plural, one {# person} other {# people}}, {posts, plural, one {# post} other {# posts}}, {files, plural, one {# file} other {# files}} and {accounts, plural, one {# account} other {# accounts}}.",
     "missingFiles": "{count, plural, one {# file was} other {# files were}} missing from storage when this backup was made, so {count, plural, one {it isn’t} other {they aren’t}} in it. A post whose only file is missing is skipped; the rest is restored:",
     "missingThumbnail": "{file} (only its thumbnail)",
-    "andMore": "…and {count} more",
+    "andMore": "…and {count, number} more",
     "createAccounts": "Also create the backup’s accounts that aren’t on this site yet. They come without passwords and sign in with Google. Otherwise their posts and comments are credited to you.",
     "restore": "Restore",
     "blocked": "This site isn’t empty.",
@@ -139,11 +142,12 @@
     "accountsCreated": "Accounts created (they sign in with Google; check each one should have access):",
     "account": "{email} ({role})",
     "warnings": "Worth checking:",
-    "unfinished": "A restore started on {when} didn’t finish (the tab was closed, or the connection dropped), so this site holds part of a backup. Clear it to restore again.",
+    "unfinished": "A restore started on {when} stopped part-way (the tab was closed, the connection dropped or the script was killed), so this site holds part of a backup. Clear it to restore again: that removes only what the restore added.",
+    "runningElsewhere": "A restore started on {started} is still running in another tab or on the command line (its last step was at {last}). Wait for it to finish, then reload this page. If that tab was closed, this page offers to clear what it added once it has been quiet for 5 minutes.",
     "clear": "Clear the unfinished restore",
     "clearing": "Clearing…",
-    "clearConfirm": "This deletes every person, post, article, comment and file on the site (accounts stay). Go ahead?",
-    "cleared": "Cleared. The site is empty again; you can restore a backup now.",
+    "clearConfirm": "This deletes the people, posts, articles, comments and files that the unfinished restore added (accounts, and anything added since, stay). Go ahead?",
+    "cleared": "Cleared what the unfinished restore had added (accounts, and anything added since, were kept). Once the site has no content, you can restore a backup.",
     "clearFailed": "Couldn’t clear everything: {error}. Try again."
   }
 }

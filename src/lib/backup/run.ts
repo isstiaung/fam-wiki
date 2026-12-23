@@ -17,8 +17,14 @@ export interface RestoreTransport {
   records(slug: (typeof RESTORE_ORDER)[number], items: RecordItem[], state: RestoreState): Promise<RestoreState>
   finish(users: Doc[], kinship: BackupArchive['kinship'], state: RestoreState): Promise<RestoreState>
   undo(state: RestoreState): Promise<{ state: RestoreState; done: boolean }>
-  /** The restore finished, or its undo did: the site no longer holds a restore stopped part-way. */
-  end(): Promise<void>
+  /**
+   * Everything is restored: mark the restore finished (RESTORE `complete`,
+   * src/lib/backup/restore.ts), so nothing ever offers to clear it. Part of
+   * the restore: if it fails, the restore is undone like any failed step.
+   */
+  complete(state: RestoreState): Promise<RestoreState>
+  /** The restore finished, or its undo did: remove its note (RESTORE `end`). */
+  end(state: RestoreState): Promise<void>
 }
 
 /**
@@ -115,6 +121,7 @@ export async function runRestore(
     }
     step('finishing')
     state = await transport.finish([], archive.kinship, state)
+    state = await transport.complete(state)
     onProgress({ done: total, total, stage: 'finishing' })
   } catch (error) {
     if (error instanceof StepFailed && error.state) state = error.state
@@ -126,14 +133,14 @@ export async function runRestore(
     } catch (undoError) {
       throw new UndoFailed(error, undoError)
     }
-    // The site is empty again; a marker left behind is overwritten by the next restore.
-    await transport.end().catch(() => {})
+    // The site is empty again; a note left behind lists only what was removed, and the next restore replaces it.
+    await transport.end(state).catch(() => {})
     throw error
   }
   try {
-    await transport.end()
+    await transport.end(state)
   } catch {
-    // Everything is restored; only the note that a restore is under way is left.
+    // Everything is restored and the note says so; it's just still there.
     addWarning(state, t('backup.markerLeft'))
   }
 

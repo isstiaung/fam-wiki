@@ -61,19 +61,6 @@ export function PeoplePicker({
       <legend>{legend}</legend>
       {hint && <span className="hint">{hint}</span>}
 
-      {selected.length > 0 && (
-        <ul className="picked" aria-label={t('chosen', { legend })}>
-          {selected.map((id) => (
-            <li key={id}>
-              {byId.get(id)?.name}
-              <button type="button" onClick={() => toggle(id, false)} aria-label={t('remove', { name: byId.get(id)?.name ?? '' })}>
-                <X size={14} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
       <div className="picker-search">
         <Search size={16} aria-hidden="true" />
         <input
@@ -92,6 +79,10 @@ export function PeoplePicker({
           }}
           placeholder={t('searchPlaceholder')}
           aria-label={t('search', { legend })}
+          // Names: a phone keyboard shouldn't "correct" or capitalise them.
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
         />
       </div>
 
@@ -116,13 +107,30 @@ export function PeoplePicker({
         ))}
         {shown.length === 0 && (
           <li className="picker-empty">
-            {t.rich('nobodyCalled', {
-              query: query.trim(),
-              link: (chunks) => <a href={`/people/new?name=${encodeURIComponent(query.trim())}`}>{chunks}</a>,
-            })}
+            {query.trim()
+              ? t.rich('nobodyCalled', {
+                  query: query.trim(),
+                  link: (chunks) => <a href={`/people/new?name=${encodeURIComponent(query.trim())}`}>{chunks}</a>,
+                })
+              : t('nobodyYet')}
           </li>
         )}
       </ul>
+
+      {/* Under the list, not above it: a chip appearing (or a new row of them)
+          must not push down the row someone is about to tick next. */}
+      {selected.length > 0 && (
+        <ul className="picked" aria-label={t('chosen', { legend })}>
+          {selected.map((id) => (
+            <li key={id}>
+              {byId.get(id)?.name}
+              <button type="button" onClick={() => toggle(id, false)} aria-label={t('remove', { name: byId.get(id)?.name ?? '' })}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </fieldset>
   )
 }

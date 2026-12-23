@@ -30,6 +30,10 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
       <form action="/search" className="search-form" role="search">
         <input
           name="q"
+          type="search"
+          // The phone keyboard's return key says Search; names aren't "corrected".
+          enterKeyHint="search"
+          autoCorrect="off"
           defaultValue={q}
           placeholder={t('placeholder')}
           aria-label={t('label')}
@@ -55,7 +59,7 @@ export default async function SearchPage({ searchParams }: PageProps<'/search'>)
                   <li key={p.id}>
                     <Link href={`/p/${p.slug}`}>
                       <Avatar name={p.displayName} size="small" />
-                      <span>
+                      <span className="person-text">
                         <span className="person-name">{p.displayName}</span>
                         {meta.length > 0 && <span className="person-meta"> {meta.join(', ')}</span>}
                       </span>

@@ -6,6 +6,7 @@ import { formatDay } from '@/lib/dates'
 import { formatFuzzyDate } from '@/lib/family/format'
 import { loadPeopleIndex } from '@/lib/family/load'
 import { featuredPerson, fromTheArchives, onThisDay, recentChanges } from '@/lib/mainPage'
+import { shorten } from '@/lib/text'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Avatar } from './components'
 import { HomeSearch } from './HomeSearch'
@@ -109,13 +110,17 @@ export default async function MainPage({ searchParams }: PageProps<'/'>) {
             <figure className="archive" style={{ margin: 0 }}>
               {archive.photoUrl && (
                 // eslint-disable-next-line @next/next/no-img-element -- private files served by Payload
-                <img className="archive-photo" src={archive.photoUrl} alt="" />
+                <img
+                  className="archive-photo"
+                  src={archive.photoUrl}
+                  alt=""
+                  width={archive.photoSize?.width}
+                  height={archive.photoSize?.height}
+                />
               )}
               <blockquote>
                 {archive.entry.title && <strong>{archive.entry.title}. </strong>}
-                {archive.entry.body && archive.entry.body.length > 280
-                  ? `${archive.entry.body.slice(0, 277)}…`
-                  : archive.entry.body}
+                {archive.entry.body && shorten(archive.entry.body, 280)}
               </blockquote>
               {archive.person && (
                 <figcaption className="muted small">
@@ -140,7 +145,7 @@ export default async function MainPage({ searchParams }: PageProps<'/'>) {
         </div>
 
         <div>
-          <h2 className="section-title">{t('featured')}</h2>
+          {featured && <h2 className="section-title">{t('featured')}</h2>}
           {featured && (
             <div className="featured">
               <Avatar name={featured.person.displayName} photoUrl={featured.person.photoUrl} />

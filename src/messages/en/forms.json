@@ -41,6 +41,8 @@
     "heading": "Add a relative",
     "intro": "Everyone joins the tree through someone already in it. An admin checks new people before they appear.",
     "introAdmin": "Everyone joins the tree through someone already in it.",
+    "emptyTreeAdmin": "Nobody is in the tree yet, and everyone joins it through someone already in it. Start it from a spreadsheet or GEDCOM file on the <link>import page</link>.",
+    "emptyTree": "Nobody is in the tree yet. Once an admin has started it, you can add relatives here.",
     "howRelated": "How they’re related",
     "relatedTo": "Related to",
     "chooseSomeone": "Choose someone",
@@ -148,7 +150,8 @@
     "remove": "Remove {name}",
     "searchPlaceholder": "Type a name or nickname",
     "search": "Search: {legend}",
-    "nobodyCalled": "Nobody called “{query}” yet. <link>Add them</link>"
+    "nobodyCalled": "Nobody called “{query}” yet. <link>Add them</link>",
+    "nobodyYet": "Nobody is in the tree yet."
   },
   "fileInput": {
     "gettingReadyValidity": "One moment: getting your photos ready.",

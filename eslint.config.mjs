@@ -29,7 +29,7 @@ export default defineConfig([
     // Interface text goes through next-intl (src/messages), so it can be
     // translated later. Flags words written straight into JSX, and in the
     // props people read: alt text, labels, titles and placeholders.
-    files: ['src/app/(frontend)/**/*.tsx', 'src/components/admin/**/*.tsx'],
+    files: ['src/app/(frontend)/**/*.tsx', 'src/components/**/*.tsx'],
     plugins: { i18next },
     rules: {
       'i18next/no-literal-string': [
@@ -66,6 +66,8 @@ export default defineConfig([
   globalIgnores([
     '.claude/',
     '.next/',
+    // Extra dev servers' output (NEXT_DIST_DIR, see DEV_DATA_SWITCH).
+    '.next-*/',
     '.open-next/',
     '.wrangler/',
     'next-env.d.ts',
