@@ -149,7 +149,7 @@ For a small backup you can do step 4 in the browser instead: sign in on the live
 ## Tests
 
 ```bash
-pnpm test:unit   # kinship engine, import, migrations guard, etc. (fast, no server)
+pnpm test:unit   # kinship engine, import, migrations guard, client-import guard, etc. (fast, no server)
 pnpm test:e2e    # browser tests against `pnpm dev`; refuse to run unless the dev seed is loaded
 SERVER_URL=http://localhost:3100 E2E_BASE_URL=http://localhost:3100 pnpm test:e2e   # against a dev server on another port (SERVER_URL=http://localhost:3100 PORT=3100 pnpm dev)
 ```
@@ -166,6 +166,10 @@ pnpm payload migrate
 ```
 
 `pnpm test:unit` fails if a new migration rebuilds a table. Prefer additive changes (new nullable fields); see docs/spec.md §11.
+
+## Client components and server code
+
+A `'use client'` file must not import a server module for its value (anything that reaches `payload`, a `node:` built-in, drizzle or `next/headers`): `next dev` says nothing, but the production build fails or ships server code to the browser. `pnpm test:unit` checks every client component's imports (`tests/unit/clientImports.spec.ts`) and names the chain. Put what the browser needs in a module without server imports (`src/lib/import/limits.ts`, `src/lib/backup/format.ts`), or import only the type.
 
 ## Where things are
 

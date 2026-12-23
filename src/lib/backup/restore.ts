@@ -17,6 +17,7 @@ import {
   isVersioned,
   MAX_THUMBNAIL_BYTES,
   objectKeyOf,
+  RESTORE_HEARTBEAT_MS,
   thumbnailFilename,
   type BackupSlug,
   type Doc,
@@ -451,8 +452,8 @@ export type RestoreStatus = (typeof RESTORE.states)[number]
 
 /** A running restore that hasn't taken a step or sent a heartbeat for this long has stopped. */
 export const RESTORE_QUIET_MS = 5 * 60_000
-/** How often a running restore says it's still alive while a long step (a big file) runs. */
-export const RESTORE_HEARTBEAT_MS = 60_000
+// The browser needs the heartbeat interval too, so it lives in ./format (no server imports).
+export { RESTORE_HEARTBEAT_MS }
 
 /**
  * Where a restore keeps its note (in the media bucket, outside any file's

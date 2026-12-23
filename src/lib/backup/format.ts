@@ -12,6 +12,14 @@
 // and read a page at a time.
 
 export const BACKUP_FORMAT = 'family-wiki-backup'
+
+/**
+ * How often a running restore says it's still alive while a long step (a big
+ * file) runs. Here rather than in ./restore, which the admin page's client
+ * component must not import for its value: that module pulls in node:crypto
+ * and Payload (tests/unit/clientImports.spec.ts).
+ */
+export const RESTORE_HEARTBEAT_MS = 60_000
 export const BACKUP_VERSION = 1
 
 /** Collections in restore order: everything a record points at comes before it. */

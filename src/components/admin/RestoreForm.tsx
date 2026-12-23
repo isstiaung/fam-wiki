@@ -8,9 +8,9 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { UploadFailed, uploadDirect } from '@/app/(frontend)/directUpload'
 import { openBackup, type BackupArchive } from '@/lib/backup/archive'
-import { MAX_THUMBNAIL_BYTES } from '@/lib/backup/format'
+import { MAX_THUMBNAIL_BYTES, RESTORE_HEARTBEAT_MS } from '@/lib/backup/format'
 import { setMapped } from '@/lib/backup/remap'
-import { RESTORE_HEARTBEAT_MS, type RestoreState } from '@/lib/backup/restore'
+import type { RestoreState } from '@/lib/backup/restore'
 import { runRestore, StepFailed, UndoFailed, type RestoreProgress, type RestoreSummary, type RestoreTransport } from '@/lib/backup/run'
 
 /** A thumbnail rides along in the JSON step as base64 (it's tens of kilobytes). */
