@@ -3,6 +3,7 @@ import { MissingFile, ValidationError, type Access, type CollectionAfterChangeHo
 import { adminOnly, isActive, isAdmin } from '@/access'
 import { runInBackground } from '@/lib/background'
 import { anthropic, canExtract, extractFile, extractionEnabled } from '@/lib/extract'
+import { guardMediaNames } from '@/lib/mediaNames'
 import { canTranscribe, isAudioOrVideo, transcribeMedia, whisperRunner } from '@/lib/transcribe'
 import { acceptedType, mediaResponseHeaders } from '@/lib/uploadRules'
 
@@ -134,6 +135,8 @@ export const Media: CollectionConfig = {
         if (operation === 'create' && req.user && !data.uploadedBy) data.uploadedBy = req.user.id
         return data
       },
+      // No file may take a thumbnail's name, nor a thumbnail a file's (src/lib/mediaNames.ts).
+      guardMediaNames,
     ],
   },
   fields: [

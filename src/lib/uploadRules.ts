@@ -34,7 +34,18 @@ export function mimeTypeOf(file: { name: string; type: string }): string {
  * new names against originals. An upload may not take a thumbnail-shaped
  * name, or it could overwrite (and later delete) a published thumbnail.
  */
-export const uploadName = (name: string) => name.replace(/-thumb-([0-9a-f]{8})(\.jpe?g)$/i, '-photo-$1$2')
+const THUMBNAIL_NAME = /-thumb-([0-9a-f]{8})(\.jpe?g)$/i
+
+/** Whether a name has the shape of a photo thumbnail's. */
+export const isThumbnailName = (name: string) => THUMBNAIL_NAME.test(name)
+
+/**
+ * The same name, no longer thumbnail-shaped. Only safe on the name as it
+ * will be stored: use storedUploadName (src/lib/mediaNames.ts), which cleans
+ * the name the way Payload does first. Applied to the raw name, a character
+ * the cleaning strips ("a-th?umb-1a2b3c4d.jpg") gets past it.
+ */
+export const uploadName = (name: string) => name.replace(THUMBNAIL_NAME, '-photo-$1$2')
 
 /** A type without its parameters, lower-case: "Audio/Ogg; codecs=opus" → "audio/ogg". */
 export const plainType = (type: string) => type.split(';')[0].trim().toLowerCase()

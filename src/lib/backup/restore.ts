@@ -5,10 +5,11 @@ import { createLocalReq, ValidationError, type CollectionSlug, type Payload, typ
 import { originOf } from '@/lib/changeSets'
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { TRUSTED_IMPORT } from '@/lib/import/apply'
+import { freeUploadName } from '@/lib/mediaNames'
 import { isJpeg } from '@/lib/photos'
 import { canTransition, defineMachine, isStale, nextState } from '@/lib/stateMachine'
 import type { LibTranslator } from '@/lib/translator'
-import { planParts } from '@/lib/uploadRules'
+import { isThumbnailName, planParts } from '@/lib/uploadRules'
 import type { RecordItem } from './archive'
 import {
   addWarning as warn,
@@ -160,8 +161,8 @@ type Bucket = Pick<R2Bucket, 'put' | 'createMultipartUpload'>
  * Put a photo's thumbnail back next to its file, under the name it had, and
  * return the `sizes` that describe it (so avatars and galleries find it).
  * Undefined when the backup has no usable thumbnail for it. Thumbnails are
- * JPEGs the browser made (see storeThumbnail); anything else in the archive
- * is left out rather than served as an image.
+ * JPEGs the browser made (see storeThumbnail), named as it names them;
+ * anything else in the archive is left out rather than served as an image.
  */
 export async function restoreThumbnail(
   bucket: Pick<R2Bucket, 'put'>,
@@ -171,6 +172,8 @@ export async function restoreThumbnail(
 ) {
   const filename = thumbnailFilename(doc)
   if (!filename || !bytes?.length || bytes.length > MAX_THUMBNAIL_BYTES || !isJpeg(bytes)) return undefined
+  // Media refuses a thumbnail under any other kind of name (src/lib/mediaNames.ts), and ours all have this shape.
+  if (!isThumbnailName(filename)) return undefined
   const thumb = (doc.sizes as { thumbnail: Record<string, unknown> }).thumbnail
   const mimeType = 'image/jpeg'
   const dimension = (n: unknown) => (typeof n === 'number' && n > 0 ? n : null)
@@ -219,7 +222,8 @@ export async function restoreMediaFile(
   thumbnail?: Uint8Array,
 ) {
   if (mapped(state.ids, 'media', doc.id) !== undefined) return state
-  const filename = String(doc.filename)
+  // The name it had, unless that breaks Media's rules for names (an older item shaped like a thumbnail).
+  const filename = await freeUploadName(payload, String(doc.filename))
   const objectKey = randomUUID()
   const key = objectKeyOf({ _objectKey: objectKey, filename })
   const mimeType = String(doc.mimeType ?? 'application/octet-stream')

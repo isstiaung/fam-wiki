@@ -1,4 +1,5 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
+import { getSanitizedUploadFilename } from 'payload/shared'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -10,12 +11,14 @@ import {
   UploadError,
   type Ticket,
 } from '@/lib/directUpload'
+import { freeUploadName, guardMediaNames, storedUploadName } from '@/lib/mediaNames'
 import {
   DIRECT_UPLOAD_MAX,
   FORM_FILES_LIMIT,
   PART_SIZE,
   acceptedType,
   directUploadProblem,
+  isThumbnailName,
   mediaResponseHeaders,
   plainMimeType,
   nextFilename,
@@ -162,15 +165,130 @@ const ticket: Ticket = {
   expires: Date.now() + 60_000,
 }
 
+/** Media items by name, as the name checks ask about them: taken as a file or as a thumbnail. */
+function namesInUse(names: { files?: string[]; thumbnails?: string[] }) {
+  type Named = { or: [{ filename: { equals: string } }, { 'sizes.thumbnail.filename': { equals: string } }] }
+  return vi.fn(async ({ where }: { where: Named | { and: [Named, unknown] } }) => {
+    const name = ('and' in where ? where.and[0] : where).or[0].filename.equals
+    return { totalDocs: names.files?.includes(name) || names.thumbnails?.includes(name) ? 1 : 0 }
+  })
+}
+
 describe('thumbnail-shaped names', () => {
   it('renames an upload that would take a thumbnail’s name', () => {
     expect(uploadName('wedding-thumb-1a2b3c4d.jpg')).toBe('wedding-photo-1a2b3c4d.jpg')
     expect(uploadName('WEDDING-THUMB-1A2B3C4D.JPEG')).toBe('WEDDING-photo-1A2B3C4D.JPEG')
+    expect(isThumbnailName('wedding-thumb-1a2b3c4d.jpg')).toBe(true)
+    expect(isThumbnailName('wedding-photo-1a2b3c4d.jpg')).toBe(false)
   })
 
   it('leaves ordinary names alone', () => {
     expect(uploadName('wedding-thumb.jpg')).toBe('wedding-thumb.jpg')
     expect(uploadName('thumbs-up-12345678.png')).toBe('thumbs-up-12345678.png')
+    for (const name of ['wedding.jpg', 'Paati’s 80th (1).JPG', 'voice note.opus', 'தாத்தா.png', 'wedding-thumb.jpg']) {
+      expect(storedUploadName(name), name).toBe(getSanitizedUploadFilename(name))
+    }
+  })
+
+  // Payload cleans a name before storing the file under it, so the rule has to hold for the cleaned name.
+  it('holds for the name as Payload will store it, whatever is hidden in it', () => {
+    const thumbnail = 'famphoto-thumb-34ed156d.jpg'
+    const long = `${'a'.repeat(240)}-thumb-34ed156d`
+    const disguised = [
+      thumbnail,
+      'famphoto-th?umb-34ed156d.jpg',
+      'famphoto-thumb-34ed<156d.jpg',
+      'famphoto-thumb-34ed156d".jpg',
+      'famphoto-thumb-34ed156d.jpg?x=1',
+      'famphoto-thumb-34ed156d.jpg#x',
+      'famphoto-thumb-34ed156d .jpg',
+      'famphoto-thumb-34ed156d..jpg',
+      'famphoto-thumb-\u000134ed156d.jpg',
+      'famphoto-thumb-\u008534ed156d.jpg',
+      'photos/famphoto-thumb-34ed156d.jpg',
+      'C:\\photos\\famphoto-thumb-34ed156d.jpg',
+      'FAMPHOTO-THUMB-34ED156D.JPEG',
+      // Cut at 255 bytes, the name ends in a space, which only a second cleaning strips.
+      `${long} x.jpg`,
+      `${long}?.jpg`,
+    ]
+    for (const name of disguised) {
+      const stored = storedUploadName(name)
+      // What Payload makes of the name we hand it (it cleans it again).
+      const kept = getSanitizedUploadFilename(stored)
+      expect(kept, name).toBe(stored)
+      expect(isThumbnailName(kept), `${JSON.stringify(name)} → ${kept}`).toBe(false)
+    }
+    expect(storedUploadName('famphoto-th?umb-34ed156d.jpg')).toBe('famphoto-photo-34ed156d.jpg')
+    // The old order (the rule first, then the cleaning) let it through.
+    expect(isThumbnailName(getSanitizedUploadFilename(uploadName('famphoto-th?umb-34ed156d.jpg')))).toBe(true)
+  })
+
+  it('gives a name with nothing usable in it a plain one', () => {
+    expect(storedUploadName('')).toBe('upload')
+    expect(storedUploadName('???')).toBe('upload')
+    expect(storedUploadName('..')).toBe('upload')
+  })
+
+  it('numbers a name that is taken, as a file or as a thumbnail, and never into a thumbnail’s shape', async () => {
+    const payload = { count: namesInUse({ files: ['a.jpg', 'a-1.jpg', 'b-thumb-9999999.jpg'], thumbnails: ['c-photo-1a2b3c4d.jpg'] }) }
+    const free = (name: string) => freeUploadName(payload as unknown as Payload, name)
+    expect(await free('new.jpg')).toBe('new.jpg')
+    expect(await free('a.jpg')).toBe('a-2.jpg')
+    // Numbering "…-thumb-9999999" gives eight digits, a thumbnail's shape.
+    expect(await free('b-thumb-9999999.jpg')).toBe('b-photo-10000000.jpg')
+    expect(await free('c-thumb-1a2b3c4d.jpg')).toBe('c-photo-1a2b3c4d-1.jpg')
+  })
+})
+
+describe('Media’s check on names, whichever way the write came', () => {
+  const guard = (
+    data: Record<string, unknown>,
+    { file = false, originalDoc, files = ['taken.jpg'], thumbnails = ['p-thumb-1a2b3c4d.jpg'] }: {
+      file?: boolean
+      originalDoc?: Record<string, unknown>
+      files?: string[]
+      thumbnails?: string[]
+    } = {},
+  ) => {
+    const count = namesInUse({ files, thumbnails })
+    const req = { file: file ? { name: 'x' } : undefined, payload: { count }, context: {} } as unknown as PayloadRequest
+    const run = async () => (await guardMediaNames({ data, originalDoc, req, operation: originalDoc ? 'update' : 'create' } as never)) as typeof data
+    return { run, count }
+  }
+
+  it('renames a file Payload is about to store under a thumbnail’s name, or a taken one', async () => {
+    expect((await guard({ filename: 'p-thumb-1a2b3c4d.jpg' }, { file: true }).run()).filename).toBe('p-photo-1a2b3c4d.jpg')
+    expect((await guard({ filename: 'q-thumb-9f8e7d6c.jpg' }, { file: true }).run()).filename).toBe('q-photo-9f8e7d6c.jpg')
+    expect((await guard({ filename: 'taken.jpg' }, { file: true }).run()).filename).toBe('taken-1.jpg')
+    expect((await guard({ filename: 'fine.jpg' }, { file: true }).run()).filename).toBe('fine.jpg')
+  })
+
+  it('refuses a name that is only being recorded (a direct upload, a restore, an edit) when it breaks the rules', async () => {
+    await expect(guard({ filename: 'q-thumb-9f8e7d6c.jpg' }).run()).rejects.toThrow()
+    await expect(guard({ filename: 'p-thumb-1a2b3c4d.jpg' }).run()).rejects.toThrow()
+    await expect(guard({ filename: 'taken.jpg' }).run()).rejects.toThrow()
+    await expect(guard({ filename: 'taken.jpg' }, { originalDoc: { id: 7, filename: 'mine.jpg' } }).run()).rejects.toThrow()
+    expect((await guard({ filename: 'video.mp4' }).run()).filename).toBe('video.mp4')
+  })
+
+  it('takes a thumbnail only under a thumbnail’s name that nothing else has', async () => {
+    const sizes = (filename: string) => ({ sizes: { thumbnail: { filename } } })
+    const photo = { id: 7, filename: 'mine.jpg' }
+    await expect(guard(sizes('mine-thumb-0a1b2c3d.jpg'), { originalDoc: photo }).run()).resolves.toBeTruthy()
+    // Someone else's file (deleting this item would delete it), someone else's thumbnail, a name of the wrong shape.
+    await expect(guard(sizes('taken.jpg'), { originalDoc: photo }).run()).rejects.toThrow()
+    await expect(guard(sizes('p-thumb-1a2b3c4d.jpg'), { originalDoc: photo }).run()).rejects.toThrow()
+    await expect(guard(sizes('mine-small.jpg'), { originalDoc: photo }).run()).rejects.toThrow()
+  })
+
+  it('asks nothing about names an edit doesn’t change', async () => {
+    const photo = { id: 7, filename: 'mine.jpg', sizes: { thumbnail: { filename: 'mine-thumb-0a1b2c3d.jpg' } } }
+    for (const data of [{ alt: 'Paati' }, { filename: 'mine.jpg', sizes: { thumbnail: { filename: 'mine-thumb-0a1b2c3d.jpg' } } }, { sizes: {} }]) {
+      const { run, count } = guard(data, { originalDoc: photo })
+      await run()
+      expect(count).not.toHaveBeenCalled()
+    }
   })
 })
 
@@ -204,9 +322,7 @@ function fakes({ taken = [] as string[], completeSize = ticket.size, createFails
   }
   const payload = {
     secret: SECRET,
-    count: vi.fn(async ({ where }: { where: { filename: { equals: string } } }) => ({
-      totalDocs: taken.includes(where.filename.equals) ? 1 : 0,
-    })),
+    count: namesInUse({ files: taken }),
     create: vi.fn(async () => {
       if (createFails) throw new Error('filename taken')
       return { id: 42 }
@@ -229,6 +345,15 @@ describe('a direct upload, end to end with a fake bucket', () => {
     const read = readTicket(started.token, SECRET, priya, t)
     expect(read).toMatchObject({ filename: 'video-1.mp4', size: 25 * MB, user: priya.id })
     expect(key).toBe(`${read.objectKey}/${read.filename}`)
+  })
+
+  it('never starts under a thumbnail’s name, however it is disguised', async () => {
+    const { bucket, payload, rawBucket } = fakes()
+    for (const name of ['famphoto-th?umb-34ed156d.jpg', 'famphoto-thumb-34ed156d.jpg?x', 'famphoto-thumb-34ed156d.jpg']) {
+      const started = await startUpload(payload, bucket, priya, { name, type: 'image/jpeg', size: MB }, t)
+      expect(readTicket(started.token, SECRET, priya, t).filename, name).toBe('famphoto-photo-34ed156d.jpg')
+    }
+    expect(rawBucket.createMultipartUpload.mock.calls.map(([key]) => String(key).split('/')[1])).toEqual(Array(3).fill('famphoto-photo-34ed156d.jpg'))
   })
 
   it('refuses what the rules refuse before touching R2', async () => {
@@ -305,6 +430,12 @@ describe('files sent with a form', () => {
     const { payload } = fakes()
     await saveUploads(payload, priya, [file('paati.ogg', 'audio/ogg; codecs=opus')], t, { tidy: false })
     expect(payload.create).toHaveBeenCalledWith(expect.objectContaining({ file: expect.objectContaining({ mimetype: 'audio/ogg', name: 'paati.ogg' }) }))
+  })
+
+  it('hands Payload the name as it will be stored, so a stripped character can’t hide a thumbnail’s name', async () => {
+    const { payload } = fakes()
+    await saveUploads(payload, priya, [file('famphoto-th?umb-34ed156d.jpg', 'image/jpeg')], t, { tidy: false })
+    expect(payload.create).toHaveBeenCalledWith(expect.objectContaining({ file: expect.objectContaining({ name: 'famphoto-photo-34ed156d.jpg' }) }))
   })
 })
 

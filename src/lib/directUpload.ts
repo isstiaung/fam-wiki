@@ -1,17 +1,9 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { Payload } from 'payload'
-import { getSanitizedUploadFilename } from 'payload/shared'
 
+import { freeUploadName, storedUploadName } from '@/lib/mediaNames'
 import type { LibTranslator } from '@/lib/translator'
-import {
-  DIRECT_UPLOAD_MAX,
-  directUploadProblem,
-  nextFilename,
-  partLength,
-  planParts,
-  plainMimeType,
-  uploadName,
-} from '@/lib/uploadRules'
+import { DIRECT_UPLOAD_MAX, directUploadProblem, partLength, planParts, plainMimeType } from '@/lib/uploadRules'
 import { removeOrphans } from '@/lib/uploads'
 import type { User } from '@/payload-types'
 
@@ -77,24 +69,6 @@ export function readTicket(token: unknown, secret: string, user: User, t: LibTra
   return ticket
 }
 
-/** Cleaned the way Payload cleans a normal upload's name (it throws on names with nothing left). */
-function safeFilename(name: string) {
-  try {
-    return getSanitizedUploadFilename(name)
-  } catch {
-    return 'upload'
-  }
-}
-
-/** A filename no other media item has: the files URL is `/api/media/file/<filename>`. */
-async function freeFilename(payload: Payload, desired: string) {
-  let name = desired
-  while ((await payload.count({ collection: 'media', where: { filename: { equals: name } } })).totalDocs) {
-    name = nextFilename(name)
-  }
-  return name
-}
-
 export async function startUpload(
   payload: Payload,
   bucket: Bucket,
@@ -108,7 +82,9 @@ export async function startUpload(
   if (problem === 'empty') throw new UploadError(400, t('uploads.empty', { file: file.name }))
 
   const mimeType = plainMimeType(file)
-  const filename = await freeFilename(payload, safeFilename(uploadName(file.name)))
+  // Cleaned the way Payload cleans a normal upload's name, and one no other media item has, as a file or
+  // as a thumbnail: the files URL is `/api/media/file/<filename>`. Media's hook checks again on completion.
+  const filename = await freeUploadName(payload, storedUploadName(file.name))
   const objectKey = randomUUID()
   const upload = await bucket.createMultipartUpload(keyOf({ objectKey, filename }), {
     httpMetadata: { contentType: mimeType },
