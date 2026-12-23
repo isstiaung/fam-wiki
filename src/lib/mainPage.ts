@@ -85,6 +85,9 @@ export async function onThisDay(
     const a = index.get(String(p.personA))
     const b = index.get(String(p.personB))
     if (!a || !b) continue
+    // A marriage is rarely recorded as "ended by death": when one of them has died, the day
+    // isn't one to announce to the other. (Their remembrance day is listed on its own.)
+    if (!a.isLiving || !b.isLiving) continue
     add(dayParts(toFuzzyDate(p.start)), 'anniversary', [
       { name: a.displayName, slug: a.slug },
       { name: b.displayName, slug: b.slug },
