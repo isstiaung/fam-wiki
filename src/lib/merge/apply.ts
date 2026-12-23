@@ -88,7 +88,15 @@ export interface MergeLog {
   article?: ArticleChoice | 'moved'
   warnings: string[]
   steps: MergeStep[]
-  undone?: { at: string; by: { id: number; name: string }; personId: number; slug: string; skipped: number }
+  undone?: {
+    at: string
+    by: { id: number; name: string }
+    personId: number
+    slug: string
+    skipped: number
+    /** Profile photos that had been removed since the merge, so they weren't put back. */
+    photosGone?: number
+  }
   /** While undoing: when it started, why it stopped if it did, and the records it has re-created so far (step index → new id). */
   undoing?: { at: string; by: { id: number; name: string }; error?: string; recreated?: Record<string, number> }
 }
@@ -474,6 +482,19 @@ async function revertSteps(
   let personId = removedId
   let slug = ''
   let skipped = 0
+  let photosGone = 0
+  // A profile photo that no longer exists can't be put back (the database refuses the reference,
+  // and the undo would fail every time): the person comes back without it. The nightly cleanup
+  // keeps such photos while the merge can be undone (mediaHeldByMerges); this is for one removed by hand.
+  const withoutLostPhoto = async (collection: CollectionSlug, data: Doc) => {
+    const photo = collection === 'people' ? num(data.photo) : null
+    if (photo == null) return data
+    const exists = await payload.count({ collection: 'media', where: { id: { equals: photo } }, overrideAccess: true })
+    if (exists.totalDocs) return data
+    photosGone++
+    const { photo: _gone, ...rest } = data
+    return rest
+  }
   const remap = (field: string, value: unknown): unknown => {
     if (personId === removedId) return value
     if (field === 'proposal') return repointProposal(value, removedId, personId)
@@ -498,7 +519,7 @@ async function revertSteps(
       }
       // Never deleted: the merge stopped before this step.
       if (await payload.findByID({ collection: step.collection, id: step.id, depth: 0, overrideAccess: true }).catch((): null => null)) continue
-      const data = remapDoc(step.doc)
+      const data = await withoutLostPhoto(step.collection, remapDoc(step.doc))
       if (step.collection === 'people') {
         // Their old address, unless someone has taken it since.
         const taken = await payload.count({ collection: 'people', where: { slug: { equals: data.slug } }, overrideAccess: true })
@@ -518,15 +539,16 @@ async function revertSteps(
       skipped++
       continue
     }
-    const data: Doc = {}
+    const changed: Doc = {}
     for (const [field, value] of Object.entries(step.after)) {
       if (field === 'submittedBy') continue
-      if (same(field, current[field], value)) data[field] = remap(field, step.before[field])
+      if (same(field, current[field], value)) changed[field] = remap(field, step.before[field])
     }
-    if (Object.keys(data).length < Object.keys(step.after).filter((f) => f !== 'submittedBy').length) skipped++
+    if (Object.keys(changed).length < Object.keys(step.after).filter((f) => f !== 'submittedBy').length) skipped++
+    const data = await withoutLostPhoto(step.collection, changed)
     if (Object.keys(data).length) await w.update(step.collection, step.id, data, current)
   }
-  return { personId, slug, skipped }
+  return { personId, slug, skipped, photosGone }
 }
 
 // ---------- Records and undo ----------
@@ -544,6 +566,26 @@ export async function mergeLogs(payload: Payload): Promise<MergeLog[]> {
     .filter((d) => d.key.startsWith(MERGE_KEY))
     .map((d) => d.data as unknown as MergeLog)
     .sort((a, b) => b.at.localeCompare(a.at))
+}
+
+/**
+ * Profile photos that undoing a merge would put back. Once the duplicate is
+ * deleted (and their versions with them) no record shows their photo, only
+ * the merge's steps do, so the cleanup of unattached files
+ * (src/lib/uploads.ts) asks here before removing one. Held until the merge
+ * is undone, when the person who came back holds it again.
+ */
+export async function mediaHeldByMerges(payload: Payload): Promise<Set<number>> {
+  const held = new Set<number>()
+  for (const log of await mergeLogs(payload)) {
+    if (log.status === 'undone') continue
+    for (const step of log.steps ?? []) {
+      if (step.collection !== 'people') continue
+      const photo = num((step.op === 'delete' ? step.doc : step.before).photo)
+      if (photo != null) held.add(photo)
+    }
+  }
+  return held
 }
 
 export async function mergeLog(payload: Payload, id: string): Promise<MergeLog | null> {
@@ -583,7 +625,7 @@ export async function undoMerge(payload: Payload, log: MergeLog, user: User, t: 
 
   let current: MergeLog = { ...log, status: 'undoing', undoing }
   try {
-    const { personId, slug, skipped } = await revertSteps(payload, log.steps, user, log.removed.id, {
+    const { personId, slug, skipped, photosGone } = await revertSteps(payload, log.steps, user, log.removed.id, {
       recreated: undoing.recreated,
       // Remembered at once, so an undo that stops part-way doesn't bring anyone back twice.
       onRecreated: async (index, id) => {
@@ -594,7 +636,7 @@ export async function undoMerge(payload: Payload, log: MergeLog, user: User, t: 
     const undone: MergeLog = {
       ...current,
       status: nextState(MERGE, 'undone', current.status),
-      undone: { at: new Date().toISOString(), by, personId, slug, skipped },
+      undone: { at: new Date().toISOString(), by, personId, slug, skipped, ...(photosGone ? { photosGone } : {}) },
     }
     await saveLog(payload, undone)
     return undone

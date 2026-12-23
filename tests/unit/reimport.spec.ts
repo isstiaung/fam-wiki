@@ -132,6 +132,82 @@ describe('diffImport', () => {
     expect(diff.update).toEqual([])
   })
 
+  describe('a column the sheet has lost (removed, or its heading misspelt)', () => {
+    /** The same sheet with one heading changed, and so no longer read. */
+    const without = (column: string, rows = FAMILY, header = HEADER) => {
+      const plan = planImport([header.replace(column, `${column}_x`), ...rows].join('\n'), t, PARTNERS)
+      expect(plan.errors).toEqual([])
+      return plan
+    }
+
+    it('clears nobody’s field, and says which column went', () => {
+      const wiki = importedWiki(sheet(FAMILY))
+      const plan = without('occupation')
+      expect(plan.warnings).toEqual(['People: ignoring unknown columns occupation_x.'])
+      const diff = diffImport(plan, SOURCE, wiki, t)
+      expect(diff.update).toEqual([])
+      expect(diff.unchanged).toBe(3)
+      expect(diff.kept).toEqual([])
+      expect(diff.warnings).toEqual([
+        'People: no occupation column any more (removed, or its heading changed). Nothing is cleared: 2 people keep what the wiki has there.',
+      ])
+    })
+
+    it('still updates the other columns, and remembers what the lost one last said', () => {
+      const wiki = importedWiki(sheet(FAMILY))
+      const diff = diffImport(without('occupation', [FAMILY[0], FAMILY[1], FAMILY[2].replace('Bengaluru', 'Mysuru')]), SOURCE, wiki, t)
+      expect(diff.update.map((u) => [u.key, u.changes])).toEqual([['ravi', [{ field: 'currentLocation', wiki: 'Bengaluru', sheet: 'Mysuru' }]]])
+      expect(diff.update[0].snapshot).toMatchObject({ occupation: 'Engineer', currentLocation: 'Mysuru' })
+
+      // The column comes back, changed: an ordinary update, not a conflict.
+      wiki.people[2].importedValues = diff.update[0].snapshot
+      wiki.people[2].values = { ...wiki.people[2].values, currentLocation: 'Mysuru' }
+      const back = diffImport(sheet([FAMILY[0], FAMILY[1], FAMILY[2].replace('Bengaluru', 'Mysuru').replace('Engineer', 'Architect')]), SOURCE, wiki, t)
+      expect(back.update.map((u) => [u.key, u.changes])).toEqual([['ravi', [{ field: 'occupation', wiki: 'Engineer', sheet: 'Architect' }]]])
+      expect(back.warnings).toEqual([])
+    })
+
+    it('doesn’t bring the dead back to life when is_living or death_date goes', () => {
+      // Thatha has a death date and "no"; a great-aunt is "no" with no date known.
+      const rows = [...FAMILY, 'athai,Sarada,F,1930,,no,,,,']
+      const wiki = importedWiki(sheet(rows))
+      for (const column of ['is_living', 'death_date']) {
+        const diff = diffImport(without(column, rows), SOURCE, wiki, t)
+        expect(diff.update).toEqual([])
+        expect(diff.unchanged).toBe(4)
+      }
+      // With is_living gone, a death date added to the sheet still marks someone as having died.
+      const died = diffImport(without('is_living', [FAMILY[0], FAMILY[1].replace('1932,,yes', '1932,2024,yes'), FAMILY[2]]), SOURCE, importedWiki(sheet(FAMILY)), t)
+      expect(died.update.map((u) => [u.key, u.changes.map((c) => [c.field, c.sheet])])).toEqual([
+        ['paati', [['death', { value: '2024', precision: 'year', circa: false }], ['isLiving', false]]],
+      ])
+    })
+
+    it('keeps a display name the sheet gave, and still follows a changed name where it gave none', () => {
+      const header = `${HEADER},family_name,display_name`
+      const rows = [`${FAMILY[0]},Iyer,Thatha`, `${FAMILY[1]},Iyer,`, `${FAMILY[2]},Iyer,`]
+      const full = planImport([header, ...rows].join('\n'), t, PARTNERS)
+      const wiki = importedWiki(full)
+      expect(wiki.people.map((p) => p.values.displayName)).toEqual(['Thatha', 'Kamakshi Iyer', 'Ravi Iyer'])
+
+      const diff = diffImport(without('display_name', rows.map((r) => r.replace('Ravi,', 'Ravishankar,')), header), SOURCE, wiki, t)
+      expect(diff.update.map((u) => [u.key, u.changes.map((c) => [c.field, c.sheet])])).toEqual([
+        ['ravi', [['givenName', 'Ravishankar'], ['displayName', 'Ravishankar Iyer']]],
+      ])
+      // The family name's column gone too: names stay whole.
+      const noFamily = diffImport(without('family_name', rows, header), SOURCE, wiki, t)
+      expect(noFamily.update).toEqual([])
+    })
+
+    it('treats a column the sheet never had as empty, so adding it later is an update', () => {
+      const small = planImport('key,given_name\nravi,Ravi\n', t)
+      const wiki = importedWiki(small)
+      expect(wiki.people[0].importedValues).toMatchObject({ occupation: null })
+      const diff = diffImport(planImport('key,given_name,occupation\nravi,Ravi,Engineer\n', t), SOURCE, wiki, t)
+      expect(diff.update[0].changes).toEqual([{ field: 'occupation', wiki: null, sheet: 'Engineer' }])
+    })
+  })
+
   it('lists people and links no longer in the sheet without removing them', () => {
     const wiki = importedWiki(sheet(FAMILY))
     const diff = diffImport(sheet([FAMILY[0], FAMILY[1], 'ravi,Ravi,M,1955,,yes,,,Engineer,Bengaluru'], ''), SOURCE, wiki, t)

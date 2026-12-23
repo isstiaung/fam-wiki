@@ -71,6 +71,9 @@ export type MergePerson = Pick<Person, 'id' | 'givenName'> &
       | 'rasi'
       | 'photo'
       | 'slug'
+      | 'importSource'
+      | 'importKey'
+      | 'importedValues'
     >
   >
 
@@ -330,6 +333,31 @@ export function planMerge(ctx: MergeContext, choices: MergeChoices, t: LibTransl
   if (K === R) {
     plan.errors.push(t('merge.samePerson'))
     return plan
+  }
+
+  // ---- Where a re-import finds them ----
+  // An imported person is found again by their sheet's name and their key in
+  // it (src/lib/import/diff.ts). If only the duplicate has those, they move
+  // with the remembered sheet values to the person who stays; otherwise the
+  // next import of that sheet would find nobody for the row and add the
+  // duplicate back. (Undo puts them back like any other field.) A record
+  // holds one identity, so where both were imported the duplicate's is lost.
+  if (removed.importSource && removed.importKey) {
+    if (!kept.importSource && !kept.importKey) {
+      plan.data.importSource = removed.importSource
+      plan.data.importKey = removed.importKey
+      plan.data.importedValues = removed.importedValues ?? null
+    } else if (kept.importSource !== removed.importSource || kept.importKey !== removed.importKey) {
+      plan.warnings.push(
+        t('merge.importedTwice', {
+          removed: removedName,
+          kept: keptName,
+          sheet: removed.importSource,
+          key: removed.importKey,
+          keptSheet: kept.importSource ?? '',
+        }),
+      )
+    }
   }
   if (ctx.pending.length) {
     const titles = [...new Set(ctx.pending.map((c) => c.title ?? t('moderation.untitled')))]

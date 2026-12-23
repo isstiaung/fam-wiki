@@ -13,6 +13,8 @@ import {
   finishRestore,
   newRestoreState,
   recordRestoreStep,
+  requireRunningRestore,
+  RestoreReplaced,
   restoreMediaDetails,
   restoreProblem,
   restoreRecords,
@@ -47,8 +49,13 @@ export async function POST(request: NextRequest) {
   const body = (await request.json()) as Record<string, unknown>
   const state = body.state as RestoreState
 
-  /** Run a writing step, then note what the restore has created so far. */
+  /**
+   * Run a writing step, then note what the restore has created so far. The
+   * note is checked first: a step from a restore that was cleared, finished
+   * or replaced by another must not write anything (requireRunningRestore).
+   */
   const tracked = async <R extends { state: RestoreState }>(run: () => Promise<R>) => {
+    await requireRunningRestore(mediaBucket, state?.restoreId, t)
     const result = await run()
     await recordRestoreStep(mediaBucket, result.state, t)
     return Response.json(result)
@@ -67,22 +74,22 @@ export async function POST(request: NextRequest) {
         await recordRestoreStep(mediaBucket, { restoreId: state?.restoreId }, t)
         return Response.json({})
       case 'users':
-        return tracked(() => restoreUsers(payload, body.users as Doc[], state, { createAccounts: body.createAccounts === true }, t))
+        return await tracked(() => restoreUsers(payload, body.users as Doc[], state, { createAccounts: body.createAccounts === true }, t))
       case 'media':
-        return tracked(async () => ({
+        return await tracked(async () => ({
           state: await restoreMediaDetails(payload, mediaBucket, body.items as { doc: Doc; id: number; thumbnail?: string }[], state),
         }))
       case 'records': {
         const slug = body.slug as BackupSlug
         if (!RESTORE_ORDER.includes(slug) || slug === 'users' || slug === 'media') return Response.json({ error: t('backup.badRequest') }, { status: 400 })
-        return tracked(async () => ({ state: await restoreRecords(payload, slug, body.items as RecordItem[], state, t) }))
+        return await tracked(async () => ({ state: await restoreRecords(payload, slug, body.items as RecordItem[], state, t) }))
       }
       case 'finish':
-        return tracked(async () => ({ state: await finishRestore(payload, body.users as Doc[], body.kinship as never, state) }))
+        return await tracked(async () => ({ state: await finishRestore(payload, body.users as Doc[], body.kinship as never, state) }))
       case 'complete':
         return Response.json({ state: await completeRestore(mediaBucket, state, t) })
       case 'undo':
-        return tracked(() => undoRestore(payload, state, t))
+        return await tracked(() => undoRestore(payload, state, t))
       case 'end':
         await endRestore(mediaBucket, state?.restoreId)
         return Response.json({})
@@ -92,6 +99,8 @@ export async function POST(request: NextRequest) {
         return Response.json({ error: t('backup.badRequest') }, { status: 400 })
     }
   } catch (error) {
+    // Refused before it wrote anything: nothing to note or hand back.
+    if (error instanceof RestoreReplaced) return Response.json({ error: error.message }, { status: 409 })
     payload.logger.error({ err: error, step: body.step }, 'Restore step failed')
     // The steps update `state` as they go: note, and hand back, what this one did before it failed.
     if (state?.restoreId && ['users', 'media', 'records', 'finish', 'undo'].includes(String(body.step))) {

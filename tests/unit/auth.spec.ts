@@ -24,6 +24,23 @@ describe('safeReturnTo', () => {
     expect(new URL(safeReturnTo('/%09/evil.example'), 'https://family.example').host).toBe('family.example')
   })
 
+  it('rejects paths the URL parser normalises into another site', () => {
+    // "/./" and "/../" are dropped by the parser, leaving "//evil.example":
+    // a protocol-relative URL once it's in a Location header.
+    for (const value of [
+      '/.//evil.example',
+      '/..//evil.example',
+      '/a/..//evil.example',
+      '/%2e//evil.example',
+      '/./\\evil.example',
+      '/x/../..//evil.example?next=1',
+    ]) {
+      expect(safeReturnTo(value), value).toBe('/')
+    }
+    // Doubled slashes further in are harmless.
+    expect(safeReturnTo('/p//x')).toBe('/p//x')
+  })
+
   it('never loops back into sign-in', () => {
     expect(safeReturnTo('/login?error=failed')).toBe('/')
     expect(safeReturnTo('/auth/google')).toBe('/')

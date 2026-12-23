@@ -1,8 +1,9 @@
 import type { Payload } from 'payload'
 
 import { chunks } from '@/lib/chunks'
+import { mediaHeldByMerges } from '@/lib/merge/apply'
 import type { LibTranslator } from '@/lib/translator'
-import { ACCEPTED, mimeTypeOf, uploadName } from '@/lib/uploadRules'
+import { acceptedType, mimeTypeOf, plainMimeType, uploadName } from '@/lib/uploadRules'
 import type { User } from '@/payload-types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -40,7 +41,9 @@ export async function referencedMedia(payload: Payload, ids: number[]): Promise<
     for (const v of personVersions.docs) keep((v.version as { photo?: unknown }).photo)
     for (const s of told.docs) keep(s.source)
   }
-  return new Set(ids.filter((id) => used.has(Number(id))))
+  // A merged-away person's profile photo, which undoing the merge would put back.
+  const held = ids.length ? await mediaHeldByMerges(payload) : new Set<number>()
+  return new Set(ids.filter((id) => used.has(Number(id)) || held.has(Number(id))))
 }
 
 /**
@@ -94,7 +97,7 @@ export async function saveUploads(
   { tidy = true }: { tidy?: boolean } = {},
 ) {
   for (const file of files) {
-    if (!ACCEPTED.test(mimeTypeOf(file))) {
+    if (!acceptedType(mimeTypeOf(file))) {
       throw new Error(t('uploads.notAccepted', { file: file.name }))
     }
   }
@@ -107,7 +110,8 @@ export async function saveUploads(
         data: { uploadedBy: user.id },
         file: {
           data: Buffer.from(await file.arrayBuffer()),
-          mimetype: mimeTypeOf(file),
+          // Without parameters: it becomes the stored file's Content-Type.
+          mimetype: plainMimeType(file),
           name: uploadName(file.name),
           size: file.size,
         },

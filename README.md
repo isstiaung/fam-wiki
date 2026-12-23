@@ -59,11 +59,11 @@ pnpm family                       # start it at http://localhost:4000
 pnpm family backup family.zip     # a backup zip of it, any time
 ```
 
-It starts empty, is never seeded, and the tests refuse to run against it. It can run alongside the test site. Use the same email you'll sign in with on the live site; when you deploy, its backup restores into the live site (below).
+It starts empty, is never seeded (`pnpm seed` refuses its folder, also when `LOCAL_STATE_PATH` points there: `pnpm family` leaves a `.family-wiki` file in it, which is how the seed knows), and the tests refuse to run against it. It can run alongside the test site. Use the same email you'll sign in with on the live site; when you deploy, its backup restores into the live site (below).
 
 Optional in `.env`: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` for Google sign-in (redirect URI `${SERVER_URL}/api/users/oauth/google/callback`), `ANTHROPIC_API_KEY` for reading documents and photos, tidying transcripts and Tell the wiki (`TELL_WIKI_FIXTURE=1` instead makes Tell the wiki answer with a built-in sample, in development only), `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_API_TOKEN` for transcription, `GOOGLE_SERVICE_ACCOUNT_EMAIL` / `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` for importing straight from a Google Sheet (below), `CRON_SECRET` for the nightly cleanup of unfiled uploads (a Worker secret in production; the cron runs from `custom-worker.ts`), and `DISPLAY_TIMEZONE` (default `Asia/Kolkata`).
 
-**Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough). The live site is Google sign-in only: password sign-in is refused in production unless you set `ALLOW_PASSWORD_LOGIN=true` (for example before Google sign-in is configured).
+**Before deploying**, set `BOOTSTRAP_ADMIN_EMAIL` to your Google email: it's the only account ever made admin automatically (being the first to sign in is not enough). If you signed in before setting it and are waiting for approval, set it and sign in with Google again. The live site is Google sign-in only: password sign-in is refused in production unless you set `ALLOW_PASSWORD_LOGIN=true` (for example before Google sign-in is configured).
 
 Local D1 and R2 live in `.wrangler/state`. Delete `.wrangler/state/v3` to start over.
 
@@ -149,7 +149,7 @@ For a small backup you can do step 4 in the browser instead: sign in on the live
 ## Tests
 
 ```bash
-pnpm test:unit   # kinship engine, import, migrations guard, etc. (fast, no server)
+pnpm test:unit   # kinship engine, import, migrations guard, client-import guard, etc. (fast, no server)
 pnpm test:e2e    # browser tests against `pnpm dev`; refuse to run unless the dev seed is loaded
 SERVER_URL=http://localhost:3100 E2E_BASE_URL=http://localhost:3100 pnpm test:e2e   # against a dev server on another port (SERVER_URL=http://localhost:3100 PORT=3100 pnpm dev)
 ```
@@ -166,6 +166,10 @@ pnpm payload migrate
 ```
 
 `pnpm test:unit` fails if a new migration rebuilds a table. Prefer additive changes (new nullable fields); see docs/spec.md §11.
+
+## Client components and server code
+
+A `'use client'` file must not import a server module for its value (anything that reaches `payload`, a `node:` built-in, drizzle or `next/headers`): `next dev` says nothing, but the production build fails or ships server code to the browser. `pnpm test:unit` checks every client component's imports (`tests/unit/clientImports.spec.ts`) and names the chain. Put what the browser needs in a module without server imports (`src/lib/import/limits.ts`, `src/lib/backup/format.ts`), or import only the type.
 
 ## Where things are
 

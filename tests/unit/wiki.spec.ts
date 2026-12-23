@@ -1,8 +1,10 @@
+import type { Payload } from 'payload'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { categoriesFor, categoryTitle, inCategory } from '@/lib/categories'
 import { formatFuzzyDate, formatLifespan } from '@/lib/family/format'
-import { familyToday } from '@/lib/mainPage'
+import type { PersonSummary } from '@/lib/family/load'
+import { familyToday, onThisDay } from '@/lib/mainPage'
 import {
   excerpt,
   headingId,
@@ -215,5 +217,41 @@ describe('familyToday', () => {
     expect(familyToday(late)).toEqual({ year: 2026, month: 10, day: 25 })
     process.env.DISPLAY_TIMEZONE = 'America/Los_Angeles'
     expect(familyToday(late)).toEqual({ year: 2026, month: 10, day: 25 })
+  })
+})
+
+describe('on this day', () => {
+  const someone = (id: string, isLiving: boolean, death: PersonSummary['death'] = null): PersonSummary => ({
+    id,
+    slug: id,
+    displayName: id,
+    nicknames: [],
+    birth: null,
+    death,
+    isLiving,
+  })
+  const married = (personA: number, personB: number, extra = {}) => ({ personA, personB, start: { value: '1975-11-12', precision: 'day' }, ...extra })
+
+  it('keeps wedding anniversaries for couples who are both living', async () => {
+    const index = new Map(
+      [
+        someone('1', false, { value: '2005', precision: 'year', circa: true }), // Thatha, died
+        someone('2', true), // Paati
+        someone('3', true),
+        someone('4', true),
+        someone('5', false), // died, date unknown
+        someone('6', true),
+        someone('7', true),
+        someone('8', true),
+      ].map((p) => [p.id, p]),
+    )
+    const payload = {
+      find: async () => ({ docs: [married(1, 2), married(3, 4), married(5, 6), married(7, 8, { endReason: 'divorce' })] }),
+    } as unknown as Payload
+    const occasions = await onThisDay(payload, index, 7, new Date('2026-11-10T06:00:00Z'))
+    // Not Thatha and Paati's (nobody recorded the marriage as ended by his death), nor a divorced couple's.
+    expect(occasions).toEqual([
+      { month: 11, day: 12, inDays: 2, kind: 'anniversary', years: 51, people: [{ name: '3', slug: '3' }, { name: '4', slug: '4' }] },
+    ])
   })
 })

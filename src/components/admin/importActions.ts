@@ -102,7 +102,7 @@ export async function checkImport(_prev: ImportState, formData: FormData): Promi
     const matched = wiki.people.filter((p) => p.importSource === source).length
     return {
       errors: [],
-      warnings: plan.warnings,
+      warnings: [...plan.warnings, ...diff.warnings],
       checked: {
         source,
         sheetUrl,

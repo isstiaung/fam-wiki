@@ -70,9 +70,12 @@ vi.mock('@/lib/tell/apply', () => ({
   undoTelling: async () => {
     h.state.calls.undo++
     await new Promise((resolve) => setTimeout(resolve, 5))
+    return { warnings: [] as string[] }
   },
+  refuseWhilePending: async () => {},
   revertTelling: async () => {
     h.state.calls.revert++
+    return { warnings: [] as string[] }
   },
   UndoRefused: class extends Error {},
   RevertFailed: class extends Error {},

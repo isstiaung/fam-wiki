@@ -45,6 +45,28 @@ describe('initials', () => {
     expect(initials('கமலா')).toBe('க')
   })
 
+  it('drops a generational suffix only after a name', () => {
+    expect(initials('Ravi Kumar Jr.')).toBe('RK')
+    expect(initials('Ravi II')).toBe('R')
+    // First, those letters are the name (or all of it), not a suffix.
+    expect(initials('IV Reddy')).toBe('IR')
+    expect(initials('Sr Lakshmi Narayanan')).toBe('SN')
+    expect(initials('Jr')).toBe('J')
+    expect(initials('Iv')).toBe('I')
+  })
+
+  it('keeps a consonant cluster at the start of a word whole', () => {
+    // Tamil writes these with a pulli, which splits them into two "letters": ஸ்ரீ is not ஸ்.
+    expect(initials('ஸ்ரீனிவாசன் ராமன்')).toBe('ஸ்ரீரா')
+    expect(initials('க்ஷத்ரியன்')).toBe('க்ஷ')
+    expect(initials('ஸ்ரீ')).toBe('ஸ்ரீ')
+    expect(initials('ப்ரியா குமார்')).toBe('ப்ரிகு')
+    expect(initials('ಶ್ರೀನಿವಾಸ')).toBe('ಶ್ರೀ')
+    // A pulli inside or at the end of a word is its own letter, and one-letter words stay one letter.
+    expect(initials('அக்கா')).toBe('அ')
+    expect(initials('श्रीनिवास राव')).toBe('श्रीरा')
+  })
+
   it('falls back when there are no letters', () => {
     expect(initials('')).toBe('?')
     expect(initials(' … ')).toBe('?')

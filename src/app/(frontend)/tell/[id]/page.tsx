@@ -128,6 +128,12 @@ export default async function TellSubmissionPage({ params, searchParams }: PageP
           {readAgainForm}
         </>
       )}
+      {view.actions.includes('review') && !proposal.success && (
+        <>
+          <p className="notice error">{t('submission.unreadableProposal')}</p>
+          {readAgainForm}
+        </>
+      )}
       {ready && family && (
         <TellReview
           id={submission.id}
@@ -157,6 +163,7 @@ export default async function TellSubmissionPage({ params, searchParams }: PageP
         </section>
       )}
       {submission.status === 'undone' && <p className="notice">{t('submission.undone')}</p>}
+      {submission.status === 'undone' && submission.error && <p className="notice pending">{submission.error}</p>}
     </Shell>
   )
 }

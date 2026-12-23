@@ -17,6 +17,7 @@ import {
   isVersioned,
   MAX_THUMBNAIL_BYTES,
   objectKeyOf,
+  RESTORE_HEARTBEAT_MS,
   thumbnailFilename,
   type BackupSlug,
   type Doc,
@@ -451,8 +452,8 @@ export type RestoreStatus = (typeof RESTORE.states)[number]
 
 /** A running restore that hasn't taken a step or sent a heartbeat for this long has stopped. */
 export const RESTORE_QUIET_MS = 5 * 60_000
-/** How often a running restore says it's still alive while a long step (a big file) runs. */
-export const RESTORE_HEARTBEAT_MS = 60_000
+// The browser needs the heartbeat interval too, so it lives in ./format (no server imports).
+export { RESTORE_HEARTBEAT_MS }
 
 /**
  * Where a restore keeps its note (in the media bucket, outside any file's
@@ -537,10 +538,27 @@ const createdIds = (state: Pick<RestoreState, 'ids'>) =>
 async function updateMarker(bucket: MarkerBucket, restoreId: string | undefined, t: LibTranslator, change: (m: RestoreMarker) => RestoreMarker) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await readMarker(bucket)
-    if (!current || current.marker.id !== restoreId || current.marker.phase !== 'running') throw new Error(t('backup.restoreReplaced'))
+    if (!current || current.marker.id !== restoreId || current.marker.phase !== 'running') throw new RestoreReplaced(t('backup.restoreReplaced'))
     if (await writeMarker(bucket, change(current.marker), current.etag)) return
   }
-  throw new Error(t('backup.restoreReplaced'))
+  throw new RestoreReplaced(t('backup.restoreReplaced'))
+}
+
+/** A step came from a restore whose note is gone, finished or another restore's: it must not write. */
+export class RestoreReplaced extends Error {}
+
+/**
+ * Before a step writes anything: the note must still be this restore's, and
+ * running. Checking only afterwards (recordRestoreStep) refused the step
+ * once it had already written: a tab left open on a restore that was
+ * cleared or replaced would add accounts and records nobody's note lists,
+ * and its undo would delete by id whatever holds those ids now.
+ */
+export async function requireRunningRestore(bucket: Pick<R2Bucket, 'get'>, restoreId: string | undefined, t: LibTranslator) {
+  const current = await readMarker(bucket)
+  if (!restoreId || !current || current.marker.id !== restoreId || current.marker.phase !== 'running') {
+    throw new RestoreReplaced(t('backup.restoreReplaced'))
+  }
 }
 
 /**

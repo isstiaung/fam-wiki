@@ -1,7 +1,7 @@
 import { buildGraph, isAncestor } from '@/lib/family/graph'
 import type { FuzzyDate, ParentKind, PartnershipEnd } from '@/lib/family/types'
 import type { LibTranslator } from '@/lib/translator'
-import type { ImportPerson, ImportPlan } from './plan'
+import { assumedLiving, COLUMN_OF, type ImportPerson, type ImportPlan } from './plan'
 import { comparable, IMPORT_FIELDS, same, sheetValues, type ImportField, type Values } from './values'
 
 /**
@@ -18,6 +18,11 @@ import { comparable, IMPORT_FIELDS, same, sheetValues, type ImportField, type Va
  * - sheet changed, wiki unchanged: an update.
  * - both changed, differently: a conflict. The wiki's value stays unless the
  *   admin picks the sheet's.
+ *
+ * A column the sheet doesn't have (`plan.absent`: removed, or its heading
+ * misspelt) says nothing, which isn't "empty": its field is not compared or
+ * written, and what the sheet last said about it is remembered as it was, so
+ * the comparison is right again when the column comes back. See `saidNow`.
  *
  * Pure, so it's tested without a database; loading the wiki's side is in
  * apply.ts.
@@ -94,6 +99,8 @@ export interface ImportDiff {
   /** Links and partnerships between this sheet's people that the sheet no longer has. */
   missingLinks: { kind: 'parentLink' | 'partnership'; a: string; b: string }[]
   errors: string[]
+  /** Columns the sheet had at the last import and has lost, with how many people keep their value. */
+  warnings: string[]
 }
 
 export type LinkField = 'kind' | 'order' | 'start' | 'end' | 'endReason'
@@ -119,7 +126,11 @@ export function diffImport(plan: ImportPlan, source: string, wiki: WikiState, t:
     notes: [],
     missingLinks: [],
     errors: [],
+    warnings: [],
   }
+  const absent = new Set(plan.absent ?? [])
+  /** Per absent column, the people who had a value from this sheet and keep it. */
+  const leftAlone = new Map<ImportField, number>()
 
   const ours = new Map<string, WikiPerson>()
   for (const p of wiki.people) {
@@ -139,11 +150,15 @@ export function diffImport(plan: ImportPlan, source: string, wiki: WikiState, t:
       diff.skipped.push({ ...ref, reason: person.blocked })
       continue
     }
-    const sheet = sheetValues(row)
     const base = person.importedValues ?? {}
+    const sheet = saidNow(row, base, absent, fields)
+    for (const field of absent) {
+      if (!(field in sheet) && !empty(base[field])) leftAlone.set(field, (leftAlone.get(field) ?? 0) + 1)
+    }
     const changes: FieldChange[] = []
     const kept: KeptEdit['fields'] = []
     for (const field of fields) {
+      if (!(field in sheet)) continue
       const [s, w] = [sheet[field], person.values[field] ?? null]
       if (same(s, w)) continue
       const hasBase = field in base
@@ -151,10 +166,16 @@ export function diffImport(plan: ImportPlan, source: string, wiki: WikiState, t:
       else if (hasBase && same(w, base[field])) changes.push({ field, wiki: w, sheet: s })
       else changes.push({ field, wiki: w, sheet: s, conflict: true })
     }
-    const snapshot = Object.fromEntries(fields.map((f) => [f, sheet[f]])) as Values
+    // Where the sheet says nothing now, what it last said is kept.
+    const snapshot = Object.fromEntries(fields.map((f) => [f, f in sheet ? sheet[f] : (base[f] ?? null)])) as Values
     if (kept.length) diff.kept.push({ ...ref, fields: kept })
     if (changes.length || !same(snapshot, pick(base, fields))) diff.update.push({ ...ref, changes, snapshot })
     if (!changes.length) diff.unchanged++
+  }
+
+  for (const field of fields) {
+    const count = leftAlone.get(field)
+    if (count) diff.warnings.push(t('import.columnGone', { column: COLUMN_OF[field] ?? field, count }))
   }
 
   for (const [key, person] of ours) {
@@ -227,6 +248,43 @@ export function diffImport(plan: ImportPlan, source: string, wiki: WikiState, t:
     }
   }
   return diff
+}
+
+const empty = (value: unknown) => value === null || value === undefined || (Array.isArray(value) && !value.length)
+
+const fullName = (given: unknown, family: unknown) => [given, family].filter(Boolean).join(' ')
+
+/**
+ * What the sheet says about one person now: only the fields it can speak
+ * for. A field whose column is absent is left out, so it's neither compared
+ * nor written.
+ *
+ * Two fields are worked out from other columns when their own is blank, and
+ * so can still follow the sheet without their column: the display name
+ * (given + family name) and "living" (no death date, not impossibly old).
+ * They're worked out from what the sheet says now, or last said where that
+ * column is absent too. But only if what the sheet last said was itself the
+ * worked-out value: a display name or a "not living" the sheet once stated
+ * can't be re-derived, and is left alone like any other absent column.
+ */
+function saidNow(row: ImportPerson, base: Values, absent: ReadonlySet<ImportField>, fields: readonly ImportField[]): Values {
+  const sheet = sheetValues(row)
+  if (!absent.size) return sheet
+  const said = Object.fromEntries(fields.filter((f) => !absent.has(f)).map((f) => [f, sheet[f]])) as Values
+  const last = (f: ImportField) => (absent.has(f) ? (base[f] ?? null) : sheet[f])
+  type Dated = Parameters<typeof assumedLiving>[0]
+
+  if (fields.includes('displayName')) {
+    const derived = fullName(last('givenName'), last('familyName'))
+    if (!absent.has('displayName')) said.displayName = row.displayName ? sheet.displayName : derived
+    else if (base.displayName && base.displayName === fullName(base.givenName, base.familyName)) said.displayName = derived
+  }
+  if (fields.includes('isLiving')) {
+    const assumed = assumedLiving(last('birth') as Dated, last('death') as Dated)
+    if (!absent.has('isLiving')) said.isLiving = row.livingStated ? sheet.isLiving : assumed
+    else if ('isLiving' in base && base.isLiving === assumedLiving(base.birth as Dated, base.death as Dated)) said.isLiving = assumed
+  }
+  return said
 }
 
 const pick = (values: Values, fields: readonly ImportField[]) =>

@@ -117,6 +117,7 @@
     "undoing": "Undo stopped part-way",
     "undoneOn": "Undone {at} by {by}. <link>{removed} is back</link>.",
     "skipped": "{count, plural, one {# record was} other {# records were}} changed after the merge and left as they are.",
+    "photoGone": "{count, plural, one {A profile photo} other {# profile photos}} had been removed since the merge, so {count, plural, one {it wasn’t} other {they weren’t}} put back.",
     "viewKept": "Go to {name}’s page",
     "running": "Stopped part-way"
   },

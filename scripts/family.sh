@@ -15,6 +15,9 @@ set -e
 DATA="${FAMILY_WIKI_DATA:-$HOME/FamilyWiki}/data"
 PORT="${PORT:-4000}"
 mkdir -p "$DATA"
+# Marks the folder as a real family's wiki: `pnpm seed` refuses any folder that
+# has this file, however it is pointed there (src/seed/guard.ts).
+: > "$DATA/.family-wiki"
 export LOCAL_STATE_PATH="$DATA" FAMILY_WIKI=1 PORT SERVER_URL="http://localhost:$PORT"
 echo "Family wiki data: $DATA"
 

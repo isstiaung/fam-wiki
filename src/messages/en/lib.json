@@ -59,6 +59,7 @@
     "partnerLinkClash": "{name} and {partner} would be recorded as partners and also as siblings or parent and child. Check those links first.",
     "twoAccounts": "Both have an account ({a} is {kept}, {b} is {removed}). Unlink one in the admin panel first: one person can only be one account.",
     "tooMany": "This merge would change {count} records; one request can safely change {max}. Move some of {name}’s photos or memories to the other person first, then merge.",
+    "importedTwice": "{removed} was imported from “{sheet}” (key {key}), and {kept} already belongs to “{keptSheet}”. A record can follow one sheet row only: remove {key} from “{sheet}”, or importing it again will add them back.",
     "linkKindDiffers": "Both record {parent} as {name}’s parent, as {kept, select, biological {a birth parent} adoptive {an adoptive parent} step {a step-parent} other {a guardian}} and as {removed, select, biological {a birth parent} adoptive {an adoptive parent} step {a step-parent} other {a guardian}}. The first is kept.",
     "partnershipDiffers": "Both record a partnership between {name} and {partner}, with different details. The kept person’s are kept and blanks filled from the other.",
     "claimTaken": "{email} asked to be {name}, who already has an account ({owner}). Check the request in the review queue.",
@@ -102,6 +103,9 @@
     "missingGivenName": "{where}: missing given_name.",
     "badGender": "{where}: gender must be M, F or empty.",
     "badBirthOrder": "{where}: birth_order must be 1, 2, 3…",
+    "badEmail": "{where}: “{value}” isn’t an email address.",
+    "badPartnershipOrder": "{where}: order must be 1, 2, 3… or empty.",
+    "columnGone": "People: no {column} column any more (removed, or its heading changed). Nothing is cleared: {count, plural, one {# person keeps} other {# people keep}} what the wiki has there.",
     "badIsLiving": "{where}: is_living must be yes or no.",
     "badParentKind": "{where}: parent_kind must be {kinds}.",
     "sameParents": "{where}: father_key and mother_key are the same person.",
@@ -249,6 +253,9 @@
       "fileGone": "The original file couldn’t be found to read again."
     },
     "hasComments": "Can’t undo: the family has left {count, plural, one {a comment} other {# comments}} on memories from this submission. Hide or move those first.",
+    "undoPending": "Can’t put this back yet: {count, plural, one {a change to {names} is} other {changes to {names} are}} waiting for review, and putting the old values back would publish {count, plural, one {it} other {them}} unreviewed. Publish or reject {count, plural, one {it} other {them}} in the review queue first.",
+    "articleOf": "{name}’s article",
+    "undoRecordGone": "{count, plural, one {One change wasn’t put back: the record it was made to no longer exists (merged into another, or deleted).} other {# changes weren’t put back: the records they were made to no longer exist (merged into others, or deleted).}}",
     "busy": "Someone is already working on this submission (in another tab, or a moment ago). Reload to see where it stands.",
     "readAgainSince": "This proposal was read again since this page was opened, so these ticks are for an older one. Reload and review the new proposal."
   },

@@ -6,7 +6,8 @@ const BASE = 'http://family.invalid'
  * A same-site path to send someone back to after signing in, or "/".
  * Resolved with the WHATWG URL parser — the same one browsers use, which
  * strips tabs and newlines and treats "\\" like "/" — and kept only if it
- * stays on our origin, so sign-in can't become an open redirect.
+ * stays on our origin and still reads as a path afterwards, so sign-in can't
+ * become an open redirect.
  */
 export function safeReturnTo(value: string | null | undefined): string {
   if (!value || !value.startsWith('/')) return '/'
@@ -18,6 +19,9 @@ export function safeReturnTo(value: string | null | undefined): string {
   }
   if (url.origin !== BASE) return '/'
   const path = url.pathname + url.search + url.hash
+  // The parser drops "/./" and "/../", so "/.//evil.com" comes out as
+  // "//evil.com": a path here, another site in a Location header.
+  if (/^\/[/\\]/.test(path)) return '/'
   if (/^\/(login|auth\/|api\/)/.test(url.pathname)) return '/'
   return path
 }

@@ -135,7 +135,10 @@ export function buildGedcom(tree: GedcomTree, { labelKinds, livingDetails, now =
     parentLinks: tree.parentLinks.filter((l) => byId.has(l.parentId) && byId.has(l.childId)),
     partnerships: tree.partnerships.filter((p) => byId.has(p.aId) && byId.has(p.bId)),
   })
-  const indi = new Map(people.map((p, i) => [p.id, `@I${i + 1}@`]))
+  // By the person's own id, not their place in this file: a re-import finds people by these
+  // (src/lib/gedcom/import.ts), and a place changes whenever someone before them is added,
+  // deleted or left out of the export.
+  const indi = new Map(people.map((p) => [p.id, `@I${p.id}@`]))
   const fam = new Map(families.map((f, i) => [f.key, `@F${i + 1}@`]))
 
   // Children in birth order, the GEDCOM convention.

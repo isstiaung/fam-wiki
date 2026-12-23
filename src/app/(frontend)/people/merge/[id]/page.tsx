@@ -89,7 +89,8 @@ export default async function MergeLogPage({ params, searchParams }: PageProps<'
               removed: log.removed.name,
               link: (chunks) => <Link href={`/p/${log.undone!.slug}`}>{chunks}</Link>,
             })}{' '}
-            {log.undone.skipped > 0 && t('log.skipped', { count: log.undone.skipped })}
+            {log.undone.skipped > 0 && t('log.skipped', { count: log.undone.skipped })}{' '}
+            {(log.undone.photosGone ?? 0) > 0 && t('log.photoGone', { count: log.undone.photosGone ?? 0 })}
           </p>
         )}
 

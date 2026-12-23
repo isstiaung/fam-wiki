@@ -9,7 +9,8 @@
  *   pnpm seed many    1,000 people (manyFamily.ts)
  * (A word, not a --flag: `payload run` drops flags before the script sees them.)
  *
- * Refuses to run in production and skips if people already exist.
+ * Refuses to run in production, or into your family wiki's folder (guard.ts),
+ * and skips if people already exist.
  */
 import { convertMarkdownToLexical, editorConfigFactory } from '@payloadcms/richtext-lexical'
 import { getPayload, type Payload } from 'payload'
@@ -18,6 +19,7 @@ import config from '@/payload.config'
 import type { FuzzyDate } from '@/lib/family/types'
 import { saveDraft } from '@/lib/moderation'
 import { createPhoto, photoChangeSet } from '@/lib/photos'
+import { seedRefusal } from './guard'
 import type { User } from '@/payload-types'
 import { circlePng } from './images'
 import { manyFamily } from './manyFamily'
@@ -62,6 +64,9 @@ if (process.env.NODE_ENV === 'production') {
 if (process.env.FAMILY_WIKI) {
   throw new Error('Refusing to seed your family wiki: the sample family only belongs in the test site.')
 }
+// Nor by pointing LOCAL_STATE_PATH at its folder, which FAMILY_WIKI doesn't cover.
+const refused = seedRefusal(process.env.LOCAL_STATE_PATH)
+if (refused) throw new Error(refused)
 
 const payload = await getPayload({ config })
 
