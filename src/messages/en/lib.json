@@ -59,6 +59,7 @@
     "partnerLinkClash": "{name} and {partner} would be recorded as partners and also as siblings or parent and child. Check those links first.",
     "twoAccounts": "Both have an account ({a} is {kept}, {b} is {removed}). Unlink one in the admin panel first: one person can only be one account.",
     "tooMany": "This merge would change {count} records; one request can safely change {max}. Move some of {name}’s photos or memories to the other person first, then merge.",
+    "importedTwice": "{removed} was imported from “{sheet}” (key {key}), and {kept} already belongs to “{keptSheet}”. A record can follow one sheet row only: remove {key} from “{sheet}”, or importing it again will add them back.",
     "linkKindDiffers": "Both record {parent} as {name}’s parent, as {kept, select, biological {a birth parent} adoptive {an adoptive parent} step {a step-parent} other {a guardian}} and as {removed, select, biological {a birth parent} adoptive {an adoptive parent} step {a step-parent} other {a guardian}}. The first is kept.",
     "partnershipDiffers": "Both record a partnership between {name} and {partner}, with different details. The kept person’s are kept and blanks filled from the other.",
     "claimTaken": "{email} asked to be {name}, who already has an account ({owner}). Check the request in the review queue.",

@@ -105,6 +105,10 @@ test.describe('Merging two people', () => {
         gender: 'male',
         birth: { value: '1958-04-12', precision: 'day' },
         nicknames: [{ name: 'Kumar anna' }],
+        // The copy came from a sheet; the seed's Kumar was made by hand.
+        importSource: `${TEST_FAMILY} sheet`,
+        importKey: 'kumar',
+        importedValues: { givenName: 'Kumar', familyName: TEST_FAMILY },
         ...published,
       },
     })
@@ -177,6 +181,8 @@ test.describe('Merging two people', () => {
     expect(merged.nicknames?.map((n) => n.name)).toContain('Kumar anna')
     expect(merged.familyName ?? null).toBeNull()
     expect(merged.displayName).toBe('Kumar')
+    // Kumar is now who the sheet's row means, so importing it again updates him instead of adding the copy back.
+    expect(merged).toMatchObject({ importSource: `${TEST_FAMILY} sheet`, importKey: 'kumar', importedValues: { givenName: 'Kumar', familyName: TEST_FAMILY } })
     // The merge's own marker stays on its versions, never on the record.
     expect(merged.changeSet ?? null).toBe(kumar.changeSet ?? null)
     const article = (await payload.find({ collection: 'articles', where: { person: { equals: kumar.id } }, depth: 0 })).docs
@@ -214,6 +220,10 @@ test.describe('Merging two people', () => {
     expect((await payload.findByID({ collection: 'users', id: account.id, depth: 0 })).person).toBe(back.id)
     const restored = await payload.findByID({ collection: 'people', id: kumar.id, depth: 0 })
     expect(restored.birth).toMatchObject({ value: '1958', precision: 'year' })
+    // The sheet's row means the copy again.
+    expect(restored.importSource ?? null).toBeNull()
+    expect(restored.importKey ?? null).toBeNull()
+    expect(back).toMatchObject({ importSource: `${TEST_FAMILY} sheet`, importKey: 'kumar' })
     // Saved on top of a version the merge marked: the marker isn't copied onto him.
     expect(restored.changeSet ?? null).toBe(kumar.changeSet ?? null)
     const articles = await payload.find({ collection: 'articles', where: { person: { in: [kumar.id, back.id] } }, depth: 0 })
