@@ -33,7 +33,7 @@ The kinship words cover Tamil, Telugu, Hindi and English; admins can override an
 
 ## Local development
 
-Requires Node 24 (`.nvmrc`) and pnpm.
+Requires Node 24 (`.nvmrc`) and pnpm 10. `corepack enable pnpm` picks the right pnpm version from `package.json`; pnpm 11 can't install this project yet.
 
 ```bash
 nvm use
