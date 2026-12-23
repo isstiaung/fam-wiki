@@ -7,6 +7,7 @@ import { BlockNoteView, lightDefaultTheme } from '@blocknote/mantine'
 import { SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from '@blocknote/react'
 import React, { useEffect } from 'react'
 
+import { shieldMarkdown } from '@/lib/editorMarkdown'
 import type { DirectoryPerson } from '../../../directory.json/route'
 
 // Light, and in the site's Noto type so Tamil, Telugu and Hindi read well.
@@ -37,7 +38,10 @@ export default function BlockEditor({
 
   useEffect(() => {
     if (!initialMarkdown.trim()) return
-    editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(initialMarkdown))
+    // HTML or an image address someone wrote into the article stays the text it is: the
+    // parser would otherwise load it in this reader's browser (see shieldMarkdown).
+    const shielded = shieldMarkdown(initialMarkdown)
+    editor.replaceBlocks(editor.document, shielded.restore(editor.tryParseMarkdownToBlocks(shielded.markdown)))
     // Load the article once, when the editor is created.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor])

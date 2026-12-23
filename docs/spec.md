@@ -73,6 +73,8 @@ The graph **can contain loops**: one person can be reachable by two routes. The 
 ### Article
 One per person: a living wiki page, edited in Payload's Lexical rich-text editor. Each edit saves a draft version that waits for approval. The published article is the latest published version, and Payload keeps the full history.
 
+An article is text and formatting, never something that loads: HTML or an image address written into one (`<img src="…">`, `![photo](https://…)`) is kept, and shown, as the text it is. The page renders the stored rich text as text nodes. The block editor's Markdown parser would instead pass HTML through and turn `![…](…)` into an image or video block, making the browser of whoever opens the editor next (an admin reviewing the edit) fetch an address the writer chose; so the Markdown goes to it with every `<` and `!` swapped for a stand-in character, which is put back in the blocks it returns (`shieldMarkdown`, `src/lib/editorMarkdown.ts`; tested against the parser in `tests/unit/editorMarkdown.spec.ts` and in a browser in `tests/e2e/editorHtml.e2e.spec.ts`). Photos belong in posts, where they are uploaded files.
+
 ### Entry (news, memory or photo)
 - `type`: `news` (dated when posted), `memory` (dated `occurred_on`, a fuzzy date) or `photo` (see *Photo* below).
 - Body text plus attached media.
