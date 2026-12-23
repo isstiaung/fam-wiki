@@ -126,7 +126,7 @@ export function TagPhotos({
         show(next, list)
       })
     },
-    [current, isAdmin, pending, photo, photos, show, t],
+    [current, pending, photo, photos, show, t],
   )
 
   function sameAsLast() {
