@@ -14,13 +14,17 @@ import {
   DIRECT_UPLOAD_MAX,
   FORM_FILES_LIMIT,
   PART_SIZE,
+  acceptedType,
   directUploadProblem,
+  mediaResponseHeaders,
+  plainMimeType,
   nextFilename,
   partLength,
   planParts,
   splitForForm,
   uploadName,
 } from '@/lib/uploadRules'
+import { saveUploads } from '@/lib/uploads'
 import type { User } from '@/payload-types'
 import { t } from './translator'
 
@@ -99,6 +103,37 @@ describe('checking a direct upload', () => {
     expect(directUploadProblem({ name: 'thing.bin', type: '', size: MB })).toBe('notAccepted')
     expect(directUploadProblem({ name: 'logo.svg', type: 'image/svg+xml', size: MB })).toBe('notAccepted')
     expect(directUploadProblem({ name: 'logo.svg', type: 'image/png', size: MB })).toBe('notAccepted')
+  })
+
+  it('refuses a type with a second type hidden in it', () => {
+    // "image/png,text/html" as a Content-Type is text/html to a browser (the last type wins).
+    for (const type of [
+      'image/png,text/html',
+      'image/png, text/html',
+      'image/png text/html',
+      'image/png\ntext/html',
+      'video/mp4,image/svg+xml',
+      'image/',
+      'image/*',
+      'image/png/html',
+    ]) {
+      expect(directUploadProblem({ name: 'x.png', type, size: MB }), type).toBe('notAccepted')
+      expect(acceptedType(type), type).toBe(false)
+    }
+    // Parameters are dropped, not refused: phones send "audio/ogg; codecs=opus".
+    expect(plainMimeType({ name: 'x.png', type: 'image/png;,text/html' })).toBe('image/png')
+    expect(directUploadProblem({ name: 'v.ogg', type: 'audio/ogg; codecs=opus', size: MB })).toBeNull()
+    expect(directUploadProblem({ name: 'v.3gp', type: 'video/3gpp', size: MB })).toBeNull()
+    expect(directUploadProblem({ name: 'x.heic', type: 'IMAGE/HEIC', size: MB })).toBeNull()
+  })
+
+  it('never takes SVG or other XML, which can carry scripts and is served from our own address', () => {
+    for (const type of ['image/svg+xml', 'image/svg+xml; charset=utf-8', 'IMAGE/SVG+XML', 'image/svg', 'application/xml', 'video/x+xml']) {
+      expect(acceptedType(type), type).toBe(false)
+    }
+    for (const type of ['image/jpeg', 'image/heic', 'audio/ogg; codecs=opus', 'video/quicktime', 'application/pdf', 'audio/x-m4a', 'image/vnd.microsoft.icon']) {
+      expect(acceptedType(type), type).toBe(true)
+    }
   })
 
   it('refuses empty and oversized files', () => {
@@ -251,5 +286,62 @@ describe('a direct upload, end to end with a fake bucket', () => {
     const { bucket, payload } = fakes({ completeSize: 5 })
     await expect(completeUpload(payload, bucket, priya, ticket, parts, t)).rejects.toMatchObject({ status: 400 })
     expect(payload.delete).toHaveBeenCalledWith({ collection: 'media', id: 42 })
+  })
+})
+
+describe('files sent with a form', () => {
+  const file = (name: string, type: string) => ({ name, type, size: 6, arrayBuffer: async () => new ArrayBuffer(6) }) as unknown as File
+
+  it('refuses a smuggled type before storing anything', async () => {
+    const { payload } = fakes()
+    await expect(saveUploads(payload, priya, [file('ok.png', 'image/png'), file('x.png', 'image/png,text/html')], t)).rejects.toThrow(
+      'x.png: only photos, audio, video and PDFs can be added.',
+    )
+    await expect(saveUploads(payload, priya, [file('logo.svg', 'image/svg+xml')], t)).rejects.toThrow('logo.svg')
+    expect(payload.create).not.toHaveBeenCalled()
+  })
+
+  it('stores a file under its plain type', async () => {
+    const { payload } = fakes()
+    await saveUploads(payload, priya, [file('paati.ogg', 'audio/ogg; codecs=opus')], t, { tidy: false })
+    expect(payload.create).toHaveBeenCalledWith(expect.objectContaining({ file: expect.objectContaining({ mimetype: 'audio/ogg', name: 'paati.ogg' }) }))
+  })
+})
+
+describe('how media files are served', () => {
+  const served = (type: string | null) => {
+    const headers = new Headers(type ? { 'Content-Type': type } : {})
+    return mediaResponseHeaders({ headers })
+  }
+
+  it('never lets the browser guess a type, and runs no script from a file', () => {
+    for (const type of ['image/jpeg', 'video/mp4', 'audio/ogg', 'application/pdf', 'text/html', 'image/svg+xml', null]) {
+      const headers = served(type)
+      expect(headers.get('X-Content-Type-Options'), String(type)).toBe('nosniff')
+      expect(headers.get('Content-Security-Policy'), String(type)).toMatch(/default-src 'none'|script-src 'none'/)
+    }
+  })
+
+  it('lets photos, audio and video load only themselves, and PDFs open in the browser’s viewer', () => {
+    for (const type of ['image/jpeg', 'video/mp4', 'audio/ogg; codecs=opus']) {
+      const csp = served(type).get('Content-Security-Policy')!
+      expect(csp).toContain("default-src 'none'")
+      expect(csp).toContain("media-src 'self'")
+      // Sandboxed, a file opened in its own tab doesn't play (Chromium) or has no controls (Safari).
+      expect(csp).not.toContain('sandbox')
+    }
+    const pdf = served('application/pdf')
+    expect(pdf.get('Content-Security-Policy')).toContain("script-src 'none'")
+    expect(pdf.get('Content-Security-Policy')).not.toContain('sandbox')
+    expect(pdf.get('Content-Disposition')).toBeNull()
+  })
+
+  it('offers anything else as a download, never as a page', () => {
+    for (const type of ['text/html', 'image/svg+xml', 'image/png,text/html', 'application/xhtml+xml', null]) {
+      const headers = served(type)
+      expect(headers.get('Content-Disposition'), String(type)).toBe('attachment')
+      expect(headers.get('Content-Security-Policy'), String(type)).toMatch(/(^|; )sandbox($|;)/)
+    }
+    expect(served('image/jpeg').get('Content-Disposition')).toBeNull()
   })
 })

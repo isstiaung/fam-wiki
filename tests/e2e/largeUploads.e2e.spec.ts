@@ -139,4 +139,86 @@ test.describe('Big files upload straight to R2', () => {
     const left = await payload.count({ collection: 'media', where: { filename: { equals: file.name } } })
     expect(left.totalDocs).toBe(0)
   })
+
+  test('a file can’t be stored, or served, as a page of the wiki', async ({ browser }) => {
+    const priya = await signedIn(browser, MEMBER)
+    const start = (data: object) => priya.request.post(`${BASE}/uploads/start`, json(data))
+    // As a Content-Type, "image/png,text/html" is text/html to a browser.
+    for (const type of ['image/png,text/html', 'image/png, text/html', 'video/mp4,image/svg+xml', 'image/svg+xml']) {
+      expect((await start({ name: `${NAME}-page.png`, type, size: 64 })).status(), type).toBe(415)
+    }
+
+    // The whole route: a one-part direct upload of HTML, declared as a photo with parameters.
+    const html = Buffer.from('<!doctype html><script>document.title = "ran"</script><p>hello</p>')
+    const started = await start({ name: `${NAME}-page.png`, type: 'image/png; a=b,text/html', size: html.length })
+    expect(started.status()).toBe(200)
+    const { token } = await started.json()
+    const part = await priya.request.post(`${BASE}/uploads/part?n=1`, {
+      headers: { Origin: BASE, 'X-Upload-Token': token, 'Content-Type': 'application/octet-stream' },
+      data: html,
+    })
+    expect(part.status()).toBe(200)
+    const done = await priya.request.post(`${BASE}/uploads/complete`, json({ token, parts: [await part.json()] }))
+    expect(done.status()).toBe(200)
+    const { filename } = await done.json()
+    const served = await priya.request.get(`${BASE}/api/media/file/${filename}`, { headers: { Origin: BASE } })
+    expect(served.status()).toBe(200)
+    expect(served.headers()['content-type']).toBe('image/png')
+    expect(served.headers()['x-content-type-options']).toBe('nosniff')
+    expect(served.headers()['content-security-policy']).toContain("default-src 'none'")
+    // Opened in a tab, it's a broken picture, not a page: the script never runs.
+    await priya.goto(`${BASE}/api/media/file/${filename}`)
+    expect(await priya.title()).not.toBe('ran')
+    expect(await priya.evaluate(() => document.contentType)).toBe('image/png')
+  })
+
+  test('voice notes and PDFs still open in a tab of their own', async ({ browser }) => {
+    const payload = await getPayload({ config })
+    // Small but whole: Payload checks a PDF has its header, xref table and end marker.
+    const pdf = Buffer.from(
+      [
+        '%PDF-1.4',
+        '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj',
+        '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+        '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj',
+        'xref',
+        '0 4',
+        '0000000000 65535 f ',
+        '0000000009 00000 n ',
+        '0000000052 00000 n ',
+        '0000000101 00000 n ',
+        'trailer<</Size 4/Root 1 0 R>>',
+        'startxref',
+        '164',
+        '%%EOF',
+      ].join('\n'),
+    )
+    const make = (name: string, mimetype: string, data: Buffer) =>
+      payload.create({ collection: 'media', data: {}, file: { data, mimetype, name, size: data.length }, overrideAccess: true })
+    const [note, scan] = [await make(`${NAME}-note.opus`, 'audio/ogg', voiceNote), await make(`${NAME}-scan.pdf`, 'application/pdf', pdf)]
+
+    const arjun = await signedIn(browser, ADMIN)
+    const head = async (filename: string) => (await arjun.request.get(`${BASE}/api/media/file/${filename}`, { headers: { Origin: BASE } })).headers()
+    const noteHeaders = await head(note.filename!)
+    expect(noteHeaders['x-content-type-options']).toBe('nosniff')
+    expect(noteHeaders['content-security-policy']).toContain("media-src 'self'")
+    expect(noteHeaders['content-security-policy']).not.toContain('sandbox')
+    const scanHeaders = await head(scan.filename!)
+    expect(scanHeaders['content-type']).toBe('application/pdf')
+    expect(scanHeaders['x-content-type-options']).toBe('nosniff')
+    expect(scanHeaders['content-security-policy']).toContain("script-src 'none'")
+    expect(scanHeaders['content-disposition']).toBeUndefined()
+
+    // The voice note plays in the browser's own player (as from Tell the wiki's "source" link).
+    await arjun.goto(`${BASE}/api/media/file/${note.filename}`)
+    await expect.poll(() => arjun.evaluate(() => document.querySelector('video')?.readyState ?? -1), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
+    // The PDF opens in the browser's viewer rather than being blocked or downloaded.
+    const download = arjun.waitForEvent('download', { timeout: 3_000 }).then(
+      () => true,
+      () => false,
+    )
+    await arjun.goto(`${BASE}/api/media/file/${scan.filename}`).catch(() => {})
+    expect(await download).toBe(false)
+    expect(await arjun.evaluate(() => document.contentType)).toBe('application/pdf')
+  })
 })

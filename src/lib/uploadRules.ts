@@ -36,11 +36,66 @@ export function mimeTypeOf(file: { name: string; type: string }): string {
  */
 export const uploadName = (name: string) => name.replace(/-thumb-([0-9a-f]{8})(\.jpe?g)$/i, '-photo-$1$2')
 
-export const ACCEPTED = /^(image|audio|video)\/|^application\/pdf$/
+/** A type without its parameters, lower-case: "Audio/Ogg; codecs=opus" → "audio/ogg". */
+export const plainType = (type: string) => type.split(';')[0].trim().toLowerCase()
 
-/** The type without parameters, lower-case ("video/mp4"), as a direct upload stores it. */
-export const plainMimeType = (file: { name: string; type: string }) =>
-  mimeTypeOf(file).split(';')[0].trim().toLowerCase()
+/** The type without parameters, lower-case ("video/mp4"), as an upload stores it. */
+export const plainMimeType = (file: { name: string; type: string }) => plainType(mimeTypeOf(file))
+
+/**
+ * One photo, audio or video type, or a PDF, and nothing else: the whole
+ * string must be the type. The stored type becomes the file's Content-Type,
+ * and "image/png,text/html" there is text/html to a browser (the last type
+ * wins), so a type that merely starts well isn't good enough.
+ */
+const ACCEPTED = /^(?:(?:image|audio|video)\/[a-z0-9][a-z0-9.+-]*|application\/pdf)$/
+
+/**
+ * SVG and other XML can carry scripts, and files are served from the wiki's
+ * own address (/api/media/file/…), where a script would run as the wiki. A
+ * family archive has no need for them, so they aren't taken at all, by any
+ * route (the upload forms, direct uploads, the admin panel).
+ */
+const SCRIPTABLE = /^image\/svg|(?:\/|\+)xml$/
+
+/** Whether a file of this type can be added (parameters ignored). */
+export function acceptedType(type: string | null | undefined): boolean {
+  const plain = plainType(type ?? '')
+  return ACCEPTED.test(plain) && !SCRIPTABLE.test(plain)
+}
+
+/**
+ * Headers for every media file Payload serves (Media's
+ * `upload.modifyResponseHeaders`). The upload rules already keep anything a
+ * browser would run out of storage; these make sure a file that got in some
+ * other way (an older upload, a restore, the bucket itself) still can't act
+ * as a page of the wiki:
+ *
+ * - never guess a type from the bytes;
+ * - photos, audio and video: nothing may load or run but the file itself.
+ *   Not `sandbox`: opened in a tab of its own, Chromium then can't load the
+ *   audio or video at all and Safari shows a player without its controls;
+ * - PDFs: no scripts, and nothing else restricted, so the browser's own PDF
+ *   viewer isn't blocked (checked in Chromium only; Safari is known to block
+ *   plug-in content in a sandboxed document);
+ * - anything else: a download, sandboxed, never a page.
+ */
+export function mediaResponseHeaders({ headers }: { headers: Headers }): Headers {
+  headers.set('X-Content-Type-Options', 'nosniff')
+  const type = plainType(headers.get('Content-Type') ?? '')
+  if (type === 'application/pdf') {
+    headers.set('Content-Security-Policy', "script-src 'none'; base-uri 'none'; form-action 'none'")
+  } else if (acceptedType(type)) {
+    headers.set(
+      'Content-Security-Policy',
+      "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    )
+  } else {
+    headers.set('Content-Security-Policy', "default-src 'none'; sandbox")
+    headers.set('Content-Disposition', 'attachment')
+  }
+  return headers
+}
 
 const MB = 1024 * 1024
 
@@ -101,19 +156,12 @@ export function splitForForm<F extends { size: number }>(files: F[], limit = FOR
 
 export type UploadProblem = 'notAccepted' | 'tooBig' | 'empty'
 
-/**
- * SVG and other XML can carry scripts. Payload checks them when they come
- * through the server; a direct upload never does, so it can't be one.
- */
-const NEEDS_SERVER_CHECK = /(\/|\+)xml$/i
-const NEEDS_SERVER_CHECK_EXTENSION = /\.(svg|xml)$/i
+/** A name that says SVG or XML is refused whatever type it claims. */
+const SCRIPTABLE_EXTENSION = /\.(svg|xml)$/i
 
 /** Why a direct upload can't be accepted, if it can't. */
 export function directUploadProblem(file: { name: string; type: string; size: number }): UploadProblem | null {
-  const mimeType = plainMimeType(file)
-  if (!ACCEPTED.test(mimeType) || NEEDS_SERVER_CHECK.test(mimeType) || NEEDS_SERVER_CHECK_EXTENSION.test(file.name)) {
-    return 'notAccepted'
-  }
+  if (!acceptedType(mimeTypeOf(file)) || SCRIPTABLE_EXTENSION.test(file.name)) return 'notAccepted'
   if (!Number.isSafeInteger(file.size) || file.size <= 0) return 'empty'
   if (file.size > DIRECT_UPLOAD_MAX) return 'tooBig'
   return null

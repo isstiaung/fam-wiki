@@ -1,9 +1,10 @@
-import { MissingFile, type Access, type CollectionAfterChangeHook, type CollectionConfig, type Payload } from 'payload'
+import { MissingFile, ValidationError, type Access, type CollectionAfterChangeHook, type CollectionConfig, type Payload } from 'payload'
 
 import { adminOnly, isActive, isAdmin } from '@/access'
 import { runInBackground } from '@/lib/background'
 import { anthropic, canExtract, extractFile, extractionEnabled } from '@/lib/extract'
 import { canTranscribe, isAudioOrVideo, transcribeMedia, whisperRunner } from '@/lib/transcribe'
+import { acceptedType, mediaResponseHeaders } from '@/lib/uploadRules'
 
 const kindOf = (mimeType?: string | null) => {
   if (!mimeType) return 'document'
@@ -121,6 +122,14 @@ export const Media: CollectionConfig = {
       ({ data, req, operation }) => {
         // Only direct uploads (src/lib/directUpload.ts) create an item without a file.
         if (operation === 'create' && !req.file && !req.context.directUpload) throw new MissingFile(req.t)
+        // The last check on every route in (forms, direct uploads, the admin panel, a restore), on the
+        // type Payload settled on after reading the bytes: it becomes the file's Content-Type, and
+        // files are served from the wiki's own address. No SVG or XML, and no second type riding along.
+        if (typeof data.mimeType === 'string' && (req.file || operation === 'create') && !acceptedType(data.mimeType)) {
+          throw new ValidationError({
+            errors: [{ message: 'Only photos, audio, video and PDFs can be added (not SVG).', path: 'file' }],
+          })
+        }
         data.kind = kindOf(data.mimeType)
         if (operation === 'create' && req.user && !data.uploadedBy) data.uploadedBy = req.user.id
         return data
@@ -185,5 +194,7 @@ export const Media: CollectionConfig = {
     imageSizes: [{ name: 'thumbnail', width: 480 }],
     adminThumbnail: 'thumbnail',
     mimeTypes: ['image/*', 'audio/*', 'video/*', 'application/pdf'],
+    // nosniff and a Content-Security-Policy on every file served (see mediaResponseHeaders).
+    modifyResponseHeaders: mediaResponseHeaders,
   },
 }
