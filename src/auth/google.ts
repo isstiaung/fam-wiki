@@ -4,6 +4,20 @@ import { RETURN_TO_COOKIE, readCookie, safeReturnTo } from './returnTo'
 
 export const ACCESS_PENDING = 'ACCESS_PENDING'
 
+/**
+ * Where the sign-in callback notes, on its own request, the email Google
+ * has just verified (`req.context`, which only server code can write: no
+ * request body, header or query reaches it). The Users hooks read it to tell
+ * a Google sign-in from every other way an account is created or changed.
+ */
+const VERIFIED_BY_GOOGLE = 'googleVerifiedEmail'
+
+/** The email Google verified in this request's sign-in, lower-case, or undefined outside the callback. */
+export const googleVerifiedEmail = (req: { context?: Record<string, unknown> }): string | undefined => {
+  const email = req.context?.[VERIFIED_BY_GOOGLE]
+  return typeof email === 'string' && email ? email : undefined
+}
+
 export const googleEnabled = () =>
   Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 
@@ -20,8 +34,11 @@ interface GoogleUserInfo {
  * as a pending user (see Users hooks), which doubles as an access request, and
  * can't sign in until an admin activates it.
  */
-export const googleOAuth = (serverURL: string) =>
-  OAuth2Plugin({
+export const googleOAuth = (serverURL: string) => OAuth2Plugin(googleOptions(serverURL))
+
+/** The plugin's options, apart so the sign-in callback can be tested without Google (tests/e2e/googleSignIn.e2e.spec.ts). */
+export const googleOptions = (serverURL: string): Parameters<typeof OAuth2Plugin>[0] =>
+  ({
     enabled: googleEnabled(),
     strategyName: 'google',
     useEmailAsIdentity: true,
@@ -38,7 +55,7 @@ export const googleOAuth = (serverURL: string) =>
     // The plugin doesn't verify `state`; PKCE binds the code exchange to the
     // browser that started sign-in, which closes the login-CSRF gap.
     pkceEnabled: true,
-    getUserInfo: async (accessToken) => {
+    getUserInfo: async (accessToken, req) => {
       const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` },
       })
@@ -47,9 +64,14 @@ export const googleOAuth = (serverURL: string) =>
       if (!info.email || !info.email_verified || !info.sub) {
         throw new Error('Google account has no verified email')
       }
+      const email = info.email.toLowerCase()
+      // For the Users hooks: the plugin then creates or updates the account
+      // with this same request. (It gives new accounts a random password, so
+      // "has no password" can't be what marks a Google sign-in.)
+      req.context = { ...req.context, [VERIFIED_BY_GOOGLE]: email }
       // The plugin writes whatever we return onto the user on every sign-in,
       // so return only identity fields — never role or status.
-      return { email: info.email.toLowerCase(), sub: info.sub, name: info.name ?? '' }
+      return { email, sub: info.sub, name: info.name ?? '' }
     },
     successRedirect: (req) => safeReturnTo(readCookie(req.headers.get('cookie'), RETURN_TO_COOKIE)),
     failureRedirect: (_req, error) => {

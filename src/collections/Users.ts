@@ -8,7 +8,7 @@ import {
 } from 'payload'
 
 import { adminOnly, adminOnlyField, isActive, isAdmin, selfOrAdmin } from '@/access'
-import { ACCESS_PENDING } from '@/auth/google'
+import { ACCESS_PENDING, googleVerifiedEmail } from '@/auth/google'
 import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
 
@@ -23,21 +23,39 @@ const isBootstrapAdmin = (email: unknown) => {
  * any other way (an unknown Google sign-in, or Payload's first-register
  * endpoint on an empty site) are access requests: pending members, whatever
  * role or status the request asked for. The one exception is
- * BOOTSTRAP_ADMIN_EMAIL, which becomes an active admin: being the first to
- * sign up must never be enough, or whoever finds a fresh deploy first would
- * own it. Server-side setup (seed, tests) opts out with `context.trustedSetup`.
+ * BOOTSTRAP_ADMIN_EMAIL signing in with Google, which becomes an active
+ * admin: being the first to sign up must never be enough, or whoever finds a
+ * fresh deploy first would own it. Server-side setup (seed, tests) opts out
+ * with `context.trustedSetup`.
+ *
+ * A Google sign-in is recognised by what our own callback noted on the
+ * request (googleVerifiedEmail), never by the data: a sign-up with a
+ * password mustn't claim the bootstrap email (knowing the owner's address
+ * isn't proof of owning it), and the plugin gives Google accounts a password
+ * too. And a Google sign-in is never an invitation, even when it finishes in
+ * a browser where an admin is signed in: the admin didn't add that person.
  */
-const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, req }) => {
+const defaultStatus: CollectionBeforeChangeHook = ({ data, operation, originalDoc, req }) => {
+  const google = googleVerifiedEmail(req)
+  const sameEmail = (email: unknown) => typeof email === 'string' && email.trim().toLowerCase() === google
+  if (operation === 'update') {
+    // The owner's account exists but can't get in (an earlier sign-in, or a
+    // restore, left it a pending member): signing in with Google promotes it.
+    // Only from pending, so an owner another admin made a member stays one.
+    const pendingOwner = google && sameEmail(originalDoc?.email) && isBootstrapAdmin(google) && originalDoc?.status === 'pending'
+    if (pendingOwner && (data.email === undefined || sameEmail(data.email))) {
+      data.role = 'admin'
+      data.status = 'active'
+    }
+    return data
+  }
   if (operation !== 'create') return data
-  // Google sign-in creates accounts with Google's id and no password. A
-  // sign-up with a password (first-register) mustn't claim the bootstrap
-  // email: knowing the owner's address isn't proof of owning it.
-  const viaGoogle = typeof data.sub === 'string' && data.sub !== '' && !data.password
-  if (isAdmin(req.user) || req.context.trustedSetup) {
+  if (google) {
+    const owner = sameEmail(data.email) && isBootstrapAdmin(google)
+    data.role = owner ? 'admin' : 'member'
+    data.status = owner ? 'active' : 'pending'
+  } else if (isAdmin(req.user) || req.context.trustedSetup) {
     data.status ??= 'active'
-  } else if (isBootstrapAdmin(data.email) && viaGoogle) {
-    data.role = 'admin'
-    data.status = 'active'
   } else {
     data.role = 'member'
     data.status = 'pending'
