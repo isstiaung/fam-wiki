@@ -10,6 +10,7 @@ import React from 'react'
 import { formatFuzzyDate } from '@/lib/family/format'
 import { loadPeopleIndex } from '@/lib/family/load'
 import { photoForViewer, toPhotoView } from '@/lib/photos'
+import { shorten } from '@/lib/text'
 import { currentPath, requireViewer } from '@/lib/viewer'
 import { Notice } from '../../components'
 import { Shell } from '../../shell/Shell'
@@ -38,7 +39,7 @@ export default async function PhotoDetailPage({ params, searchParams }: PageProp
   return (
     <Shell viewer={viewer} path={here} active="photos">
       <nav className="breadcrumbs" aria-label={t('breadcrumb')}>
-        <Link href="/photos">{t('photos')}</Link> / {photo.caption ? photo.caption.slice(0, 60) : t('untitled')}
+        <Link href="/photos">{t('photos')}</Link> / {photo.caption ? shorten(photo.caption, 60) : t('untitled')}
       </nav>
       <Notice message={profile} error={query.error} />
       <figure className="photo-detail">

@@ -14,20 +14,35 @@ export interface SamplePerson {
   key: string
   givenName: string
   gender: Gender
-  /** A year, or an exact "YYYY-MM-DD" date. */
-  born?: number | string
-  died?: number | string
+  /** A year, or an exact "YYYY-MM-DD" date, or a fuzzy date as stored. */
+  born?: number | string | FuzzyDate
+  died?: number | string | FuzzyDate
   nicknames?: string[]
   isLiving?: boolean
   nativePlace?: string
   currentLocation?: string
   occupation?: string
+  // The rest are only used by the worst-case seed (worstFamily.ts).
+  familyName?: string
+  /** Defaults to given name + family name. */
+  displayName?: string
+  isPlaceholder?: boolean
+  birthOrder?: number
+  education?: string
+  phone?: string
+  email?: string
+  address?: string
+  placesLived?: { place: string; years?: string }[]
 }
 
 /** A sample date as a fuzzy date: year precision for a year, day precision for YYYY-MM-DD. */
-export function sampleDate(value: number | string): FuzzyDate {
+export function sampleDate(value: number | string | FuzzyDate): FuzzyDate {
+  if (typeof value === 'object') return value
   const text = String(value)
-  return { value: text, precision: /^\d{4}-\d{2}-\d{2}$/.test(text) ? 'day' : 'year' }
+  return {
+    value: text,
+    precision: /^\d{4}-\d{2}-\d{2}$/.test(text) ? 'day' : /^\d{4}-\d{2}$/.test(text) ? 'month' : 'year',
+  }
 }
 
 export const samplePeople: SamplePerson[] = [

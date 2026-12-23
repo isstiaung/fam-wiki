@@ -4,6 +4,122 @@
  * turmeric highlighter. Everything else is ink, wiki-blue links and hairlines.
  */
 
+/*
+ * Fallback fonts sized to match the web fonts, so text keeps its width and
+ * line breaks when the web font swaps in. Measured in Chrome against the Noto
+ * files: the width of all the wiki's English strings (src/messages/en) at
+ * weights 400 and 600, and the web font's ascent (1.069) and descent (0.293).
+ * They replace next/font's automatic fallback (layout.tsx), which only sizes
+ * the regular weight, so bold headings and buttons reflowed. The Indic faces
+ * are the system fonts iPhones and Macs fall back to, sized on common
+ * relationship words; elsewhere the browser's own fallback shows.
+ */
+@font-face {
+  font-family: 'Noto Sans Fallback';
+  font-weight: 100 499;
+  src: local('Arial'), local('ArialMT');
+  size-adjust: 105.55%;
+  ascent-override: 101.28%;
+  descent-override: 27.76%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Noto Sans Fallback';
+  font-weight: 500 900;
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  size-adjust: 101.94%;
+  ascent-override: 104.87%;
+  descent-override: 28.74%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Noto Serif Fallback';
+  font-weight: 100 499;
+  src: local('Times New Roman'), local('TimesNewRomanPSMT');
+  size-adjust: 117.59%;
+  ascent-override: 90.91%;
+  descent-override: 24.92%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Noto Serif Fallback';
+  font-weight: 500 900;
+  src: local('Times New Roman Bold'), local('TimesNewRomanPS-BoldMT');
+  size-adjust: 115.27%;
+  ascent-override: 92.74%;
+  descent-override: 25.42%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Tamil Fallback';
+  font-weight: 100 499;
+  src: local('Tamil Sangam MN'), local('TamilSangamMN');
+  unicode-range: U+0B80-0BFF;
+  size-adjust: 125.13%;
+  ascent-override: 69.53%;
+  descent-override: 29.57%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Tamil Fallback';
+  font-weight: 500 900;
+  src: local('Tamil Sangam MN Bold'), local('TamilSangamMN-Bold');
+  unicode-range: U+0B80-0BFF;
+  size-adjust: 130.54%;
+  ascent-override: 66.65%;
+  descent-override: 28.34%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Telugu Fallback';
+  font-weight: 100 499;
+  src: local('Kohinoor Telugu'), local('KohinoorTelugu-Regular');
+  unicode-range: U+0C00-0C7F;
+  size-adjust: 96.33%;
+  ascent-override: 90.31%;
+  descent-override: 49.83%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Telugu Fallback';
+  font-weight: 500 900;
+  src: local('Kohinoor Telugu Semibold'), local('KohinoorTelugu-Semibold');
+  unicode-range: U+0C00-0C7F;
+  size-adjust: 98.24%;
+  ascent-override: 88.56%;
+  descent-override: 48.86%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Devanagari Fallback';
+  font-weight: 100 499;
+  src: local('Kohinoor Devanagari'), local('KohinoorDevanagari-Regular');
+  unicode-range: U+0900-097F, U+1CD0-1CFF, U+A8E0-A8FF;
+  size-adjust: 99.57%;
+  ascent-override: 107.46%;
+  descent-override: 29.12%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Devanagari Fallback';
+  font-weight: 500 900;
+  src: local('Kohinoor Devanagari Semibold'), local('KohinoorDevanagari-Semibold');
+  unicode-range: U+0900-097F, U+1CD0-1CFF, U+A8E0-A8FF;
+  size-adjust: 101.49%;
+  ascent-override: 105.43%;
+  descent-override: 28.57%;
+  line-gap-override: 0%;
+}
+
 :root {
   --paper: #ffffff;
   --wash: #f5f6f8;
@@ -21,14 +137,26 @@
   --ok-soft: #e8f3ec;
 
   --font-sans: var(--font-noto-sans), var(--font-noto-tamil), var(--font-noto-telugu),
-    var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), system-ui, sans-serif;
+    var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), var(--font-indic-fallback),
+    system-ui, sans-serif;
   --font-serif: var(--font-noto-serif), var(--font-noto-tamil), var(--font-noto-telugu),
-    var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), Georgia, serif;
+    var(--font-noto-devanagari), var(--font-noto-kannada), var(--font-noto-malayalam), var(--font-indic-fallback),
+    Georgia, serif;
+  --font-indic-fallback: 'Tamil Fallback', 'Telugu Fallback', 'Devanagari Fallback';
 
   --sidebar: 252px;
   --radius: 8px;
   --radius-large: 12px;
   --focus: 0 0 0 3px rgba(39, 86, 197, 0.28);
+  /* Motion: short, and only transform and opacity, so nothing moves the layout. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --press: scale(0.97);
+  /* The page's side margins; never less than a landscape phone's notch
+     (viewport-fit=cover in layout.tsx lets the page run under it). */
+  --gutter: clamp(16px, 4vw, 52px);
+  --gutter-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  --gutter-right: max(var(--gutter), env(safe-area-inset-right, 0px));
 
   color-scheme: light;
 }
@@ -41,6 +169,11 @@ html {
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* No grey flash over whatever is tapped: controls have their own :active state. */
+  -webkit-tap-highlight-color: transparent;
+  /* No font inflation when a phone turns to landscape. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -57,10 +190,45 @@ a {
   text-decoration: none;
 }
 
-a:hover {
+/* Hover styles are for a mouse: on a touch screen the first tap leaves :hover
+   stuck on until the next tap elsewhere. Touch gets :active (pressed) instead. */
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Lowest specificity, so links styled as buttons, tabs or rows keep their own colours. */
+a:where(:active) {
   color: var(--link-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+}
+
+/* Tapped controls act at once (no wait to see if it's a double-tap zoom), and a
+   long press doesn't select their label. Text people read stays selectable. */
+a,
+button,
+summary,
+label,
+select,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+button,
+summary,
+[role='button'],
+.button,
+.nav a,
+.tabs a,
+.languages a,
+.categories a,
+.gap-kinds a {
+  -webkit-user-select: none;
+  user-select: none;
+  /* Nor pop the link preview: these are controls, not links to keep. */
+  -webkit-touch-callout: none;
 }
 
 /* A [[link]] to someone who isn't in the tree yet: a wiki red link. */
@@ -69,8 +237,15 @@ a[href^='/people/new?name='] {
 }
 
 :focus-visible {
-  outline: none;
-  box-shadow: var(--focus);
+  /* An outline, not a box-shadow: a control's own shadow (the current menu
+     item, a ticked choice) can't hide it, it shows in Windows high-contrast
+     mode, and it's strong enough to find on the page (3:1 on white). */
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Rounded, unless the control has its own corners. */
+:where(:focus-visible) {
   border-radius: 4px;
 }
 
@@ -79,10 +254,16 @@ h2,
 h3 {
   line-height: 1.2;
   margin: 0;
+  /* A heading that takes two lines splits evenly, not one word on the second. */
+  text-wrap: balance;
+  /* A long name with no break points ("Chilakamarthi" on a phone) breaks rather than overflows. */
+  overflow-wrap: break-word;
 }
 
 p {
   margin: 0 0 1em;
+  /* No one-word last line in what people read. */
+  text-wrap: pretty;
 }
 
 .visually-hidden {
@@ -99,6 +280,16 @@ p {
     transition: none !important;
     animation: none !important;
   }
+
+  /* Fewer, gentler: nothing slides or scales, but the shade behind the menu
+     still fades, so it doesn't flash on and off. */
+  .scrim {
+    transition: opacity 150ms ease, visibility 0s linear 150ms !important;
+  }
+
+  .scrim[data-open='true'] {
+    transition: opacity 150ms ease !important;
+  }
 }
 
 /* ---------- App shell ---------- */
@@ -107,6 +298,8 @@ p {
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
   min-height: 100vh;
+  /* The visible height: 100vh on a phone is the height with the browser's bars hidden. */
+  min-height: 100dvh;
   /* Carry the sidebar's wash and rule down the full page height. */
   background: linear-gradient(
     to right,
@@ -120,7 +313,10 @@ p {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
+  /* Scrolling to the end of the menu doesn't carry on into the page behind. */
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -140,7 +336,8 @@ p {
   font-weight: 600;
 }
 
-.brand:hover {
+.brand:hover,
+.brand:active {
   color: var(--ink);
   text-decoration: none;
 }
@@ -167,8 +364,15 @@ p {
   cursor: pointer;
 }
 
-.search-launch:hover {
+@media (hover: hover) and (pointer: fine) {
+  .search-launch:hover {
+    border-color: #c9ced6;
+  }
+}
+
+.search-launch:active {
   border-color: #c9ced6;
+  background: var(--wash);
 }
 
 .search-launch kbd {
@@ -179,6 +383,13 @@ p {
   border: 1px solid var(--rule);
   border-radius: 5px;
   padding: 0 5px;
+}
+
+/* A keyboard shortcut means nothing on a phone. */
+@media (hover: none) and (pointer: coarse) {
+  .search-launch kbd {
+    display: none;
+  }
 }
 
 .nav {
@@ -209,10 +420,17 @@ p {
   text-align: left;
 }
 
-.nav a:hover,
-.nav button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover,
+  .nav button:hover {
+    background: var(--wash-strong);
+    text-decoration: none;
+  }
+}
+
+.nav a:active,
+.nav button:active {
   background: var(--wash-strong);
-  text-decoration: none;
 }
 
 .nav a[aria-current='page'] {
@@ -226,6 +444,14 @@ p {
   height: 17px;
   color: var(--muted);
   flex: none;
+}
+
+/* One line each; the account link can be a long name (its title has the rest). */
+.nav-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .sidebar-foot {
@@ -249,6 +475,18 @@ p {
   color: var(--muted);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .languages a:hover {
+    background: var(--wash-strong);
+    color: var(--ink);
+    text-decoration: none;
+  }
+}
+
+.languages a:active {
+  background: var(--wash-strong);
+}
+
 .languages a[aria-current='true'] {
   background: var(--paper);
   color: var(--ink);
@@ -257,7 +495,7 @@ p {
 
 .main {
   min-width: 0;
-  padding: 28px clamp(16px, 4vw, 52px) 96px;
+  padding: 28px var(--gutter-right) 96px var(--gutter-left);
 }
 
 .page {
@@ -276,8 +514,8 @@ p {
   display: flex;
   align-items: center;
   gap: 12px 14px;
-  margin: -28px calc(-1 * clamp(16px, 4vw, 52px)) 24px;
-  padding: 10px clamp(16px, 4vw, 52px);
+  margin: -28px calc(-1 * var(--gutter-right)) 24px calc(-1 * var(--gutter-left));
+  padding: 10px var(--gutter-right) 10px var(--gutter-left);
   background: var(--ink);
   color: #fff;
   font-size: 0.92rem;
@@ -314,12 +552,20 @@ p {
   white-space: nowrap;
 }
 
-.viewing-as .button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .viewing-as .button:hover {
+    background: var(--marker-soft);
+    color: var(--ink);
+  }
+}
+
+.viewing-as .button:active {
   background: var(--marker-soft);
   color: var(--ink);
 }
 
-.mobile-bar {
+.mobile-bar,
+.scrim {
   display: none;
 }
 
@@ -333,21 +579,43 @@ p {
     position: fixed;
     inset: 0 auto 0 0;
     width: min(300px, 86vw);
+    /* Clear of the notch, the status bar and the home indicator. */
+    padding: max(20px, env(safe-area-inset-top, 0px)) 14px max(20px, env(safe-area-inset-bottom, 0px))
+      max(14px, env(safe-area-inset-left, 0px));
     z-index: 40;
-    transform: translateX(-102%);
-    transition: transform 0.2s ease;
+    /* Its shadow goes off screen too: at -102% a grey edge showed down the
+       left of every page. Hidden once closed, so Tab and screen readers
+       don't wander into a menu nobody can see. Closing is quicker than opening. */
+    transform: translateX(calc(-100% - 40px));
+    visibility: hidden;
+    transition: transform 200ms var(--ease-out), visibility 0s linear 200ms;
     box-shadow: 8px 0 30px rgba(28, 32, 36, 0.12);
   }
 
   .sidebar[data-open='true'] {
     transform: none;
+    visibility: visible;
+    transition: transform 300ms var(--ease-drawer);
   }
 
   .scrim {
+    display: block;
     position: fixed;
     inset: 0;
     z-index: 30;
     background: rgba(28, 32, 36, 0.3);
+    /* A swipe on the shade doesn't scroll the page behind the open menu. */
+    touch-action: none;
+    /* Fades with the menu, in and out, instead of blinking. */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 200ms ease, visibility 0s linear 200ms;
+  }
+
+  .scrim[data-open='true'] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 300ms ease;
   }
 
   .mobile-bar {
@@ -357,8 +625,9 @@ p {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: -28px -16px 20px;
-    padding: 10px 12px;
+    margin: -28px calc(-1 * var(--gutter-right)) 20px calc(-1 * var(--gutter-left));
+    padding: calc(10px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 10px
+      max(12px, env(safe-area-inset-left, 0px));
     background: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--rule);
@@ -370,7 +639,7 @@ p {
 
   /* Right under the sticky phone bar, and the button on its own line. */
   .viewing-as {
-    top: 61px;
+    top: calc(61px + env(safe-area-inset-top, 0px));
     flex-wrap: wrap;
     margin-top: -20px;
   }
@@ -399,10 +668,18 @@ p {
   background: none;
   color: var(--ink);
   cursor: pointer;
+  transition: transform 160ms var(--ease-out);
 }
 
-.icon-button:hover {
-  background: var(--wash);
+@media (hover: hover) and (pointer: fine) {
+  .icon-button:hover {
+    background: var(--wash);
+  }
+}
+
+.icon-button:active {
+  background: var(--wash-strong);
+  transform: var(--press);
 }
 
 /* ---------- Type & prose ---------- */
@@ -488,6 +765,14 @@ p {
   white-space: pre-wrap;
 }
 
+/* Pasted links and other long strings in what people write wrap instead of overflowing. */
+.prose,
+.pre,
+.diff,
+.search-hits p {
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Relationship marker: the one bold thing ---------- */
 
 .kinship {
@@ -547,6 +832,13 @@ p {
   align-items: center;
 }
 
+/* A long name takes several lines on a phone: keep the photo with its first line. */
+@media (max-width: 560px) {
+  .person-header {
+    align-items: start;
+  }
+}
+
 .avatar {
   display: grid;
   place-items: center;
@@ -589,17 +881,21 @@ p {
 
 .tabs {
   display: flex;
-  gap: 24px;
-  margin: 22px 0 28px;
+  gap: 20px;
+  /* 2px either side for each tab's focus ring (see .tabs a); the row still
+     lines up with the page and the tabs keep their 24px spacing. */
+  margin: 22px -2px 28px;
   border-bottom: 1px solid var(--rule);
   overflow-x: auto;
+  /* Swiping to the last tab doesn't turn into the browser's back gesture. */
+  overscroll-behavior-x: contain;
 }
 
 .tabs a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 0 9px;
+  padding: 10px 2px 9px;
   margin-bottom: -1px;
   color: var(--muted);
   border-bottom: 2px solid transparent;
@@ -607,15 +903,39 @@ p {
   font-size: 0.95rem;
 }
 
-.tabs a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .tabs a:hover {
+    color: var(--ink);
+    text-decoration: none;
+  }
+}
+
+.tabs a:active {
   color: var(--ink);
-  text-decoration: none;
+}
+
+/* The row scrolls sideways, which clips anything outside it: ring inside. */
+.tabs a:focus-visible {
+  outline-offset: -2px;
 }
 
 .tabs a[aria-current='page'] {
   color: var(--ink);
   font-weight: 600;
   border-color: var(--ink);
+}
+
+/* A hidden bold copy sets the width, so turning bold doesn't move the tabs after it. */
+.tab-label {
+  display: inline-grid;
+}
+
+.tab-label::after {
+  content: attr(data-text);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
 }
 
 .tabs .count {
@@ -682,6 +1002,8 @@ p {
 
 .infobox-photo {
   aspect-ratio: 4 / 3;
+  /* Also stops a tall portrait from stretching the box past 4:3. */
+  overflow: hidden;
   background: var(--wash);
   display: grid;
   place-items: center;
@@ -702,9 +1024,15 @@ p {
   font-size: 0.9rem;
 }
 
-.infobox-photo.empty a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .infobox-photo.empty a:hover {
+    color: var(--link);
+    text-decoration: none;
+  }
+}
+
+.infobox-photo.empty a:active {
   color: var(--link);
-  text-decoration: none;
 }
 
 .infobox-photo img {
@@ -762,29 +1090,51 @@ p {
 
 .relatives li a {
   display: flex;
+  /* A long label that doesn't fit beside the name goes on the line below it. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 0 10px;
   padding: 4px 0;
   color: var(--ink);
 }
 
-.relatives li a:hover {
-  text-decoration: none;
+.relatives .avatar {
+  align-self: flex-start;
 }
 
-.relatives li a:hover .relative-name {
+@media (hover: hover) and (pointer: fine) {
+  .relatives li a:hover {
+    text-decoration: none;
+  }
+
+  .relatives li a:hover .relative-name {
+    color: var(--link);
+  }
+}
+
+.relatives li a:active {
+  background: var(--wash);
+}
+
+.relatives li a:active .relative-name {
   color: var(--link);
 }
 
 .relative-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
+/* Distant relatives have long labels ("father's mother's younger sister's husband"). */
 .relative-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
   color: var(--muted);
   font-size: 0.86rem;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: right;
 }
 
 /* On phones the infobox sits above the article: drop what the header
@@ -801,19 +1151,26 @@ p {
     gap: 6px;
   }
 
+  .relatives li {
+    max-width: 100%;
+  }
+
   .relatives li a {
     gap: 6px;
     padding: 3px 10px 3px 3px;
     border: 1px solid var(--rule);
-    border-radius: 999px;
+    border-radius: 16px;
   }
 
-  .relative-name {
-    flex: none;
+  .relatives .avatar {
+    align-self: center;
+    margin-top: 0;
   }
 
   .relative-label {
+    margin-left: 0;
     font-size: 0.8rem;
+    text-align: left;
   }
 }
 
@@ -883,6 +1240,8 @@ p {
 .media img,
 .media video {
   width: 100%;
+  /* With the width and height attributes, the photo's space is kept before it loads. */
+  height: auto;
   border-radius: var(--radius);
   border: 1px solid var(--rule);
 }
@@ -925,9 +1284,14 @@ p {
 
 .comment-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   font-size: 0.88rem;
+}
+
+.comment-head > .muted {
+  white-space: nowrap;
 }
 
 .comment-body {
@@ -944,6 +1308,20 @@ p {
   color: var(--link);
   cursor: pointer;
   list-style: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .transcript summary:hover,
+  .reply summary:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.transcript summary:active,
+.reply summary:active {
+  color: var(--link-hover);
 }
 
 .comment-form {
@@ -975,9 +1353,15 @@ p {
   color: var(--ink);
 }
 
-.categories a:hover {
+@media (hover: hover) and (pointer: fine) {
+  .categories a:hover {
+    background: var(--wash-strong);
+    text-decoration: none;
+  }
+}
+
+.categories a:active {
   background: var(--wash-strong);
-  text-decoration: none;
 }
 
 .empty {
@@ -1004,9 +1388,21 @@ p {
   color: var(--ink);
 }
 
-.people li a:hover {
-  text-decoration: none;
+@media (hover: hover) and (pointer: fine) {
+  .people li a:hover {
+    text-decoration: none;
+    background: var(--wash);
+  }
+}
+
+.people li a:active {
   background: var(--wash);
+}
+
+.people .person-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .people .person-name {
@@ -1019,10 +1415,12 @@ p {
 }
 
 .people .person-label {
-  margin-left: auto;
+  flex: 0 1 auto;
+  max-width: 45%;
   color: var(--muted);
   font-size: 0.9rem;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: right;
 }
 
 .letter-group h2 {
@@ -1094,7 +1492,10 @@ p {
 }
 
 .archive-photo {
+  display: block;
   width: 100%;
+  /* Its width and height attributes keep its space before it loads. */
+  height: auto;
   max-height: 340px;
   object-fit: cover;
   border-radius: var(--radius-large);
@@ -1193,12 +1594,28 @@ button.button {
   line-height: 1.4;
   cursor: pointer;
   text-decoration: none;
+  /* Pressed, it gives a little: the page heard the click or tap. */
+  transition: transform 160ms var(--ease-out);
 }
 
-.button:hover {
+@media (hover: hover) and (pointer: fine) {
+  .button:not(:disabled):hover {
+    background: var(--link-hover);
+    color: #fff;
+    text-decoration: none;
+  }
+}
+
+.button:not(:disabled):active {
   background: var(--link-hover);
   color: #fff;
-  text-decoration: none;
+  transform: var(--press);
+}
+
+/* Waiting on something (Reading…, a merge with problems): looks it, and doesn't react. */
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .button.secondary {
@@ -1207,14 +1624,37 @@ button.button {
   border-color: var(--rule);
 }
 
-.button.secondary:hover {
-  background: var(--wash);
+@media (hover: hover) and (pointer: fine) {
+  .button.secondary:not(:disabled):hover {
+    background: var(--wash);
+    color: var(--ink);
+  }
+}
+
+.button.secondary:not(:disabled):active {
+  background: var(--wash-strong);
   color: var(--ink);
 }
 
 .button svg {
   width: 16px;
   height: 16px;
+}
+
+/* A button whose label changes (Publish / Send for review): every label sits
+   in the same cell and the inactive ones are hidden, so it's always as wide as
+   its longest label and nothing beside it moves. */
+.button-labels {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.button-labels > * {
+  grid-area: 1 / 1;
+}
+
+.button-labels > [data-hidden] {
+  visibility: hidden;
 }
 
 .link-button {
@@ -1224,6 +1664,23 @@ button.button {
   color: var(--link);
   font: inherit;
   cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link-button:not(:disabled):hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.link-button:active {
+  opacity: 0.7;
+}
+
+.link-button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 label {
@@ -1263,9 +1720,16 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: none;
+  /* Transparent, not none: Windows high-contrast mode draws it, where it drops the shadow. */
+  outline: 2px solid transparent;
+  outline-offset: 0;
   border-color: var(--link);
   box-shadow: var(--focus);
+}
+
+/* An option as long as a long name must not widen the page. */
+select {
+  max-width: 100%;
 }
 
 input[type='checkbox'],
@@ -1327,6 +1791,18 @@ legend {
   background: var(--ok-soft);
 }
 
+/* What just happened (saved, sent, or an error) fades in rather than popping;
+   opacity only, its space is there from the start. Standing notices don't. */
+.notice:not(.pending) {
+  transition: opacity 200ms var(--ease-out);
+}
+
+@starting-style {
+  .notice:not(.pending) {
+    opacity: 0;
+  }
+}
+
 .notice.error {
   background: var(--danger-soft);
   color: var(--danger);
@@ -1370,12 +1846,14 @@ legend {
   inset: 0;
   z-index: 60;
   background: rgba(28, 32, 36, 0.32);
+  /* A swipe on the shade doesn't scroll the page behind. */
+  touch-action: none;
 }
 
 .palette {
   position: fixed;
   z-index: 61;
-  top: 12vh;
+  top: max(12svh, calc(12px + env(safe-area-inset-top, 0px)));
   left: 50%;
   width: min(620px, calc(100vw - 24px));
   transform: translateX(-50%);
@@ -1397,8 +1875,23 @@ legend {
 
 .palette [cmdk-list] {
   max-height: min(420px, 60vh);
+  /* The visible height, so on Android the list ends above the keyboard (interactive-widget in layout.tsx). */
+  max-height: min(420px, 60dvh);
   overflow-y: auto;
+  /* Scrolling to the end of the list doesn't scroll the page behind. */
+  overscroll-behavior: contain;
   padding: 6px;
+}
+
+/* While the names load, the list is as tall as it will be (most families fill it). */
+.palette [cmdk-list][data-loading] {
+  min-height: min(420px, 60vh);
+  min-height: min(420px, 60dvh);
+}
+
+.palette [cmdk-loading] {
+  padding: 18px;
+  color: var(--muted);
 }
 
 .palette [cmdk-group-heading] {
@@ -1416,6 +1909,7 @@ legend {
   cursor: pointer;
 }
 
+.palette [cmdk-item]:active,
 .palette [cmdk-item][data-selected='true'] {
   background: var(--wash-strong);
 }
@@ -1425,10 +1919,23 @@ legend {
   color: var(--muted);
 }
 
-.palette .item-meta {
+/* A long name, its nicknames and a long relationship share one row: all of them wrap. */
+.palette [cmdk-item] > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.palette [cmdk-item] > .item-meta {
+  /* Its own width up to 45%; the name and nicknames give way first. */
+  flex: 0 0 auto;
+  max-width: 45%;
   margin-left: auto;
+  /* Wrap between words only: a one-word term (భార్య) stays whole. */
+  overflow-wrap: break-word;
   color: var(--muted);
   font-size: 0.86rem;
+  line-height: 1.35;
+  text-align: right;
 }
 
 /* ---------- Family tree (family-chart), light ---------- */
@@ -1442,12 +1949,22 @@ legend {
 
   width: 100%;
   height: 72vh;
+  /* Of the smallest visible height (browser bars showing), so it fits on a
+     phone without resizing as the bars come and go. */
+  height: 72svh;
   min-height: 440px;
   border: 1px solid var(--rule);
   border-radius: var(--radius-large);
   overflow: hidden;
   background: var(--background-color);
   font-family: var(--font-sans);
+  /* Dragging and pinching here move the tree (d3-zoom), never the page, so
+     say so up front: the browser doesn't wait on the script to decide. */
+  touch-action: none;
+  /* Dragging across a card doesn't select its name. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .family-tree .card-inner {

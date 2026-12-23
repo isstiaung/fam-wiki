@@ -15,6 +15,9 @@ export interface MediaView {
   kind: 'photo' | 'audio' | 'video' | 'document'
   filename: string
   alt?: string | null
+  /** A photo's size, so the page keeps its space before it loads. */
+  width?: number | null
+  height?: number | null
   extractedText?: string | null
   /** The tidied transcript of a voice note or video, else Whisper's own. */
   transcript?: string | null
@@ -65,6 +68,8 @@ const toMedia = (m: number | Media): MediaView[] =>
           kind: (m.kind ?? 'document') as MediaView['kind'],
           filename: m.filename ?? 'file',
           alt: m.alt,
+          width: m.width,
+          height: m.height,
           extractedText: m.extractedText,
           transcript: m.transcriptClean || m.transcript,
         },

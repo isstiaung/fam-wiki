@@ -180,8 +180,8 @@ export default async function MergePage({ searchParams }: PageProps<'/people/mer
         <div className="notice error merge-problems" role="alert">
           <strong>{t('problems')}</strong>
           <ul>
-            {plan.errors.map((e) => (
-              <li key={e}>{e}</li>
+            {plan.errors.map((e, i) => (
+              <li key={i}>{e}</li>
             ))}
           </ul>
           {pendingError && <Link href="/admin/review">{t('reviewQueue')}</Link>}
@@ -191,8 +191,8 @@ export default async function MergePage({ searchParams }: PageProps<'/people/mer
         <div className="notice pending">
           <strong>{t('warnings')}</strong>
           <ul>
-            {plan.warnings.map((w) => (
-              <li key={w}>{w}</li>
+            {plan.warnings.map((w, i) => (
+              <li key={i}>{w}</li>
             ))}
           </ul>
         </div>

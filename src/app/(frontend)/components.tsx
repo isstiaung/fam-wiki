@@ -4,13 +4,20 @@ import React from 'react'
 
 import type { KinshipLabel, KinshipResult } from '@/lib/family/kinship'
 import { formatLifespan } from '@/lib/family/format'
+import { initials } from '@/lib/text'
 import type { PersonSummary } from '@/lib/family/load'
 
 /** A success message, or an error passed back from a server action via `?error=`. */
 export function Notice({ message, error }: { message?: string; error?: string | string[] }) {
   const text = typeof error === 'string' ? error : message
   if (!text) return null
-  return <p className={`notice${typeof error === 'string' ? ' error' : ''}`}>{text}</p>
+  const failed = typeof error === 'string'
+  // Read out on arrival too: an error at once, a confirmation politely.
+  return (
+    <p className={`notice${failed ? ' error' : ''}`} role={failed ? 'alert' : 'status'}>
+      {text}
+    </p>
+  )
 }
 
 /**
@@ -33,15 +40,6 @@ export function HeldNotice({ who }: { who: string }) {
 export function termText(label: KinshipLabel): string {
   return label.latin ? `${label.native} (${label.latin})` : label.native
 }
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => [...part][0])
-    .join('')
-    .toUpperCase()
 
 export function Avatar({
   name,
@@ -107,11 +105,11 @@ export function PersonList({
           <li key={p.id}>
             <Link href={language ? `/p/${p.slug}?lang=${language}` : `/p/${p.slug}`}>
               <Avatar name={p.displayName} size="small" />
-              <span>
+              <span className="person-text">
                 <span className="person-name">{p.displayName}</span>
                 {meta.length > 0 && <span className="person-meta"> {meta.join(', ')}</span>}
               </span>
-              <span className="person-label">{labels.get(p.id) ?? ''}</span>
+              {labels.has(p.id) && <span className="person-label">{labels.get(p.id)}</span>}
             </Link>
           </li>
         )

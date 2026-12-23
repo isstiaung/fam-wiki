@@ -1,6 +1,6 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
 import React from 'react'
 
 import type { ImportPreview as Preview } from '@/lib/import/preview'
@@ -28,6 +28,7 @@ export function ImportPreview({
   disabled?: boolean
 }) {
   const t = useTranslations('admin.import.preview')
+  const format = useFormatter()
 
   const choose = (id: number, field: ImportField, sheet: boolean) => {
     const fields = (useSheet[id] ?? []).filter((f) => f !== field)
@@ -49,7 +50,7 @@ export function ImportPreview({
       <ul className="fw-stats">
         {stats.map((s) => (
           <li key={s.key} className={s.count ? `fw-stat-${s.key}` : 'fw-stat-zero'}>
-            <strong>{s.count}</strong> {t(`stats.${s.key}`, { count: s.count })}
+            <strong>{format.number(s.count)}</strong> {t(`stats.${s.key}`, { count: s.count })}
           </li>
         ))}
       </ul>
@@ -123,8 +124,9 @@ export function ImportPreview({
         <details open={preview.parentLinks.length + preview.partnerships.length <= FOLD_OVER} className="fw-preview-group">
           <summary>{t('links', { count: preview.parentLinks.length + preview.partnerships.length })}</summary>
           <ul className="fw-names">
-            {[...preview.parentLinks, ...preview.partnerships].map((line) => (
-              <li key={line}>{line}</li>
+            {/* By position: people with the same names give the same line. */}
+            {[...preview.parentLinks, ...preview.partnerships].map((line, i) => (
+              <li key={i}>{line}</li>
             ))}
           </ul>
         </details>
@@ -160,8 +162,8 @@ export function ImportPreview({
                 <span className="fw-kind">{t('key', { key: m.key })}</span>
               </li>
             ))}
-            {preview.missingLinks.map((line) => (
-              <li key={line}>{line}</li>
+            {preview.missingLinks.map((line, i) => (
+              <li key={`link-${i}`}>{line}</li>
             ))}
           </ul>
         </details>
@@ -189,8 +191,8 @@ export function ImportPreview({
         <details open className="fw-preview-group">
           <summary>{t('notes', { count: preview.notes.length })}</summary>
           <ul className="fw-names">
-            {preview.notes.map((n) => (
-              <li key={n}>{n}</li>
+            {preview.notes.map((n, i) => (
+              <li key={i}>{n}</li>
             ))}
           </ul>
         </details>

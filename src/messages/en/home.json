@@ -1,7 +1,7 @@
 {
   "hello": "Hello, {name}",
   "yourFamily": "Your family",
-  "lede": "{count, plural, one {# person, their stories and how they’re related, kept together by the family.} other {# people, their stories and how they’re related, kept together by the family.}}",
+  "lede": "{count, plural, =0 {Nobody is in the family tree yet.} one {# person, their stories and how they’re related, kept together by the family.} other {# people, their stories and how they’re related, kept together by the family.}}",
   "notLinked": "Your account isn’t linked to anyone in the tree yet, so relationship names can’t be shown. <link>Find yourself in the tree</link>.",
   "searchLaunch": "Find anyone by name or nickname",
   "onThisDay": "On this day",

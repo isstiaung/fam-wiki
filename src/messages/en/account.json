@@ -11,6 +11,7 @@
     "waitingForConfirmation": "You said you’re {name}. Waiting for an admin to confirm.",
     "findYourself": "Find yourself in the tree",
     "findYourselfHint": "Then every page can show how that person is related to you.",
+    "emptyTree": "Nobody is in the tree yet. Once the family is added, find yourself here.",
     "chooseWhoYouAre": "Choose who you are",
     "thisIsMe": "This is me",
     "notInTree": "Not in the tree yet? <link>Add yourself</link> as someone’s relative.",

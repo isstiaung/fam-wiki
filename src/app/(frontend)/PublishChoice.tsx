@@ -28,7 +28,15 @@ export function PublishChoice({ canPublish, cancelHref }: { canPublish: boolean;
       )}
       <div className="form-actions">
         <button type="submit" className="button">
-          {publishing ? t('publish') : t('sendForReview')}
+          {/* Both labels share one cell, so ticking the box above doesn't resize the button. */}
+          <span className="button-labels">
+            <span aria-hidden={!publishing} data-hidden={!publishing || undefined}>
+              {t('publish')}
+            </span>
+            <span aria-hidden={publishing} data-hidden={publishing || undefined}>
+              {t('sendForReview')}
+            </span>
+          </span>
         </button>
         <Link href={cancelHref}>{t('cancel')}</Link>
         {publishing && <span className="hint">{t('publishChoice.live')}</span>}

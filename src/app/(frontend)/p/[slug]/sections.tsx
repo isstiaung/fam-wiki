@@ -24,8 +24,16 @@ function Transcript({ text }: { text?: string | null }) {
 function MediaItem({ media }: { media: MediaView }) {
   switch (media.kind) {
     case 'photo':
-      // eslint-disable-next-line @next/next/no-img-element -- private files served by Payload
-      return <img src={media.url} alt={media.alt ?? ''} loading="lazy" />
+      return (
+        // eslint-disable-next-line @next/next/no-img-element -- private files served by Payload
+        <img
+          src={media.url}
+          alt={media.alt ?? ''}
+          loading="lazy"
+          width={media.width ?? undefined}
+          height={media.height ?? undefined}
+        />
+      )
     case 'audio':
       return (
         <div>
