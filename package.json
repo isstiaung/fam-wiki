@@ -35,14 +35,14 @@
     "@mantine/core": "^9.0.2",
     "@mantine/hooks": "^9.0.2",
     "@opennextjs/cloudflare": "1.20.17",
-    "@payloadcms/db-d1-sqlite": "3.92.0",
-    "@payloadcms/next": "3.92.0",
-    "@payloadcms/richtext-lexical": "3.92.0",
-    "@payloadcms/storage-r2": "3.92.0",
-    "@payloadcms/ui": "3.92.0",
+    "@payloadcms/db-d1-sqlite": "3.97.0",
+    "@payloadcms/next": "3.97.0",
+    "@payloadcms/richtext-lexical": "3.97.0",
+    "@payloadcms/storage-r2": "3.97.0",
+    "@payloadcms/ui": "3.97.0",
     "@zip.js/zip.js": "2.24.0",
     "cmdk": "1.1.1",
-    "cross-env": "^7.0.3",
+    "cross-env": "10.1.0",
     "diff": "9",
     "dotenv": "16.4.7",
     "family-chart": "0.9.0",
@@ -52,11 +52,11 @@
     "lucide-react": "^1.61.0",
     "next": "16.4.6",
     "next-intl": "4.14.9",
-    "papaparse": "5",
-    "payload": "3.92.0",
+    "papaparse": "5.7.2",
+    "payload": "3.97.0",
     "payload-oauth2": "1.0.21",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "yet-another-react-lightbox": "3.32.2",
     "zod": "4"
   },
@@ -75,6 +75,7 @@
     "prettier": "^3.4.2",
     "tsx": "4.23.15",
     "typescript": "5.7.3",
+    "vite": "7.3.8",
     "vite-tsconfig-paths": "6.0.5",
     "vitest": "4.1.12",
     "wrangler": "^4.161.0"
@@ -88,7 +89,14 @@
       "sharp",
       "esbuild",
       "unrs-resolver"
-    ]
+    ],
+    "overrides": {
+      "cross-spawn@^7.0.0": "^7.1.1",
+      "ws@^8.0.0": "^8.23.0",
+      "dompurify@^3.0.0": "^3.5.0",
+      "happy-dom@^20.0.0": "^21.0.4",
+      "parse5@^8.0.0": "^8.1.1"
+    }
   },
   "cloudflare": {
     "bindings": {
