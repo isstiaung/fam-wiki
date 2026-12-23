@@ -244,6 +244,50 @@ test.describe('Bulk photos', () => {
     await expect(priya.getByRole('button', { name: 'Remove photo' })).toHaveCount(0)
   })
 
+  test('an admin who fixes a tag on a member’s waiting photo publishes it, still as the member’s', async ({ browser }) => {
+    const priya = await signedIn(browser, MEMBER)
+    const [name] = await uploadPhotos(priya, 1)
+    await priya.getByRole('link', { name: 'Tag this photo' }).click()
+    await tagScreenReady(priya)
+    await priya.getByLabel('Caption').fill('Kumar at the beech')
+    await priya.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(priya.getByText('Saved for review')).toBeVisible()
+    const [waiting] = (await photoEntries([name])).entries
+    const uploader = typeof waiting.submittedBy === 'object' ? waiting.submittedBy?.id : waiting.submittedBy
+    expect(waiting._status).toBe('draft')
+
+    // From the review queue's link: the admin corrects the caption and saves.
+    const arjun = await signedIn(browser, ADMIN)
+    await arjun.goto(`${BASE}/photos/tag?photo=${waiting.id}`)
+    await tagScreenReady(arjun)
+    await arjun.getByLabel('Caption').fill('Kumar at the beach')
+    await arjun.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(arjun.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+
+    const payload = await getPayload({ config })
+    const live = await payload.findByID({ collection: 'entries', id: waiting.id, depth: 0, disableErrors: true })
+    expect(live).toMatchObject({ _status: 'published', body: 'Kumar at the beach', submittedBy: uploader })
+    // The family sees it, and it's still Priya's.
+    const someoneElse = await signedIn(browser, other)
+    await someoneElse.goto(`${BASE}/photos/${waiting.id}`)
+    await expect(someoneElse.locator('.photo-caption')).toHaveText('Kumar at the beach')
+    await priya.goto(`${BASE}/photos/${waiting.id}`)
+    await expect(priya.locator('.photo-caption')).toHaveText('Kumar at the beach')
+
+    // A member's edit to the now-live photo waits, and an admin's save joins it rather than publishing it.
+    await priya.goto(`${BASE}/photos/tag?photo=${waiting.id}`)
+    await tagScreenReady(priya)
+    await priya.getByLabel('Caption').fill('Kumar at Marina beach')
+    await priya.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(priya.getByText('Saved for review')).toBeVisible()
+    await arjun.goto(`${BASE}/photos/tag?photo=${waiting.id}`)
+    await tagScreenReady(arjun)
+    await arjun.getByLabel('Where').fill('Chennai')
+    await arjun.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(arjun.getByText('Saved for review')).toBeVisible()
+    expect((await payload.findByID({ collection: 'entries', id: waiting.id, depth: 0 })).body).toBe('Kumar at the beach')
+  })
+
   test('the upload route only takes photos from signed-in members, with a batch', async ({ browser, request }) => {
     const anonymous = await request.post(`${BASE}/photos/upload`, {
       headers: { Origin: BASE, 'X-Photo-Batch': 'abcdefgh-1234' },

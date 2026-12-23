@@ -121,7 +121,8 @@ export function TagPhotos({
         const saved = { ...result.photo, dateInput: tags.date.trim(), circa: tags.circa, canDelete: photo.canDelete }
         const list = photos.map((p) => (p.id === photo.id ? saved : p))
         setPhotos(list)
-        setStatus(isAdmin ? t('savedLive') : t('savedForReview'))
+        // An admin's save waits too when someone's edit to a live photo is already in the queue.
+        setStatus(result.photo.pending ? t('savedForReview') : t('savedLive'))
         show(next, list)
       })
     },

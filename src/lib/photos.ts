@@ -205,6 +205,13 @@ export async function photoForViewer(payload: Payload, viewer: PhotoViewer, id: 
  * Save the tags. Admins' changes go live straight away; members' are drafts
  * for review. A photo still in its upload batch stays in that change set so
  * the batch is reviewed together; an edit to a live photo stands alone.
+ *
+ * An admin's save is also how a member's new photo is reviewed: the queue
+ * links to the tagging screen, and saving there publishes the photo they are
+ * looking at, still as its uploader's (the save sends no `submittedBy`, and
+ * a published save keeps the stored one). Only a pending edit to a photo
+ * that is already live is held instead (heldForReview): the admin's tags
+ * join it as a draft, so the live photo doesn't change unreviewed.
  */
 export async function savePhoto(payload: Payload, viewer: PhotoViewer & { user: User }, doc: Entry, tags: PhotoTags) {
   const data = {
@@ -213,9 +220,9 @@ export async function savePhoto(payload: Payload, viewer: PhotoViewer & { user: 
     occurredOn: tags.occurredOn ?? { value: null, precision: null, circa: null },
     place: tags.place || null,
   }
-  // An admin's tags go live, unless someone else's change to the photo is waiting (heldForReview):
-  // then they join it as a draft, rather than publishing that change under the admin's name.
-  if (viewer.role === 'admin' && !(await heldForReview(payload, 'entries', doc.id, viewer.user, { ownSets: true }))) {
+  const live = await wasEverPublished(payload, 'entries', doc.id)
+  const held = live && (await heldForReview(payload, 'entries', doc.id, viewer.user, { ownSets: true }))
+  if (viewer.role === 'admin' && !held) {
     return payload.update({
       collection: 'entries',
       id: doc.id,
@@ -225,7 +232,6 @@ export async function savePhoto(payload: Payload, viewer: PhotoViewer & { user: 
       overrideAccess: true,
     })
   }
-  const live = await wasEverPublished(payload, 'entries', doc.id)
   return saveDraft(payload, 'entries', viewer.user, data, doc.id, live ? undefined : (doc.changeSet ?? undefined))
 }
 

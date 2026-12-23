@@ -175,6 +175,17 @@ describe('saving', () => {
     expect(vi.mocked(payload.update).mock.calls[0][0]).toMatchObject({ draft: true, data: { _status: 'draft' } })
   })
 
+  it('an admin’s save publishes a member’s photo that has never been live, and leaves its author alone', async () => {
+    // What the review queue's "Look at the photo" leads to: the admin fixes a tag and saves.
+    const payload = fakePayload(false, true)
+    await savePhoto(payload, admin, { ...photo('draft', 99), changeSet: 'photos-99-batch' } as Entry, tags)
+    const [call] = vi.mocked(payload.update).mock.calls[0]
+    expect(call).toMatchObject({ collection: 'entries', id: 10, data: { subjects: [4], body: 'Wedding', _status: 'published' } })
+    expect(call).not.toHaveProperty('draft')
+    // The save doesn't send an author: Payload keeps the uploader's (see submittedByField).
+    expect(call.data).not.toHaveProperty('submittedBy')
+  })
+
   it('still publishes an admin’s tags on a photo in their own upload batch', async () => {
     const payload = fakePayload(false)
     vi.mocked(payload.findVersions).mockResolvedValue({ docs: [{ version: { _status: 'draft', submittedBy: admin.user, changeSet: 'photos-1-batch' } }] } as never)
