@@ -65,7 +65,8 @@
     "fixFirst": "Fix the problems listed first.",
     "articleHeading": "From the page for {name}",
     "alreadyUndone": "This merge has already been undone.",
-    "keptGone": "{name} has been deleted since, so this merge can’t be undone."
+    "keptGone": "{name} has been deleted since, so this merge can’t be undone.",
+    "busy": "This merge is being undone (or still being made) in another tab. Reload to see where it stands."
   },
   "moderation": {
     "collection": {
@@ -76,7 +77,8 @@
       "entry": "News / memory / photo"
     },
     "untitled": "Untitled",
-    "accountAlreadyLinked": "Another account is already linked to that person."
+    "accountAlreadyLinked": "Another account is already linked to that person.",
+    "claimFromPending": "This account is pending (an access request, or removed), so it can’t be linked to anyone. Approve the account first."
   },
   "uploads": {
     "notAccepted": "{file}: only photos, audio, video and PDFs can be added.",
@@ -195,7 +197,9 @@
       "notFound": "There’s no sheet at that link. Check the link, or whether the sheet was deleted.",
       "googleError": "Google Sheets didn’t answer properly. Try again in a minute.",
       "noPeopleTab": "The sheet has no tab called “People”. Rename the tab with the people in it (the template’s tabs are People and Partnerships)."
-    }
+    },
+    "stillRunning": "This import is still running (in another tab, or its batches were sent in the last 5 minutes). Wait for it to finish, then undo it.",
+    "undoBusy": "This import is already being undone in another tab. Reload to see where it stands."
   },
   "tell": {
     "field": {
@@ -244,7 +248,9 @@
       "failed": "Reading failed ({message}). Try again in a minute.",
       "fileGone": "The original file couldn’t be found to read again."
     },
-    "hasComments": "Can’t undo: the family has left {count, plural, one {a comment} other {# comments}} on memories from this submission. Hide or move those first."
+    "hasComments": "Can’t undo: the family has left {count, plural, one {a comment} other {# comments}} on memories from this submission. Hide or move those first.",
+    "busy": "Someone is already working on this submission (in another tab, or a moment ago). Reload to see where it stands.",
+    "readAgainSince": "This proposal was read again since this page was opened, so these ticks are for an older one. Reload and review the new proposal."
   },
   "labels": {
     "you": "you"
@@ -262,7 +268,11 @@
     "fileMissing": "The file {file} isn’t in the backup (it was missing when the backup was made), so it wasn’t restored.",
     "undoFailed": "Couldn’t remove everything: {errors}",
     "nothingToClear": "There’s no unfinished restore to clear.",
-    "markerLeft": "Everything was restored, but the site still has its note that a restore is under way, so the Backup page will offer to clear an unfinished restore. Don’t: that would delete what was just restored.",
+    "alreadyRunning": "Another restore is already running (started {minutes, plural, one {# minute} other {# minutes}} ago), in another tab or on the command line. Wait for it to finish.",
+    "stillRunning": "That restore is still running (its last step was {minutes, plural, one {# minute} other {# minutes}} ago), in another tab or on the command line, so there’s nothing to clear. If it really has stopped, this is offered after 5 quiet minutes.",
+    "restoreFinished": "That restore finished, so what it added is this site’s content now and wasn’t cleared. Only its leftover note was removed.",
+    "restoreReplaced": "This restore was stopped or cleared from another tab or the command line, so it can’t go on.",
+    "markerLeft": "Everything was restored, but its note that a restore is under way couldn’t be removed. It’s marked finished, so nothing will offer to clear what was restored; the next restore replaces it.",
     "onlyAdmins": "Only admins can back up or restore the site.",
     "badRequest": "That request wasn’t understood."
   },

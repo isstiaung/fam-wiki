@@ -7,7 +7,7 @@ import {
   type CollectionConfig,
 } from 'payload'
 
-import { adminOnly, adminOnlyField, isAdmin, selfOrAdmin } from '@/access'
+import { adminOnly, adminOnlyField, isActive, isAdmin, selfOrAdmin } from '@/access'
 import { ACCESS_PENDING } from '@/auth/google'
 import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
@@ -54,7 +54,7 @@ const blockPasswordLogin: CollectionBeforeOperationHook = ({ args, operation, re
 }
 
 const blockPending: CollectionBeforeLoginHook = ({ user }) => {
-  if (user.status === 'pending') {
+  if (!isActive(user)) {
     throw new APIError(`${ACCESS_PENDING}: an admin hasn't approved this account yet.`, 403)
   }
   return user
@@ -122,6 +122,8 @@ export const Users: CollectionConfig = {
         { label: 'Pending approval', value: 'pending' },
       ],
       access: { create: adminOnlyField, update: adminOnlyField },
+      // States and moves: ACCOUNT in src/lib/accounts.ts. No default on purpose (a DEFAULT would
+      // rebuild the table on D1): the defaultStatus hook sets it, and a missing one counts as active.
       admin: { description: 'Pending accounts are access requests and cannot sign in.' },
     },
     {

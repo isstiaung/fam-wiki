@@ -4,6 +4,7 @@ import { notHidden } from '@/collections/Comments'
 import { chunks } from '@/lib/chunks'
 import { dateRange } from '@/lib/family/fuzzyDate'
 import { toFuzzyDate } from '@/lib/family/load'
+import { isPending } from '@/lib/moderation'
 import type { FuzzyDate } from '@/lib/family/types'
 import type { Viewer } from '@/lib/viewer'
 import type { Comment, DiscussionMessage, Entry, Media, Person, User } from '@/payload-types'
@@ -178,7 +179,7 @@ export async function loadPersonContent(viewer: Viewer, personId: string) {
       body: e.body,
       occurredOn: toFuzzyDate(e.occurredOn),
       createdAt: e.createdAt,
-      pending: e._status !== 'published',
+      pending: isPending(e),
       source: source ? { name: source.displayName ?? '?', slug: source.slug ?? '' } : undefined,
       sharedBy: displayUser(e.submittedBy),
       media: (e.media ?? []).flatMap(toMedia),

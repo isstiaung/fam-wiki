@@ -152,6 +152,10 @@ describe('saving', () => {
       countVersions: vi.fn(async ({ where }: { where: { and: Record<string, unknown>[] } }) => ({
         totalDocs: where.and.some((w) => 'latest' in w) ? Number(pendingDraft) : Number(everPublished),
       })),
+      // The latest version: someone else's draft when one is waiting.
+      findVersions: vi.fn(async () => ({
+        docs: pendingDraft ? [{ parent: 10, version: { _status: 'draft', submittedBy: { id: 99, name: 'Ravi' } } }] : [],
+      })),
     }) as unknown as Payload
 
   it('publishes an admin’s tags straight away', async () => {
@@ -163,6 +167,19 @@ describe('saving', () => {
       data: { subjects: [4], body: 'Wedding', place: 'Madurai', _status: 'published' },
     })
     expect(vi.mocked(payload.update).mock.calls[0][0]).not.toHaveProperty('draft')
+  })
+
+  it('holds an admin’s tags as a draft when someone else’s change to the photo is waiting', async () => {
+    const payload = fakePayload(true, true)
+    await savePhoto(payload, admin, photo('published') as Entry, tags)
+    expect(vi.mocked(payload.update).mock.calls[0][0]).toMatchObject({ draft: true, data: { _status: 'draft' } })
+  })
+
+  it('still publishes an admin’s tags on a photo in their own upload batch', async () => {
+    const payload = fakePayload(false)
+    vi.mocked(payload.findVersions).mockResolvedValue({ docs: [{ version: { _status: 'draft', submittedBy: admin.user, changeSet: 'photos-1-batch' } }] } as never)
+    await savePhoto(payload, admin, { ...photo('draft'), changeSet: 'photos-1-batch' } as Entry, tags)
+    expect(vi.mocked(payload.update).mock.calls[0][0]).toMatchObject({ data: { _status: 'published' } })
   })
 
   it('saves a member’s tags as a draft in its upload batch', async () => {

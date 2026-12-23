@@ -2,12 +2,14 @@ import type { Payload } from 'payload'
 
 import { anthropic, canExtract, type BetaClient } from '@/lib/extract'
 import { refId } from '@/lib/family/load'
+import { claim } from '@/lib/stateMachine'
 import { isAudioOrVideo } from '@/lib/transcribe'
 import type { LibTranslator } from '@/lib/translator'
 import type { Media, Person } from '@/payload-types'
 import { loadSnapshot } from './apply'
 import { fixtureClient } from './fixture'
 import { kinshipVocabulary, readTelling, tellFixtureMode } from './proposal'
+import { TELL } from './status'
 
 /** Claude, or in development with TELL_WIKI_FIXTURE=1 the sample answer. */
 export const tellClient = (): BetaClient => (tellFixtureMode() ? fixtureClient() : anthropic())
@@ -28,7 +30,10 @@ async function mediaBytes(media: Media): Promise<Buffer | null> {
  * Read a submission with Claude and store the proposal, or why there isn't
  * one. Runs inside the request that asked for it (see docs/spec.md §7):
  * `file` is the just-uploaded scan when there is one, so it isn't fetched
- * back from storage.
+ * back from storage. The submission must already be `reading` (created so,
+ * or claimed by readAgain; TELL in ./status.ts). The proposal is stored
+ * while it's still `reading`, so nothing can apply it half-written, then it
+ * moves to `ready` (or `failed`).
  */
 export async function readSubmission(
   payload: Payload,
@@ -38,8 +43,10 @@ export async function readSubmission(
 ) {
   const submission = await payload.findByID({ collection: 'tell-submissions', id, depth: 1, overrideAccess: true })
   const source = typeof submission.source === 'object' ? submission.source : null
-  const fail = (error: string) =>
-    payload.update({ collection: 'tell-submissions', id, data: { status: 'failed', error }, overrideAccess: true })
+  const fail = async (error: string) => {
+    await payload.update({ collection: 'tell-submissions', id, data: { error }, overrideAccess: true })
+    await claim(payload, TELL, 'readFailed', { collection: 'tell-submissions', id })
+  }
 
   let text = submission.text ?? ''
   if (source && isAudioOrVideo(source.mimeType)) {
@@ -52,7 +59,6 @@ export async function readSubmission(
 
   const people = (submission.about ?? []).filter((p): p is Person => typeof p === 'object')
   const toldBy = typeof submission.toldBy === 'object' && submission.toldBy ? submission.toldBy : null
-  await payload.update({ collection: 'tell-submissions', id, data: { status: 'reading', error: null }, overrideAccess: true })
   try {
     const [family, kinship] = await Promise.all([
       loadSnapshot(payload),
@@ -71,17 +77,18 @@ export async function readSubmission(
     )
     if (!result.proposal) return fail(t(`tell.read.${result.problem ?? 'unreadable'}` as const))
     const summary = result.proposal.summary
-    return payload.update({
+    await payload.update({
       collection: 'tell-submissions',
       id,
       data: {
-        status: 'ready',
         proposal: result.proposal,
+        error: null,
         // Claude's summary names the submission in lists better than its first line.
         title: summary.length > 90 ? `${summary.slice(0, 88).trimEnd()}…` : summary,
       },
       overrideAccess: true,
     })
+    await claim(payload, TELL, 'proposed', { collection: 'tell-submissions', id })
   } catch (error) {
     payload.logger.error({ err: error, submission: id, about: people.map((p) => refId(p)) }, 'Tell the wiki: reading failed')
     return fail(t('tell.read.failed', { message: error instanceof Error ? error.message.slice(0, 200) : String(error) }))

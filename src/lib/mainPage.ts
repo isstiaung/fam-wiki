@@ -369,7 +369,8 @@ export async function recentChanges(payload: Payload, t: LibTranslator, limit = 
       ]
     }),
     // Merges of two people, and their undoing, each as one change by the admin.
-    ...(await mergeLogs(payload)).slice(0, limit).flatMap((log) => {
+    // Not one still running or stopped part-way (MERGE in src/lib/merge/apply.ts): it isn't a merge yet.
+    ...(await mergeLogs(payload)).filter((log) => log.status !== 'running').slice(0, limit).flatMap((log) => {
       const names = { removed: log.removed.name, kept: log.kept.name }
       const merged = { id: `merge-${log.id}`, what: t('changes.merged', names), href: `/p/${log.kept.slug}`, by: log.by.name, at: log.at }
       if (!log.undone) return [merged]

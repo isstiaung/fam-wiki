@@ -151,12 +151,16 @@ export async function importStepAction(input: StepInput): Promise<StepResult> {
   }
 }
 
-/** One batch of an undo; the browser calls again until it's done. */
-export async function undoImportStep(changeSet: string): Promise<UndoProgress | { error: string }> {
+/**
+ * One batch of an undo; the browser calls again until it's done. `abandon`:
+ * the import's own run gives up after a failed batch (it may undo while still
+ * `applying`; Past imports' Undo may not).
+ */
+export async function undoImportStep(changeSet: string, abandon = false): Promise<UndoProgress | { error: string }> {
   const t = await getTranslations('admin')
   try {
     const { payload } = await adminPayload()
-    return await undoImport(payload, String(changeSet ?? ''), await getTranslations('lib'))
+    return await undoImport(payload, String(changeSet ?? ''), await getTranslations('lib'), { abandon: abandon === true })
   } catch (e) {
     return { error: e instanceof Error ? e.message : t('somethingWentWrong') }
   }

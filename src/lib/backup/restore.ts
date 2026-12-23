@@ -1,10 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 
-import { createLocalReq, ValidationError, type CollectionSlug, type Payload } from 'payload'
+import { createLocalReq, ValidationError, type CollectionSlug, type Payload, type Where } from 'payload'
 
+import { originOf } from '@/lib/changeSets'
 import { chunks, MAX_IN } from '@/lib/chunks'
 import { TRUSTED_IMPORT } from '@/lib/import/apply'
 import { isJpeg } from '@/lib/photos'
+import { canTransition, defineMachine, isStale, nextState } from '@/lib/stateMachine'
 import type { LibTranslator } from '@/lib/translator'
 import { planParts } from '@/lib/uploadRules'
 import type { RecordItem } from './archive'
@@ -28,6 +30,8 @@ import { mapped, remapRecord, remapTellSubmission, setMapped, versionsInOrder, t
 // state travels with every step, so no step needs to remember anything.
 
 export interface RestoreState {
+  /** The restore's note in R2 (RestoreMarker): steps of a restore that was cleared or replaced are refused. */
+  restoreId: string
   ids: IdMap
   /** Accounts this restore created; accounts matched by email are left alone on undo. */
   createdUsers: number[]
@@ -36,7 +40,7 @@ export interface RestoreState {
   warnings: string[]
 }
 
-export const newRestoreState = (adminId: number): RestoreState => ({ ids: {}, createdUsers: [], fallbackUser: adminId, warnings: [] })
+export const newRestoreState = (adminId: number, restoreId = ''): RestoreState => ({ restoreId, ids: {}, createdUsers: [], fallbackUser: adminId, warnings: [] })
 
 /** Restored records skip checks that only make sense for new edits, and Claude/Whisper (no req.file). */
 const context = { [TRUSTED_IMPORT]: true, restoring: true }
@@ -300,6 +304,10 @@ export async function restoreRecords(payload: Payload, slug: BackupSlug, items: 
       }
     }
     const status = doc._status === 'draft' ? 'draft' : doc._status === 'published' ? 'published' : undefined
+    // Backups from before `origin` existed: what created the record is its first version's change set.
+    if (isVersioned(slug) && data.origin == null && versions?.length) {
+      data.origin = originOf(versionsInOrder(versions)[0]?.version.changeSet) ?? undefined
+    }
     let created
     try {
       created = await payload.create({
@@ -411,24 +419,65 @@ export async function undoRestore(payload: Payload, state: RestoreState, t: LibT
   return { state, done: state.createdUsers.length === 0 }
 }
 
+// ---------- The restore's note in R2 (the RESTORE machine) ----------
+
 /**
- * Where a restore notes that it started (in the media bucket, outside any
- * file's folder: media keys are `<uuid>/<name>` or a bare file name). It's
- * removed when the restore finishes or its undo does, so if it's still there
- * with content on the site, a restore stopped part-way (a closed tab, a lost
- * response, a killed script) and what's on the site came from it: the site
- * was checked empty before it was written.
+ * A restore's life, as its note in R2 records it:
+ *
+ *   none ──start──▶ running ──complete──▶ finished ──end──▶ none
+ *                     │  ▲ step (every step, and a heartbeat each minute)
+ *                     │  │
+ *                     │  └─ quiet for RESTORE_QUIET_MS: "stopped" (tab closed, script killed)
+ *                     └──end (after its own undo)──▶ none      stopped ──clear──▶ none
+ *
+ * `stopped` is never written: it's a running note whose heartbeat has gone
+ * quiet. Only a stopped restore can be cleared, and clearing removes only
+ * what it created, so neither a finished restore whose note was left behind
+ * nor one still running in another tab can be wiped from the Backup page.
+ */
+export const RESTORE = defineMachine({
+  name: 'restore',
+  states: ['none', 'running', 'stopped', 'finished'],
+  events: {
+    // From `stopped` too: one that stopped before creating anything (the site is still empty).
+    start: { from: ['none', 'stopped', 'finished'], to: 'running', by: ['admin'] },
+    step: { from: ['running'], to: 'running', by: ['system'] },
+    complete: { from: ['running'], to: 'finished', by: ['system'] },
+    end: { from: ['running', 'finished'], to: 'none', by: ['system'] },
+    clear: { from: ['stopped'], to: 'none', by: ['admin'] },
+  },
+})
+export type RestoreStatus = (typeof RESTORE.states)[number]
+
+/** A running restore that hasn't taken a step or sent a heartbeat for this long has stopped. */
+export const RESTORE_QUIET_MS = 5 * 60_000
+/** How often a running restore says it's still alive while a long step (a big file) runs. */
+export const RESTORE_HEARTBEAT_MS = 60_000
+
+/**
+ * Where a restore keeps its note (in the media bucket, outside any file's
+ * folder: media keys are `<uuid>/<name>` or a bare file name).
  */
 const MARKER = '_restore/in-progress.json'
 
 export interface RestoreMarker {
+  /** This restore's id; every step carries it in its state (`restoreId`). */
+  id: string
+  phase: 'running' | 'finished'
   startedAt: string
   by: number
+  /** Its last step or heartbeat. */
+  heartbeatAt: string
+  /** New ids of what it created, by collection, as of its last step. */
+  created: Partial<Record<BackupSlug, number[]>>
 }
 
-export async function markRestoreStarted(bucket: Pick<R2Bucket, 'put'>, by: number) {
-  const marker: RestoreMarker = { startedAt: new Date().toISOString(), by }
-  await bucket.put(MARKER, JSON.stringify(marker), { httpMetadata: { contentType: 'application/json' } })
+/** Where a restore stands, from its note (or the lack of one). */
+export function restoreStatus(marker: RestoreMarker | null, now = Date.now()): RestoreStatus {
+  if (!marker) return 'none'
+  if (marker.phase === 'finished') return 'finished'
+  // Notes from before heartbeats have none: they can only be from a restore that stopped.
+  return isStale(marker.heartbeatAt, RESTORE_QUIET_MS, now) ? 'stopped' : 'running'
 }
 
 export async function restoreMarker(bucket: Pick<R2Bucket, 'get'>): Promise<RestoreMarker | null> {
@@ -436,38 +485,138 @@ export async function restoreMarker(bucket: Pick<R2Bucket, 'get'>): Promise<Rest
   return object ? ((await object.json()) as RestoreMarker) : null
 }
 
-export async function endRestore(bucket: Pick<R2Bucket, 'delete'>) {
-  await bucket.delete(MARKER)
+type MarkerBucket = Pick<R2Bucket, 'get' | 'put' | 'delete'>
+
+/** The note and its etag, for a conditional write. */
+async function readMarker(bucket: Pick<R2Bucket, 'get'>) {
+  const object = await bucket.get(MARKER)
+  return object ? { marker: (await object.json()) as RestoreMarker, etag: object.etag } : null
+}
+
+/** Write the note only if it's still the one read (or still absent): R2's compare-and-set. */
+const writeMarker = (bucket: Pick<R2Bucket, 'put'>, marker: RestoreMarker, etag: string | undefined) =>
+  bucket.put(MARKER, JSON.stringify(marker), {
+    httpMetadata: { contentType: 'application/json' },
+    onlyIf: etag ? { etagMatches: etag } : new Headers({ 'If-None-Match': '*' }),
+  })
+
+/**
+ * Note that a restore is starting (RESTORE `start`); returns its id. Refuses
+ * while another restore is running, here, in another tab or on the command
+ * line. Check the site is empty first (restoreProblem).
+ */
+export async function beginRestore(bucket: MarkerBucket, by: number, t: LibTranslator): Promise<string> {
+  const current = await readMarker(bucket)
+  const status = restoreStatus(current?.marker ?? null)
+  if (!canTransition(RESTORE, 'start', status)) throw new Error(runningMessage(current!.marker, t))
+  const now = new Date().toISOString()
+  const marker: RestoreMarker = { id: randomUUID(), phase: 'running', startedAt: now, by, heartbeatAt: now, created: {} }
+  // Two starts at the same moment: only one write succeeds.
+  if (!(await writeMarker(bucket, marker, current?.etag))) throw new Error(t('backup.alreadyRunning', { minutes: 0 }))
+  return marker.id
+}
+
+const runningMessage = (marker: RestoreMarker, t: LibTranslator) => t('backup.alreadyRunning', { minutes: minutesSince(marker.startedAt) })
+
+/** Whole minutes since an ISO time, for messages. */
+export const minutesSince = (iso: string, now = Date.now()) => Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000))
+
+/** The new ids in a restore's state, by collection (accounts aside: clearing keeps them). */
+const createdIds = (state: Pick<RestoreState, 'ids'>) =>
+  Object.fromEntries(
+    Object.entries(state.ids)
+      .filter(([slug]) => slug !== 'users')
+      .map(([slug, ids]) => [slug, Object.values(ids ?? {})]),
+  ) as RestoreMarker['created']
+
+/**
+ * Change this restore's note, retrying if a heartbeat wrote at the same
+ * moment. Refuses if the note is gone or belongs to another restore: this
+ * one was cleared as stopped, or replaced, so it mustn't go on.
+ */
+async function updateMarker(bucket: MarkerBucket, restoreId: string | undefined, t: LibTranslator, change: (m: RestoreMarker) => RestoreMarker) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await readMarker(bucket)
+    if (!current || current.marker.id !== restoreId || current.marker.phase !== 'running') throw new Error(t('backup.restoreReplaced'))
+    if (await writeMarker(bucket, change(current.marker), current.etag)) return
+  }
+  throw new Error(t('backup.restoreReplaced'))
 }
 
 /**
- * Remove everything a restore that stopped part-way left behind, `budget`
- * records per call (call again until `done`): all content, since the site
- * had none when it started. Only while its marker is there. Accounts stay
- * (a new restore matches them by email); their "this is me" links to
- * removed people are cleared.
+ * After every step (RESTORE `step`): what this restore has created so far,
+ * and that it's still alive. With no state, just the heartbeat (sent while
+ * a long step such as a big file runs).
  */
-export async function clearPartialRestore(payload: Payload, bucket: Pick<R2Bucket, 'get' | 'delete'>, t: LibTranslator, budget = 25) {
-  if (!(await restoreMarker(bucket))) throw new Error(t('backup.nothingToClear'))
+export async function recordRestoreStep(bucket: MarkerBucket, state: Pick<RestoreState, 'restoreId'> & Partial<Pick<RestoreState, 'ids'>>, t: LibTranslator) {
+  await updateMarker(bucket, state.restoreId, t, (m) => ({
+    ...m,
+    heartbeatAt: new Date().toISOString(),
+    ...(state.ids ? { created: createdIds(state as RestoreState) } : {}),
+  }))
+}
+
+/** The last step (RESTORE `complete`): everything is restored, so nothing will ever offer to clear it. */
+export async function completeRestore(bucket: MarkerBucket, state: RestoreState, t: LibTranslator) {
+  await updateMarker(bucket, state.restoreId, t, (m) => ({ ...m, phase: 'finished', heartbeatAt: new Date().toISOString(), created: createdIds(state) }))
+  return state
+}
+
+/**
+ * Remove the note (RESTORE `end`): the restore finished, or its undo did.
+ * Only this restore's own note; a later restore's is left alone.
+ */
+export async function endRestore(bucket: Pick<R2Bucket, 'get' | 'delete'>, restoreId: string | undefined) {
+  const marker = await restoreMarker(bucket)
+  if (marker && marker.id === restoreId) await bucket.delete(MARKER)
+}
+
+/**
+ * Remove what a restore that stopped part-way created (RESTORE `clear`),
+ * `budget` records per call (call again until `done`). Refuses unless the
+ * restore has stopped: not while it's still running somewhere, and never
+ * once it finished. It removes the records its note lists, plus records
+ * dated before it started: a restore keeps the backup's creation dates and
+ * the site was empty when it started, so those can only be from it (they
+ * cover a step killed before the note caught up). Anything added on the
+ * site since stays. Accounts stay too (a new restore matches them by email);
+ * their "this is me" links to removed people are cleared.
+ */
+export async function clearPartialRestore(payload: Payload, bucket: MarkerBucket, t: LibTranslator, budget = 25) {
+  const current = await readMarker(bucket)
+  const status = restoreStatus(current?.marker ?? null)
+  if (status === 'none') throw new Error(t('backup.nothingToClear'))
+  if (status === 'running') throw new Error(t('backup.stillRunning', { minutes: minutesSince(current!.marker.heartbeatAt) }))
+  const marker = current!.marker
+  if (status === 'finished') {
+    // Everything was restored and is the site's content now; only the note was left.
+    await bucket.delete(MARKER)
+    throw new Error(t('backup.restoreFinished'))
+  }
+  nextState(RESTORE, 'clear', status, 'admin')
+
   let left = budget
   for (const slug of UNDO_ORDER) {
-    while (left > 0) {
-      const found = await payload.find({
-        collection: slug as CollectionSlug,
-        limit: Math.min(left, MAX_IN),
-        depth: 0,
-        overrideAccess: true,
-      })
-      const ids = found.docs.map((d) => d.id as number)
-      if (!ids.length) break
-      if (slug === 'people') await unlinkAccounts(payload, ids)
-      const result = await payload.delete({ collection: slug as CollectionSlug, where: { id: { in: ids } }, overrideAccess: true, context })
-      if (result.errors.length) throw new Error(t('backup.undoFailed', { errors: result.errors.map((e) => e.message).join('; ') }))
-      left -= ids.length
+    const recorded = marker.created?.[slug] ?? []
+    // Media are new items made by uploading, dated now: only the note knows them.
+    const filters: Where[] = [
+      ...(slug === 'media' || !marker.startedAt ? [] : [{ createdAt: { less_than: marker.startedAt } }]),
+      ...chunks(recorded).map((ids) => ({ id: { in: ids } })),
+    ]
+    for (const where of filters) {
+      while (left > 0) {
+        const found = await payload.find({ collection: slug as CollectionSlug, where, limit: Math.min(left, MAX_IN), depth: 0, overrideAccess: true })
+        const ids = found.docs.map((d) => d.id as number)
+        if (!ids.length) break
+        if (slug === 'people') await unlinkAccounts(payload, ids)
+        const result = await payload.delete({ collection: slug as CollectionSlug, where: { id: { in: ids } }, overrideAccess: true, context })
+        if (result.errors.length) throw new Error(t('backup.undoFailed', { errors: result.errors.map((e) => e.message).join('; ') }))
+        left -= ids.length
+      }
     }
     if (left <= 0) return { done: false }
   }
-  await endRestore(bucket)
+  await bucket.delete(MARKER)
   return { done: true }
 }
 

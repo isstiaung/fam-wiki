@@ -28,7 +28,7 @@ type Phase =
   | { kind: 'importing'; done: number; total: number }
   | { kind: 'undoing' }
   | { kind: 'imported'; result: NonNullable<StepResult['imported']>; notes: string[] }
-  | { kind: 'failed'; error: string; undone: boolean }
+  | { kind: 'failed'; error: string; undone: boolean; undoError?: string }
 
 /**
  * Check, preview, then import. The sheet is known by a name, so importing it
@@ -104,15 +104,20 @@ export function ImportForm({
       // Never leave half a sheet live: take back what the earlier batches wrote.
       setPhase({ kind: 'undoing' })
       let undone = false
+      let undoError: string | undefined
       for (let i = 0; i < 1000; i++) {
-        const step = await undoImportStep(changeSet).catch(() => ({ error: '' }))
-        if ('error' in step) break
+        const step = await undoImportStep(changeSet, true).catch((e: unknown) => ({ error: e instanceof Error ? e.message : '' }))
+        if ('error' in step) {
+          // Say why, rather than only that part of it is live.
+          undoError = step.error
+          break
+        }
         if (step.done) {
           undone = true
           break
         }
       }
-      setPhase({ kind: 'failed', error: error instanceof Error ? error.message : '', undone })
+      setPhase({ kind: 'failed', error: error instanceof Error ? error.message : '', undone, undoError })
     }
     router.refresh()
   }
@@ -273,7 +278,7 @@ export function ImportForm({
       {phase.kind === 'undoing' && <span className="fw-kind">{t('undoingFailed')}</span>}
       {phase.kind === 'failed' && (
         <div role="alert">
-          <Banner type="error">{t(phase.undone ? 'failedUndone' : 'failedNotUndone', { error: phase.error })}</Banner>
+          <Banner type="error">{phase.undone ? t('failedUndone', { error: phase.error }) : t('failedNotUndone', { error: phase.error, undoError: phase.undoError || 'none' })}</Banner>
         </div>
       )}
       {phase.kind === 'imported' && (

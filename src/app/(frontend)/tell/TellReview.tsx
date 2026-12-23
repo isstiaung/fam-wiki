@@ -30,8 +30,11 @@ export function TellReview({
   family,
   initial,
   hasSource,
+  stamp,
 }: {
   id: number
+  /** The proposal's fingerprint (proposalStamp), sent back so the apply uses the proposal shown here. */
+  stamp: string
   proposal: Proposal
   family: FamilySnapshot
   initial: Decisions
@@ -406,6 +409,7 @@ export function TellReview({
         <form action={action} className="tell-apply">
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="decisions" value={JSON.stringify(d)} />
+          <input type="hidden" name="proposal" value={stamp} />
           {live.errors.length === 0 && <p>{t('willApply', { count: live.records })}</p>}
           {(live.errors.length > 0 || state.errors.length > 0) && (
             <div className="notice error" role="alert">

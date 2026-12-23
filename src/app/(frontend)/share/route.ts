@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server.js'
 import { getTranslations } from 'next-intl/server'
 import { getPayload } from 'payload'
 
+import { isActive } from '@/access'
 import { saveUploads } from '@/lib/uploads'
 import config from '@/payload.config'
 
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
   const { user } = await payload.auth({ headers: request.headers })
   // 303 turns the POST into a GET for the page we send them to.
   const to = (path: string) => NextResponse.redirect(new URL(path, request.url), 303)
-  if (!user || user.status === 'pending') return to('/login?redirect=%2Fadd')
+  if (!isActive(user)) return to('/login?redirect=%2Fadd')
 
   const form = await request.formData()
   const files = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0)

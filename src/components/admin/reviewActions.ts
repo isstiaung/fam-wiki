@@ -63,7 +63,7 @@ export async function publishChange(formData: FormData) {
 export async function rejectChange(formData: FormData) {
   await asAdmin(async (payload, t) => {
     const { collection, id } = change(formData, t)
-    await rejectDraft(payload, collection, id)
+    await rejectDraft(payload, collection, id, field(formData, 'seen') || undefined)
   }, 'reject')
 }
 
@@ -75,7 +75,7 @@ export async function publishSet(formData: FormData) {
 
 export async function rejectSet(formData: FormData) {
   await asAdmin(async (payload) => {
-    await rejectChangeSet(payload, field(formData, 'changeSet'))
+    await rejectChangeSet(payload, field(formData, 'changeSet'), field(formData, 'seen') || undefined)
   }, 'reject')
 }
 

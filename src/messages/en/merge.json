@@ -109,11 +109,16 @@
     "warnings": "Noted at the time",
     "undoHeading": "Undo",
     "undoHint": "Brings {removed} back (as a new record, at their old address if it’s free) with their relatives, memories, photo tags, article, discussion and accounts, and puts {kept}’s details back where nobody has changed them since. Anything added to {kept} after the merge stays with them.",
+    "runningBusy": "This merge is still being made. Reload in a moment.",
+    "runningStuck": "This merge stopped part-way (its request was cut off), so only some of it happened. Undo puts back what it did.",
+    "undoingBusy": "This merge is being undone in another tab. Reload in a moment.",
+    "undoingStuck": "Undoing this merge stopped part-way{error, select, none {} other { ({error})}}. Undo again to finish it.",
     "undo": "Undo this merge",
-    "undoing": "Undoing…",
+    "undoing": "Undo stopped part-way",
     "undoneOn": "Undone {at} by {by}. <link>{removed} is back</link>.",
     "skipped": "{count, plural, one {# record was} other {# records were}} changed after the merge and left as they are.",
-    "viewKept": "Go to {name}’s page"
+    "viewKept": "Go to {name}’s page",
+    "running": "Stopped part-way"
   },
   "history": {
     "heading": "Merges",
