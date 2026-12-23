@@ -10,6 +10,7 @@ import {
 } from 'payload'
 
 import { adminOnly, adminOnlyField, isActive, isAdmin, selfOrAdmin } from '@/access'
+import { secureCookies } from '@/auth/cookies'
 import { ACCESS_PENDING, googleVerifiedEmail } from '@/auth/google'
 import { passwordLoginAllowed } from '@/auth/passwordLogin'
 import { blockDeleteWhileReferenced } from '@/hooks/guardDelete'
@@ -144,7 +145,12 @@ export const Users: CollectionConfig = {
     description:
       'To invite someone, add a user with their Google email. People who sign in uninvited appear here as pending.',
   },
-  auth: true,
+  auth: {
+    // The session cookie: https only on the live site (Payload's default is not), never readable
+    // by scripts (Payload always sets HttpOnly), and not sent with other sites' requests except a
+    // plain link here (Lax, Payload's default, said out loud; Google's redirect back needs it).
+    cookies: { secure: secureCookies(), sameSite: 'Lax' },
+  },
   access: {
     admin: ({ req: { user } }) => isAdmin(user),
     read: selfOrAdmin,

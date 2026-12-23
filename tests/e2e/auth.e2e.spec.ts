@@ -38,6 +38,10 @@ test.describe('Sign in', () => {
 
     await signIn(page, ADMIN)
     await expect(page).toHaveURL(`${BASE}/p/${shankarSlug}?lang=ta`)
+    // The session cookie: hidden from scripts, not sent with other sites' requests. Over http on
+    // this machine it isn't https-only; on the live site it is (tests/unit/auth.spec.ts).
+    const session = (await page.context().cookies()).find((cookie) => cookie.name.endsWith('-token'))
+    expect(session).toMatchObject({ httpOnly: true, sameSite: 'Lax', secure: false, path: '/' })
     await expect(page.locator('.page-title')).toHaveText('Shankar')
     await expect(page.locator('.kinship')).toContainText('Maama')
 

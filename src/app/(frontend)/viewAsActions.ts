@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation.js'
 import { getPayload } from 'payload'
 
 import { isAdmin } from '@/access'
+import { secureCookies } from '@/auth/cookies'
 import { safeReturnTo } from '@/auth/returnTo'
 import { VIEW_AS_COOKIE, viewAsValue, withoutViewOnly } from '@/lib/viewAs'
 import config from '@/payload.config'
@@ -25,7 +26,7 @@ export async function startViewingAs(formData: FormData) {
   ;(await cookies()).set(VIEW_AS_COOKIE, viewAsValue({ personId: firstId(formData, 'person') }), {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: secureCookies(),
     path: '/',
     // A preview, not a setting: it lapses on its own if never switched off.
     maxAge: 60 * 60 * 12,
