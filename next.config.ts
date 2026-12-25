@@ -21,6 +21,12 @@ const nextConfig: NextConfig = {
     // straight to R2. The extra megabyte is for the text fields.
     serverActions: { bodySizeLimit: '25mb' },
   },
+  // Keep the whole site out of search engines. A header rather than a
+  // robots.txt: a crawler that is told not to look can still list the address,
+  // and the host may put its own robots.txt in front of ours.
+  headers: async () => [
+    { source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+  ],
   images: {
     localPatterns: [
       {

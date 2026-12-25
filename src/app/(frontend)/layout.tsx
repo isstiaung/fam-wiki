@@ -65,6 +65,9 @@ export const metadata = {
   title: { default: 'Family Wiki', template: '%s · Family Wiki' },
   // The home-screen icon on iPhones and iPads.
   icons: { apple: '/icon-192.png' },
+  // A private site: nothing here belongs in a search engine, the sign-in page
+  // included. (next.config.ts sends the same as a header, for what isn't a page.)
+  robots: { index: false, follow: false },
 }
 
 // On phones: draw edge to edge under the notch and home indicator (the shell
