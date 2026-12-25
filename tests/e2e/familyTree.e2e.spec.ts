@@ -103,12 +103,15 @@ test.describe('Family tree', () => {
     // Top is three steps above C by two routes: through P1 and A, and through P2 and B.
     await expect(tree.locator('.card', { hasText: `Top ${LOOP_FAMILY}` })).toHaveCount(1)
     await expect(tree.locator('.f3-toggle-div').first()).toBeVisible()
+    await expect(page.getByTestId('tree-repeated-note')).toBeVisible()
 
     // A tree without a loop has nothing to toggle.
     await page.goto(`${BASE}/tree?main=${ids.Aditi}`)
     await expect(tree.locator('.card', { hasText: 'Aditi' }).first()).toBeVisible()
     await expect(tree.locator('.card', { hasText: 'Srinivasan' })).toHaveCount(1)
     await expect(tree.locator('.f3-toggle-div')).toHaveCount(0)
+    await expect(page.getByTestId('tree-repeated-note')).toHaveCount(0)
+    await expect(page.getByText(/appear twice/)).toHaveCount(0)
   })
 
   test('clicking someone centres the tree on them', async ({ page }) => {

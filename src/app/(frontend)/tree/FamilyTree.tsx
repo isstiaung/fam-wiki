@@ -4,7 +4,7 @@ import 'family-chart/styles/family-chart.css'
 import './tree.css'
 
 import { useRouter } from 'next/navigation.js'
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
 import type { ChartDatum } from '@/lib/family/chart'
 import { initials } from '@/lib/text'
@@ -44,20 +44,27 @@ const cardHtml = (selfId: string | undefined) => (d: CardDatum) => {
  * Interactive family tree (family-chart, D3). The family graph can contain
  * loops: a branch that appears twice is shown once with a toggle. Clicking a
  * card re-centres the tree on that person via the URL, so views can be shared.
+ * `repeatedNote` explains the toggle, and shows only when the tree has one. It
+ * comes after `children` so that nothing moves when it appears.
  */
 export function FamilyTree({
   data,
   mainId,
   selfId,
   lang,
+  repeatedNote,
+  children,
 }: {
   data: ChartDatum[]
   mainId: string
   selfId?: string
   lang: string
+  repeatedNote: string
+  children?: React.ReactNode
 }) {
   const container = useRef<HTMLDivElement>(null)
   const router = useRouter()
+  const [repeated, setRepeated] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -95,11 +102,22 @@ export function FamilyTree({
           ? { initial: false, tree_position: 'main_to_middle', transition_time: 0 }
           : { initial: true, transition_time: 0 },
       )
+      setRepeated(el.querySelector('.f3-toggle-div') !== null)
     })
     return () => {
       cancelled = true
     }
   }, [data, mainId, selfId, lang, router])
 
-  return <div ref={container} className="f3 family-tree" data-testid="family-tree" />
+  return (
+    <>
+      <div ref={container} className="f3 family-tree" data-testid="family-tree" />
+      {children}
+      {repeated && (
+        <p className="small muted tree-note" data-testid="tree-repeated-note">
+          {repeatedNote}
+        </p>
+      )}
+    </>
+  )
 }
