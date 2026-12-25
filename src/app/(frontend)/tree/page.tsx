@@ -65,17 +65,18 @@ export default async function TreePage({ searchParams }: PageProps<'/tree'>) {
             mainId={main.id}
             selfId={viewer.personId}
             lang={viewer.language}
-          />
-          <p className="small muted tree-note">{t('repeatedBranchNote')}</p>
-          <p className="small muted tree-note">
-            {t.rich('downloadGedcom', {
-              link: (chunks) => (
-                <a href="/export/gedcom" download>
-                  {chunks}
-                </a>
-              ),
-            })}
-          </p>
+            repeatedNote={t('repeatedBranchNote')}
+          >
+            <p className="small muted tree-note">
+              {t.rich('downloadGedcom', {
+                link: (chunks) => (
+                  <a href="/export/gedcom" download>
+                    {chunks}
+                  </a>
+                ),
+              })}
+            </p>
+          </FamilyTree>
         </>
       ) : (
         <p className="empty">{t('empty')}</p>

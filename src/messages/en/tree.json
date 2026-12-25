@@ -2,7 +2,7 @@
   "title": "Family tree",
   "centredOn": "Centred on <link>{name}</link>. Click anyone to centre on them.",
   "backToYou": "<link>Back to you</link>.",
-  "repeatedBranchNote": "The same people can appear twice in the tree. The small toggle on a card shows or hides the repeated branch.",
+  "repeatedBranchNote": "Some people appear twice in this tree. The small toggle on a card shows or hides the repeated branch.",
   "empty": "Nobody is in the tree yet.",
   "downloadGedcom": "<link>Download the tree as a GEDCOM file</link> for other family tree apps (living people by name only)."
 }
