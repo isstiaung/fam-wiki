@@ -134,6 +134,12 @@ export default buildConfig({
     features: ({ defaultFeatures }) => defaultFeatures.filter((f) => f.key !== 'upload' && f.key !== 'relationship'),
   }),
   secret: process.env.PAYLOAD_SECRET || '',
+  // Cloudflare Workers refuse more than 100,000 PBKDF2 iterations, and
+  // Payload's default is 600,000: with the default no account can be made on
+  // the live site at all, a Google sign-in included (the plugin gives each new
+  // account a random password). Only the live Workers runtime refuses; local
+  // runs accept either, so nothing local catches a wrong value here.
+  auth: { passwordHashIterations: 100000 },
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
