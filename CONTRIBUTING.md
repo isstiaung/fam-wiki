@@ -8,7 +8,7 @@ See [Local development](README.md#local-development). In short: Node 24, pnpm, `
 
 ## What a pull request needs
 
-- `pnpm exec tsc --noEmit`, `pnpm lint` and `pnpm test:unit` pass.
+- `pnpm typecheck`, `pnpm lint` and `pnpm test:unit` pass. GitHub runs these three on every pull request.
 - `pnpm test:e2e` passes for anything that changes a page, a form or the sample family (see [Tests](README.md#tests)).
 - A test for a bug fix that fails without the fix.
 - Interface text goes in `src/messages/en/`, not in the components (a lint rule checks this).
