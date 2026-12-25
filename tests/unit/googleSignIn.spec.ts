@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+
 import { describe, expect, it, vi } from 'vitest'
 
 import { ACCESS_PENDING, googleOptions } from '@/auth/google'
@@ -25,5 +27,14 @@ describe('a Google sign-in that fails', () => {
     const { to, logged } = fail(new Error(`${ACCESS_PENDING}: an admin hasn't approved this account yet.`))
     expect(to).toBe('/login?error=pending')
     expect(logged).toEqual([])
+  })
+})
+
+describe('making an account on the live site', () => {
+  // Cloudflare Workers refuse Payload's default of 600,000 iterations, and only
+  // the live runtime does: a first sign-in there failed with nothing local to show it.
+  it('hashes passwords with an iteration count Cloudflare Workers accept', () => {
+    const config = fs.readFileSync(new URL('../../src/payload.config.ts', import.meta.url), 'utf8')
+    expect(config).toMatch(/^\s*auth: \{ passwordHashIterations: 100000 \},$/m)
   })
 })
