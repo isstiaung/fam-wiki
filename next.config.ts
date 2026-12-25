@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
   // Keep the dev-only Next.js badge clear of the sidebar's Sign out button.
   devIndicators: { position: 'bottom-right' },
   experimental: {
+    // One build worker. Each worker starts its own local Cloudflare runtime on
+    // the same `.wrangler/state` files, and ten starting at once race to open
+    // them: the losers stop the build with "database is locked"
+    // (SQLITE_BUSY_RECOVERY), more often than not. One has nobody to race.
+    cpus: 1,
     // The default is 1 MB, too small for a phone photo. Files sent with a form
     // stay under FORM_FILES_LIMIT (src/lib/uploadRules.ts); bigger ones go
     // straight to R2. The extra megabyte is for the text fields.
