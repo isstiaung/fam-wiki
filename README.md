@@ -132,7 +132,14 @@ A backup is one zip: every record as JSON (accounts without passwords or session
 
    It prints what it restored. To look around, stop `pnpm dev` and start it with the same `LOCAL_STATE_PATH`, then sign in with Google as `RESTORE_AS` (needs `GOOGLE_CLIENT_ID` in `.env`). Delete the folder afterwards.
 
-3. **Set up the live site** if you haven't: create the D1 database and R2 bucket, put the database id in `wrangler.jsonc`, `wrangler login`, set `BOOTSTRAP_ADMIN_EMAIL` and the other secrets, and deploy (`pnpm run deploy`, which also runs the migrations). Don't add anything on the live site yet; signing in is fine.
+3. **Set up the live site** if you haven't: `wrangler login`, create the D1 database and R2 bucket (`wrangler d1 create family-wiki`, `wrangler r2 bucket create family-wiki`), and tell the deploy which database is yours in a `.deploy.env` file here, which git ignores:
+
+   ```bash
+   D1_DATABASE_ID=<the id wrangler d1 create printed>
+   DEPLOY_HOSTNAME=wiki.example.com   # optional: an address on a domain in your Cloudflare account
+   ```
+
+   Then deploy with `pnpm run deploy` (`pnpm run deploy --check` only says what it would use). It writes those values into `wrangler.jsonc` while it runs the migrations, builds and uploads, and puts the file back afterwards, so the repository never names your database. With `DEPLOY_HOSTNAME` the site is served at that address only and `SERVER_URL` is set to it. Then set `BOOTSTRAP_ADMIN_EMAIL` and the other secrets (`wrangler secret put <NAME>`). Don't add anything on the live site yet; signing in is fine.
 
 4. **Restore into the live site** from your computer, through wrangler's remote bindings to the real D1 and R2:
 
