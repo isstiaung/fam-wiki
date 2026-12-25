@@ -31,6 +31,10 @@ yarn-error.log*
 # local env files
 .env*.local
 
+# the live site's own settings for `pnpm run deploy` (scripts/deploy.ts)
+.deploy.env
+.wrangler.jsonc.before-deploy
+
 # vercel
 .vercel
 
