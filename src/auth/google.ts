@@ -74,8 +74,14 @@ export const googleOptions = (serverURL: string): Parameters<typeof OAuth2Plugin
       return { email, sub: info.sub, name: info.name ?? '' }
     },
     successRedirect: (req) => safeReturnTo(readCookie(req.headers.get('cookie'), RETURN_TO_COOKIE)),
-    failureRedirect: (_req, error) => {
+    failureRedirect: (req, error) => {
       const pending = error instanceof Error && error.message.includes(ACCESS_PENDING)
+      // The plugin catches every error on its way here, and the page only says
+      // "didn't work". Without this line a failed sign-in leaves no trace of
+      // why. (A pending account is an answer, not a failure: its row is the record.)
+      if (!pending) {
+        req.payload.logger.error(`Google sign-in failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
       return `/login?error=${pending ? 'pending' : 'failed'}`
     },
   })
