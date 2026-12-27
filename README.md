@@ -4,6 +4,10 @@ A private place for the family to add what they know about each other, read abou
 
 Built on [Payload CMS](https://payloadcms.com) inside Next.js, on Cloudflare Workers with D1 and R2 (from Payload's `with-cloudflare-d1` template).
 
+https://github.com/user-attachments/assets/c2ad2dc6-bb1d-410e-8bac-a87e42b057b2
+
+*A 53-second walk through the wiki with a made-up family: a memory added in a grandmother's name, the admin's review queue, the family tree, her relationship word in Tamil, Telugu and Hindi, recent changes, tagging a photo, a question the wiki asks the family, a Talk thread and a page's history. The video has no sound; the captions are on screen.*
+
 ## Use it for your own family
 
 The wiki is one site for one family: you run your own copy, and your family's data stays in your own Cloudflare account. Nothing in this repository is anyone's real family; the people in the tests and the sample data are made up.
