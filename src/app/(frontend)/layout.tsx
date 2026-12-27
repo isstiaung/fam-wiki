@@ -7,7 +7,7 @@ import {
   Noto_Sans_Telugu,
   Noto_Serif,
 } from 'next/font/google'
-import type { Viewport } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale } from 'next-intl/server'
 import React from 'react'
@@ -60,14 +60,34 @@ const malayalam = Noto_Sans_Malayalam({
   preload: false,
 })
 
-export const metadata = {
-  description: 'Our family, together in one place.',
-  title: { default: 'Family Wiki', template: '%s · Family Wiki' },
-  // The home-screen icon on iPhones and iPads.
-  icons: { apple: '/icon-192.png' },
-  // A private site: nothing here belongs in a search engine, the sign-in page
-  // included. (next.config.ts sends the same as a header, for what isn't a page.)
-  robots: { index: false, follow: false },
+const NAME = 'Family Wiki'
+const DESCRIPTION = 'Our family, together in one place.'
+
+// A function, so the site's own address is read when a page is asked for
+// (SERVER_URL is the live site's setting, not known when the app is built).
+export function generateMetadata(): Metadata {
+  return {
+    // Where the link-preview picture's address starts.
+    metadataBase: new URL(process.env.SERVER_URL || 'http://localhost:3000'),
+    description: DESCRIPTION,
+    title: { default: NAME, template: `%s · ${NAME}` },
+    // The home-screen icon on iPhones and iPads.
+    icons: { apple: '/icon-192.png' },
+    // A private site: nothing here belongs in a search engine, the sign-in page
+    // included. (next.config.ts sends the same as a header, for what isn't a page.)
+    robots: { index: false, follow: false },
+    // What a chat app shows when the wiki's link is sent to a relative: the
+    // wiki's name and mark, the same on every page, and nothing about the
+    // family. (Whoever fetches it is signed out and only ever gets the sign-in page.)
+    openGraph: {
+      type: 'website',
+      siteName: NAME,
+      title: NAME,
+      description: DESCRIPTION,
+      images: [{ url: '/og.png', width: 1200, height: 630, alt: NAME }],
+    },
+    twitter: { card: 'summary_large_image' },
+  }
 }
 
 // On phones: draw edge to edge under the notch and home indicator (the shell
